@@ -1,0 +1,44 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import {
+  backendChannels,
+  type BackendApi,
+  type BackendStatus,
+  type InternetRouteChanged,
+  type TrafficUpdate
+} from '../shared/backend'
+
+const backend: BackendApi = {
+  getInternetHealth: (sessionId, ids) =>
+    ipcRenderer.invoke(backendChannels.internetHealth, sessionId, ids),
+  onInternetRouteChanged(listener) {
+    const receive = (_event: Electron.IpcRendererEvent, update: InternetRouteChanged): void =>
+      listener(update)
+    ipcRenderer.on(backendChannels.internetRouteChanged, receive)
+    return () => ipcRenderer.removeListener(backendChannels.internetRouteChanged, receive)
+  },
+  getDnsHealth: (id) => ipcRenderer.invoke(backendChannels.dnsHealth, id),
+  getGatewayHealth: (id) => ipcRenderer.invoke(backendChannels.gatewayHealth, id),
+  startMonitoring: (sessionId, ids) =>
+    ipcRenderer.invoke(backendChannels.startMonitoring, sessionId, ids),
+  stopMonitoring: () => ipcRenderer.invoke(backendChannels.stopMonitoring),
+  onMonitoringUpdate(listener) {
+    const receive = (_event: Electron.IpcRendererEvent, update: TrafficUpdate): void =>
+      listener(update)
+    ipcRenderer.on(backendChannels.monitoringUpdate, receive)
+    return () => ipcRenderer.removeListener(backendChannels.monitoringUpdate, receive)
+  },
+  getNetworkInterfaces: () => ipcRenderer.invoke(backendChannels.interfaces),
+  getInterfaceDetails: (id) => ipcRenderer.invoke(backendChannels.interfaceDetails, id),
+  getSavedSelection: () => ipcRenderer.invoke(backendChannels.savedSelection),
+  saveSelection: (ids) => ipcRenderer.invoke(backendChannels.saveSelection, ids),
+  getBackendStatus: () => ipcRenderer.invoke(backendChannels.status),
+  restartBackend: () => ipcRenderer.invoke(backendChannels.restart),
+  onBackendStatusChanged(listener) {
+    const receive = (_event: Electron.IpcRendererEvent, status: BackendStatus): void =>
+      listener(status)
+    ipcRenderer.on(backendChannels.changed, receive)
+    return () => ipcRenderer.removeListener(backendChannels.changed, receive)
+  }
+}
+
+contextBridge.exposeInMainWorld('backend', backend)

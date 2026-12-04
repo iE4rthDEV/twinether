@@ -1,0 +1,11 @@
+[package]
+name = "network-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+windows = { version = "=0.52.0", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+socket2 = "=0.6.5"
+native-tls = "=0.2.18"
+httparse = "=1.10.1"

@@ -82,4 +82,4 @@ Light ใช้ข้อความรอง `#344054` / `#536176`; Dark ใช
 
 รอบสวิตช์ตรวจ UI จำลองผ่าน: ค่าเริ่มต้นตามระบบ, จำค่าหลัง reload, Space/Enter, สลับเร็ว, storage ล้มเหลว, Reduce Motion และ axe A/AA ทั้ง Light/Dark ที่ 1440/1024/768/375 px ไม่พบ violations ในสถานะที่ตรวจ
 
-ทดสอบ packaged .exe ล่าสุดแล้ว: สลับธีมระหว่าง Ethernet live ยังคง session เดิมและรับ sample ต่อเนื่อง ปิด/เปิดแอปใหม่ยังจำโหมดได้ ไม่พบ font errors หรือ page errors ภาพล่าสุด: [Light](screenshots/theme-switch-light.png) / [Dark](screenshots/theme-switch-dark.png)
+ทดสอบ packaged .exe ล่าสุดแล้ว: สลับธีมระหว่าง Ethernet live ยังคง session เดิมและรับ sample ต่อเนื่อง ปิด/เปิดแอปใหม่ยังจำโหมดได้ ไม่พบ font errors หรือ page errors ภาพ Light/Dark เก็บไว้ใน docs/screenshots/ เฉพาะเครื่อง ไม่รวมใน Repository

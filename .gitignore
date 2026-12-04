@@ -31,3 +31,6 @@ Desktop.ini
 
 # Tool caches
 .eslintcache
+
+# Local UI screenshots
+docs/screenshots/

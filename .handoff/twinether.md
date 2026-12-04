@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-04 21:30 ICT
+Updated: 2026-12-04 22:03 ICT
 
 Branch: develop
 
@@ -32,9 +32,10 @@ M5 Default Route Internet Health ลงแอปแล้ว; อยู่ช่
 - packaged Ethernet สลับ section/ธีมขณะ live ยังเป็น session เดิม; persistence หลัง restart ผ่าน ไม่มี page/font errors
 - UI ล่าสุด sidebar 88px, header 68px (compact 64px), โลโก้ 32px/ชื่อ 12px, เมนู 44px/ชื่อ 12px; หยุดรอบ UI ตามน้องแล้ว
 - M3 ตรวจ Task Manager, Wi-Fi สองการ์ด และหนึ่งสัปดาห์: พักตามน้องสั่ง ยังไม่ถือว่าผ่านครบ
-- develop ยังมีโค้ดแอปส่วนใหญ่ untracked ณ รอบนี้; git log ล่าสุดยังเป็นสอง commit แรก
+- PR #1 merge เข้า main แล้วที่ b279893; ถอด screenshots จาก Git และเพิ่ม ignore โดยเก็บภาพ 15 รูปในเครื่อง เปิด PR แก้ไขต่อจาก main; ภาพยังอยู่ในประวัติ main เดิม ไม่ได้รับอนุญาตให้ rewrite main
 
 ## การตัดสินใจ
+- Screenshots เก็บเฉพาะเครื่องใน docs/screenshots/ ไม่ขึ้น Git; ignore directory นี้และไม่ลบไฟล์จริง
 - 2026-12-04 น้องให้สลับตำแหน่งกลับเป็น Gateway/DNS/Internet Bento เหนือกราฟ และเปลี่ยน title สำคัญเป็น Tooltip พื้นหลังตามธีม; ใช้ Radix ร่วมชุด shadcn เดิม
 - 2026-12-04 น้องให้บันทึกหลักการใน brief: อย่าเคร่ง Gate จนกันงานส่วนที่เดินต่อได้; Gate จำกัดความสามารถที่ยังไม่พิสูจน์ ไม่หยุดทั้ง Milestone อัตโนมัติ อุปกรณ์ไม่ครบ=Pending ไม่ใช่ Failed
 - M5 ลง Internet Health บน Default Route ในแอปแล้ว; Start/Stop ตาม Monitoring, HTTPS Latency และ Not Checked สำหรับเส้นอื่น; ยังไม่ถือว่า Dual-ISP Gate ผ่าน (brief Section 17/M5 และ Section 23)
@@ -75,6 +76,7 @@ M5 Default Route Internet Health ลงแอปแล้ว; อยู่ช่
 - เอกสาร UX/UI: docs/ux-refresh-th.md; ภาพล่าสุด docs/screenshots/theme-switch-light.png และ theme-switch-dark.png
 
 ## งานที่เสร็จแล้ว
+- 2026-12-04 commit 56d20cc รวม Desktop Monitoring/Health Bento/Tooltip/Binding CLI; PR #1 develop → main merge แล้ว: https://github.com/iE4rthDEV/twinether/pull/1
 - 2026-12-04 Health Bento ใต้กราฟ + themed Tooltip ผ่าน packaged/live และ UI accessibility/keyboard checks; docs/ux-refresh-th.md อัปเดต
 - 2026-12-04 M5 Default Route Internet Health ลงแอปและ packaged Ethernet ผ่าน; Start/Stop, HTTPS Latency, Not Checked, Route/Session invalidation; brief/README อัปเดต ภาพ docs/screenshots/m5-default-route-light.png และ m5-default-route-dark.png
 - 2026-12-04 M5 ส่วน CLI/Single-Ethernet Spike ผ่าน HTTPS 3 รอบ; README/brief อัปเดต พร้อมตรวจ Dual ISP ต่อเมื่อมีอุปกรณ์

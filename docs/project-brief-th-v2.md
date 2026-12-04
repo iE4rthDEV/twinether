@@ -17,7 +17,7 @@
 | เป้าหมายหลัก | เรียนรู้และได้แอปมีน้ำหนักเท่ากัน | **แอปนำ** เรียนรู้เท่าที่จำเป็นต่อการสร้างแอป |
 | รูปทรง Roadmap | Phase ตามเทคโนโลยี (Electron → Rust → … → Dashboard) | **Vertical Slice** แต่ละ Milestone ได้แอปที่ใช้งานได้เพิ่มขึ้น |
 | Release แรกที่ใช้งานได้ | หลัง Phase 7 | **Milestone 3** (Adapter + Traffic Mbps แบบ Real-time) |
-| Mini Projects | Notes App, Mock CLI, Mock System Monitor | ตัดออก เหลือแบบฝึกหัดแบบทิ้งได้ใน M0 |
+| Mini Projects | Notes App, Mock CLI, Mock System Monitor | ตัดออก เรียนผ่านโค้ดแอปจริงตามแนวทาง M0 |
 | ความลึกด้าน Network | ไม่ได้กำหนด | ระดับ "ใช้งานเป็น" + เรียน Routing/Binding เฉพาะจุดใน M5 |
 | Build Tool | Vite (ยังไม่ระบุวิธีต่อกับ Electron) | **electron-vite** ตั้งแต่วันแรก |
 | UI Components | ไม่มี | **shadcn/ui** (Tailwind + Radix) |
@@ -137,7 +137,7 @@ Speedify มี 3 โหมดหลัก TwinEther เลือกทำเฉ
 - มี HMR ฝั่ง Renderer และ Hot Reload ฝั่ง main/preload ทำให้วงจรพัฒนาเร็ว ตรงกับเป้าหมาย "ได้แอปเร็ว"
 - Template มี React + TypeScript + electron-builder ครบ ตรงกับ Stack
 - ทางเลือกที่ไม่เลือก:
-  - **ต่อ Vite + Electron เองในโปรเจกต์จริง:** ได้ความเข้าใจ แต่เสียเวลาดูแล Config ที่ไม่ใช่เป้าหมายของแอป ความเข้าใจส่วนนี้ได้จากแบบฝึกหัดแบบทิ้งได้ใน M0 แทน
+  - **ต่อ Vite + Electron เองในโปรเจกต์จริง:** ได้ความเข้าใจ แต่เสียเวลาดูแล Config ที่ไม่ใช่เป้าหมายของแอป อธิบาย Config ที่เกี่ยวข้องผ่านโปรเจกต์จริงตามแนวทาง M0
   - **Electron Forge + Vite Plugin:** เป็น Toolchain ทางการ แต่ Vite Plugin ยังมีสถานะ Experimental (ตรวจสอบอีกครั้งตอนเริ่ม M1)
 
 ### 2.3 เหตุผลที่เลือก shadcn/ui ตัวเดียว
@@ -440,7 +440,7 @@ type AgentCommand =
       type: "command";
       id: string;
       command: "start_monitoring";
-      payload: { interfaceIds: string[] };
+      payload: { sessionId: string; interfaceIds: string[] };
     }
   | {
       type: "command";
@@ -496,7 +496,7 @@ type AgentEvent<T> = {
 
 ```json
 {"type":"event","event":"ready","data":{"version":"0.1.0"},"timestamp":"2026-12-02T01:00:00Z"}
-{"type":"event","event":"monitoring_update","data":{"interfaceId":"wifi-001","downloadMbps":25.6,"uploadMbps":8.2},"timestamp":"2026-12-02T01:00:01Z"}
+{"type":"event","event":"monitoring_update","data":{"sessionId":"a0000000-0000-4000-8000-000000000003","elapsedMs":1000,"samples":[{"interfaceId":"a0000000-0000-4000-8000-000000000001","downloadMbps":25.6,"uploadMbps":8.2,"state":"live"}]},"timestamp":"2026-12-02T01:00:01Z"}
 ```
 
 ### 9.7 Protocol Rules
@@ -612,7 +612,7 @@ rust/
 
 | หัวข้อ | Milestone |
 |---|---|
-| Variables, Mutability, Data Types, Ownership, Borrowing, Struct/Enum, Pattern Matching, `Option`/`Result`, Error Handling, Collections, Modules, Traits/Generics | M0 (Rust Book บทที่ 1–10 + rustlings) |
+| Variables, Mutability, Data Types, Ownership, Borrowing, Struct/Enum, Pattern Matching, `Option`/`Result`, Error Handling, Collections, Modules, Traits/Generics | เรียนเมื่อใช้จริงใน M1–M10 (M0 เป็นแนวทางสอน) |
 | Serde, Standard I/O และ Streams, Testing | M1 |
 | `windows-rs`, `unsafe`, FFI Buffers | M2 |
 | `std::thread`, Channel, `Instant` | M3 |
@@ -972,7 +972,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 - **แต่ละ Milestone ต้องจบด้วยแอปที่เปิดใช้งานได้** และมีความสามารถมากกว่า Milestone ก่อนหน้า
 - **เรียนเฉพาะสิ่งที่ Milestone นั้นต้องใช้** หัวข้อที่ยังไม่ได้ใช้ให้รอไปก่อน
-- ข้อยกเว้นเดียวคือ **M0** เพราะเรื่อง Ownership ของ Rust กับ `unsafe`/FFI ของ Windows API ไม่ควรมาเจอพร้อมกันครั้งแรกใน M2
+- **M0 เป็นแนวทางสอนระหว่างทำ M1–M10** อธิบายพื้นฐานและเหตุผลก่อนใช้ โดยเฉพาะ Ownership และความปลอดภัยก่อนแตะ `unsafe`/FFI
 - งานที่มีความเสี่ยงสูงให้เริ่มด้วย **Spike** (Prototype สั้นๆ เพื่อพิสูจน์ความเป็นไปได้) ก่อนเขียนลงแอปจริง
 - แต่ละ Milestone มี: เป้าหมาย, สิ่งที่ผู้ใช้ได้, สิ่งที่ต้องเรียน, งาน และ Definition of Done
 
@@ -980,7 +980,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 | Milestone | ชื่อ | สิ่งที่ผู้ใช้ได้ | Release |
 |---|---|---|---|
-| M0 | ปูพื้น | (ยังไม่มีแอป) | |
+| M0 | เรียนระหว่างทำ | เข้าใจโค้ดจริงทีละชิ้นตลอด M1–M10 | |
 | M1 | Skeleton | แอปเปิดได้ คุยกับ Rust Agent ได้ | |
 | M2 | Discovery | เห็น Adapter ทุกตัว พร้อมสถานะ, IP, Gateway, DNS | |
 | M3 | Traffic | Download/Upload Mbps แบบ Real-time ต่อ Interface | **Release 1 — ใช้งานประจำวันได้** |
@@ -994,32 +994,19 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ---
 
-### M0 — ปูพื้น (ประมาณ 1–2 สัปดาห์)
+### M0 — เรียนระหว่างลงมือทำ (ใช้ตลอด M1–M10)
 
-**เป้าหมาย:** มีพื้นพอที่จะไม่ติดกับ Compiler Error และไม่หลงใน Process Model
+**เป้าหมาย:** เข้าใจโค้ดของแอปจริงไปพร้อมกับพัฒนา ไม่ต้องเรียนคอร์สหรือทำแบบฝึกแยกให้จบก่อนเริ่ม M1
 
-**Rust**
+- เริ่มลงมือที่ M1 ได้เลย แบ่งงานเป็นชิ้นเล็กที่อธิบายและตรวจผลได้
+- ทุกชิ้นอธิบายว่าฟังก์ชันทำอะไร รับอะไร คืนอะไร ใครเรียก และข้อมูลไหลไปไหน
+- อธิบายเหตุผลที่เขียนแบบนี้ รวมถึงผลถ้าเลือกวิธีอื่น โดยเชื่อมกับพื้นฐาน Full Stack ที่น้องรู้จัก
+- Rust: สอน Ownership, Borrowing, `Option`/`Result`, Struct/Enum และหัวข้ออื่นตอนโค้ดชิ้นนั้นต้องใช้; Rust Book และ rustlings เป็นแหล่งเสริมเมื่อจำเป็น ไม่ใช่งานบังคับก่อนเริ่ม
+- Electron: อธิบาย Main, Preload, Renderer, IPC และขอบเขตสิทธิ์ผ่านโค้ดจริงใน M1
+- Network: อธิบาย IP, Gateway, DNS และ Routing เมื่อใช้จริง; เก็บค่าจากเครื่องเพื่อเทียบตอน M2
+- ก่อนแตะ `unsafe`/FFI ใน M2 ให้อธิบาย Ownership และข้อกำหนดด้านหน่วยความจำที่เกี่ยวข้องกับโค้ดจุดนั้นก่อน
 
-- อ่าน The Rust Book บทที่ 1–10 (ถึง Generics, Traits และ Lifetimes เบื้องต้น)
-- ทำ rustlings เฉพาะหมวดที่ตรงกัน: variables, functions, if, primitive_types, vecs, move_semantics, structs, enums, strings, modules, hashmaps, options, error_handling, generics, traits
-
-**Electron (แบบฝึกหัดแบบทิ้งได้ 1–2 ชั่วโมง)**
-
-- ต่อ Vite + Electron เองด้วยมือในโฟลเดอร์ทดลอง
-- สร้าง `BrowserWindow`, Preload และ `contextBridge`
-- เรียก `ipcRenderer.invoke()` → `ipcMain.handle()` หนึ่งคำสั่ง
-- ทดลองให้เห็นกับตาว่า Renderer เรียก `require` ไม่ได้เมื่อเปิด `contextIsolation` และปิด `nodeIntegration`
-
-**Network (ระดับใช้งานเป็น)**
-
-- IP, Subnet Mask, Gateway, DNS, DHCP
-- รัน `ipconfig /all`, `route print`, `nslookup`, `tracert` บนเครื่องตัวเองตอนต่อทั้ง Wi-Fi และ Ethernet แล้วจดค่าจริงไว้ใช้เทียบใน M2
-
-**Definition of Done**
-
-- อธิบาย Ownership และ Borrowing ด้วยตัวอย่างที่เขียนเองได้
-- อธิบายได้ว่าทำไม Preload ต้องมีอยู่ และ `contextBridge` ป้องกันอะไร
-- อ่าน `route print` ของเครื่องตัวเองแล้วบอกได้ว่าตอนนี้ Default Route ออกทาง Interface ไหน และดูจากอะไร
+**Definition of Done:** ตรวจความเข้าใจเป็นรายชิ้นจากการอธิบายหน้าที่และเหตุผลของโค้ด ไม่มีด่านสอบ M0 แยกก่อนเริ่มแอป
 
 ---
 
@@ -1037,18 +1024,18 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 **งาน**
 
-- [ ] ตรวจสอบและ Pin เวอร์ชัน Electron, electron-vite, Vite, React, Tailwind, shadcn/ui, electron-builder ให้เข้ากันได้
-- [ ] สร้างโปรเจกต์ด้วย Template ของ electron-vite (React + TypeScript)
-- [ ] ตั้งค่า Tailwind, shadcn/ui และ `lucide-react`
-- [ ] สร้าง Rust Crate `network-agent`
-- [ ] Agent ส่ง `ready` Event เมื่อพร้อม
-- [ ] รองรับ Command `ping` (ใช้ทดสอบ) และ `shutdown`
-- [ ] Electron Spawn Agent ตอน App Start, รอ `ready` พร้อม Timeout
-- [ ] Line Buffering + Pending Request Map + Request Timeout
-- [ ] Agent Exit/Crash → Reject Pending Requests, Mark Backend Unavailable, แสดงใน UI
-- [ ] ปุ่ม Restart ปิด Process เดิมและเปิดใหม่อย่างปลอดภัย
-- [ ] App Quit → ส่ง `shutdown` → รอ Graceful Timeout → Force Kill
-- [ ] Protocol Tests ตาม Section 16.2
+- [x] ตรวจสอบและ Pin เวอร์ชัน Electron, electron-vite, Vite, React, Tailwind, shadcn/ui, electron-builder ให้เข้ากันได้
+- [x] สร้างโปรเจกต์ด้วย Template ของ electron-vite (React + TypeScript)
+- [x] ตั้งค่า Tailwind, shadcn/ui และ `lucide-react`
+- [x] สร้าง Rust Crate `network-agent`
+- [x] Agent ส่ง `ready` Event เมื่อพร้อม
+- [x] รองรับ Command `ping` (ใช้ทดสอบ) และ `shutdown`
+- [x] Electron Spawn Agent ตอน App Start, รอ `ready` พร้อม Timeout
+- [x] Line Buffering + Pending Request Map + Request Timeout
+- [x] Agent Exit/Crash → Reject Pending Requests, Mark Backend Unavailable, แสดงใน UI
+- [x] ปุ่ม Restart ปิด Process เดิมและเปิดใหม่อย่างปลอดภัย
+- [x] App Quit → ส่ง `shutdown` → รอ Graceful Timeout → Force Kill
+- [x] Protocol Tests ตาม Section 16.2
 
 **Definition of Done**
 
@@ -1072,20 +1059,23 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 **งาน**
 
-- [ ] เรียก `GetAdaptersAddresses` ผ่าน `windows-rs`
-- [ ] Classification จาก `IfType` (เช่น `IF_TYPE_IEEE80211` = Wi-Fi, `IF_TYPE_ETHERNET_CSMACD` = Ethernet) ไม่เดาจากชื่อ
-- [ ] Map `OperStatus` เป็น `connected` / `disconnected` / `disabled` / `unknown`
-- [ ] อ่าน IPv4, Gateway, DNS Servers
-- [ ] เลือก Stable Identifier (GUID) และทดสอบว่าคงที่หลัง Disable/Enable
-- [ ] Command `get_network_interfaces` และ `get_interface_details`
-- [ ] UI รายการ Interface ด้วย shadcn/ui (Card, Badge, Checkbox)
-- [ ] บันทึก/โหลด Interface Selection จากไฟล์ Config
+- [x] เรียก `GetAdaptersAddresses` ผ่าน `windows-rs`
+- [x] Classification จาก `IfType` (เช่น `IF_TYPE_IEEE80211` = Wi-Fi, `IF_TYPE_ETHERNET_CSMACD` = Ethernet) ไม่เดาจากชื่อ
+- [x] Map `OperStatus` เป็น `connected` / `disconnected` / `disabled` / `unknown`
+- [x] อ่าน IPv4, Gateway, DNS Servers
+- [x] ใช้ InterfaceGuid เป็น Stable Identifier และเทียบกับ Windows
+- [x] ยืนยัน GUID คงเดิมหลัง Disable/Enable (ผู้ใช้ทดสอบบน Windows จริง)
+- [x] Command `get_network_interfaces` และ `get_interface_details`
+- [x] UI รายการ Interface ด้วย shadcn/ui (Card, Badge, Checkbox)
+- [x] บันทึก/โหลด Interface Selection จากไฟล์ Config
 
 **Definition of Done**
 
-- ข้อมูลในแอปตรงกับ `ipconfig /all` ที่จดไว้ใน M0
-- Disable/Enable Adapter แล้ว Identity ไม่เปลี่ยน และแอปไม่ Crash
-- ปิดเปิดแอปแล้ว Interface ที่เลือกไว้ยังถูกเลือกอยู่
+- [x] IPv4, Gateway และ DNS ของ adapter ที่มี default gateway ตรงกับ `ipconfig /all` ที่เก็บระหว่างทำ M2
+- [x] Disable/Enable Adapter แล้ว Identity ไม่เปลี่ยน และแอปไม่ Crash (ผู้ใช้ยืนยันผล)
+- [x] ปิดเปิดแอปแล้ว Interface ที่เลือกไว้ยังถูกเลือกอยู่
+
+**ผลตรวจ 2026-12-03:** Node 7 เคส, Rust 3 เคส, lint, build และ Windows x64 smoke test ผ่าน; npm audit 0 รายการ ผู้ใช้ยืนยันว่าเทสต์ Disable/Enable บน Windows จริงผ่าน
 
 ---
 
@@ -1099,26 +1089,31 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 - Rust: `std::thread`, `std::sync::mpsc` Channel, `std::time::Instant`, การหยุด Thread อย่างสะอาด
 - Electron: Forward Event จาก Agent ไป Renderer, Subscribe/Unsubscribe
-- Frontend: Zustand Store, Recharts (หรือ shadcn/ui Chart), จำกัด Render Rate
+- Frontend: React state, Ring Buffer, Recharts, จำกัด Render Rate
 
 **งาน**
 
-- [ ] อ่าน Counter ด้วย `GetIfEntry2` / `GetIfTable2` (InOctets / OutOctets)
-- [ ] คำนวณ Rate ตาม Section 12.3 รวมถึงกรณี Counter Reset และใช้เวลาที่ผ่านจริง
-- [ ] Command `start_monitoring` / `stop_monitoring` และ Event `monitoring_update` ทุก 1 วินาที
-- [ ] Store เก็บ Sample 5 นาทีล่าสุดต่อ Interface (Ring Buffer)
-- [ ] Dashboard Card + Chart ต่อ Interface
-- [ ] ไม่มี Listener ซ้ำเมื่อ Component Mount/Unmount หลายรอบ
+- [x] อ่าน Counter ด้วย `GetIfEntry2` / `GetIfTable2` (InOctets / OutOctets)
+- [x] คำนวณ Rate ตาม Section 12.3 รวมถึงกรณี Counter Reset และใช้เวลาที่ผ่านจริง
+- [x] Command `start_monitoring` / `stop_monitoring` และ Event `monitoring_update` ทุก 1 วินาที
+- [x] Store เก็บ Sample 5 นาทีล่าสุดต่อ Interface (Ring Buffer)
+- [x] Dashboard Card + Chart ต่อ Interface
+- [x] ไม่มี Listener ซ้ำเมื่อ Component Mount/Unmount หลายรอบ
 
 **Definition of Done**
 
-- ตัวเลข Mbps ใกล้เคียงกราฟ Network ใน Task Manager (ความต่างเล็กน้อยจากรอบ Sampling ถือว่ายอมรับได้)
-- ถอดสาย Ethernet ระหว่าง Monitor แล้วแอปไม่ Crash และ Wi-Fi ยังแสดงผลต่อ
-- **ใช้แอปนี้ในชีวิตประจำวันได้อย่างน้อย 1 สัปดาห์** แล้วจดสิ่งที่อยากได้เพิ่มไว้ทบทวน Scope
+- [ ] ตัวเลข Mbps ใกล้เคียงกราฟ Network ใน Task Manager (ความต่างเล็กน้อยจากรอบ Sampling ถือว่ายอมรับได้)
+- [x] ถอดสาย Ethernet ระหว่าง Monitor แล้วแอปไม่ Crash (ผู้ใช้ยืนยัน)
+- [ ] ตรวจ Wi-Fi และยืนยันว่ากราฟ Wi-Fi ยังวิ่งเมื่อถอดสาย Ethernet
+- [ ] **ใช้แอปนี้ในชีวิตประจำวันได้อย่างน้อย 1 สัปดาห์** แล้วจดสิ่งที่อยากได้เพิ่มไว้ทบทวน Scope
+
+**ผลตรวจ 2026-12-03:** Node 9 เคส, Rust 5 เคส, lint, build, npm audit 0 รายการ และทดสอบ .exe กับ traffic จริงบน Ethernet ผ่าน ผู้ใช้ยืนยันว่าเทสต์บน Ethernet ผ่าน เคสถอดสายขณะ Wi-Fi วิ่งต่อผ่านการจำลองใน Rust และยังรออุปกรณ์ Wi-Fi เพื่อเทสต์สองการ์ดจริง
 
 ---
 
 ### M4 — Local Health
+
+**สถานะ 2026-12-04:** พัฒนา Gateway/DNS IPv4 แล้ว; ผู้ใช้ให้พักการตรวจรับ M3 เพื่อเดินหน้าช่วงนี้ โดยยังไม่ถือว่า M3 ผ่านครบ
 
 **เป้าหมาย:** ตรวจชั้นที่อยู่ภายในเครือข่ายของแต่ละ Interface (Adapter → Gateway → DNS)
 
@@ -1131,25 +1126,42 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 **งาน**
 
-- [ ] Gateway Probe ด้วย `IcmpSendEcho2Ex` ระบุ Source Address ของ Interface (ต้องยืนยันว่าไม่ต้องใช้ Admin)
-- [ ] DNS Probe ส่ง Query ไปที่ DNS Server ของ Interface นั้นโดยตรง
-- [ ] Gateway Latency
-- [ ] Health Model ชั้น `adapter`, `gateway`, `dns` ตาม Section 13.3
-- [ ] Sampling Interval แยกตาม Metric ตาม Section 12.2
+- [x] Gateway Probe ด้วย `IcmpSendEcho2Ex` ระบุ Source Address ของ Interface (ต้องยืนยันว่าไม่ต้องใช้ Admin)
+- [x] DNS Probe ส่ง Query ไปที่ DNS Server ของ Interface นั้นโดยตรง
+- [x] Gateway Latency
+- [x] แยกสถานะ `adapter` (Windows link), `gateway`, `dns` และไม่ใช้ผล Probe ไปเปลี่ยนสถานะ Link
+- [x] Sampling Interval แยกตาม Metric: Traffic 1 วินาที, Gateway 5 วินาที, DNS 10 วินาที (เริ่มรอบถัดไปหลังรอบเดิมจบ ไม่มีคำขอซ้อน)
 
-**ประเด็นเปิดที่ต้องตัดสินใน M4**
+**ข้อสรุป implementation M4 (2026-12-04)**
 
-- DNS Probe จะสร้าง Query เอง (ได้เรียนรู้ DNS Packet) หรือใช้ Crate อย่าง `hickory-resolver`
-- Gateway Probe Interval และ Timeout
+- Gateway: `IcmpSendEcho2Ex` ระบุ Source IPv4, timeout 750 ms; แสดง `< 1 ms` เมื่อ Windows คืน RTT 0 และแยก `no_reply` จาก `unreachable`/API error
+- DNS: สร้าง DNS Query แบบ UDP เองสำหรับ A record ของ `example.com`; bind Source IPv4 แล้วถาม DNS IPv4 ตัวแรกที่ตั้งบนการ์ดโดยตรง (ไม่ใช้ OS resolver), timeout 750 ms; ตรวจ transaction ID, question, QR/opcode, compression bounds และความยาวคำตอบ
+- DNS `NXDOMAIN`/`SERVFAIL`/`REFUSED` ไม่แสดงเป็นสำเร็จ; truncated UDP แสดงแยก ยังไม่มี TCP fallback; IPv6 แสดงยังไม่รองรับ
+- เริ่ม Gateway/DNS Probe เมื่อกด Start Monitoring สำเร็จ เฉพาะ monitored interfaces; Stop ยกเลิก polling และไม่รับผลเก่าข้าม session; ก่อน Start ไม่ส่ง Probe
+- งาน Probe อยู่ใน worker thread แยกจาก Traffic/stdout, คิวจำกัด 8 งาน; IPC รับเฉพาะ interface GUID แล้ว Agent อ่าน IP/ปลายทางจริงจาก Windows
+- Source binding ใน M4 ยังไม่ถือเป็นการพิสูจน์เส้นทาง Internet ต่อ interface; ยังคง decision gate ใน M5
+- ไม่ต้อง Admin บนเครื่องที่ตรวจ; ปัจจุบันทดสอบกับ Ethernet จริงหนึ่งการ์ด
+
+**ประเด็นที่ตัดสินแล้วใน M4**
+
+- สร้าง DNS packet เองและมี unit tests สำหรับ response parser/UDP timeout
+- Gateway รอบ 5 วินาที, DNS รอบ 10 วินาที; timeout 750 ms
 
 **Definition of Done**
 
 - ตั้ง DNS ปลอมใน Router หรือบล็อก DNS แล้วแอปแสดง DNS Failed โดยไม่บอกว่า Adapter Disconnected
 - Gateway Latency ใกล้เคียงกับ `ping <gateway>` ที่รันเอง
 
+**การตรวจรับ:** Rust unit tests ครอบคลุม DNS timeout, malformed/ผิด transaction, compression loop และ DNS error codes; Node integration ตรวจ Gateway/DNS จริงพร้อม traffic และการปิด process; UI จำลอง Gateway timeout/DNS failed แยกจาก Link ผ่าน ยังไม่เปลี่ยน DNS ของ Router/บล็อก DNS จริง และยังไม่ได้ทดสอบสองการ์ดจริง
+
+อ้างอิง API: [Microsoft IcmpSendEcho2Ex](https://learn.microsoft.com/en-us/windows/win32/api/icmpapi/nf-icmpapi-icmpsendecho2ex) และ [DNS RFC 1035](https://www.rfc-editor.org/rfc/rfc1035.html)
+
+
 ---
 
 ### M5 — Internet Health + Interface Binding (ความเสี่ยงสูงสุด)
+
+**สถานะ 2026-12-04:** ทำ CLI `rust/binding-spike` แล้วและ Ethernet ผ่านสามรอบ; Internet Health บน Default Route ลงแอปแล้วตามขอบเขตด้านล่าง ส่วน Dual-ISP Binding Gate ยัง pending เพราะยังไม่มีอุปกรณ์ครบ โดยยังไม่ถือว่า Gate ผ่านหรือสรุปว่า Binding ทำไม่ได้
 
 **เป้าหมาย:** ตรวจ Internet แยกตาม Interface โดยพิสูจน์ได้ว่า Probe ออกเส้นที่ตั้งใจจริง
 
@@ -1162,23 +1174,62 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 - Socket Option `IP_UNICAST_IF`
 - TLS/HTTPS Connect เบื้องต้น
 
-**ขั้นที่ 1: Spike (Rust CLI แยก ไม่แตะแอป)**
+**ขั้นที่ 1: Binding Spike (Rust CLI แยกจากแอป)**
 
 - [ ] ต่อ Wi-Fi และ Ethernet พร้อมกัน
-- [ ] เปิด TCP/HTTPS Connection ไปยัง Endpoint เดียวกันจากแต่ละ Interface ด้วย Source Bind + `IP_UNICAST_IF`
+- [x] ทำ CLI เปิด TCP/HTTPS ด้วย Source Bind + `IP_UNICAST_IF`; ตรวจบน Ethernet แล้ว ส่วนหลาย Interface พร้อมกันยังไม่ยืนยัน
 - [ ] **วิธีพิสูจน์:** เรียก Endpoint ที่ตอบ Public IP กลับมาจากแต่ละ Interface เนื่องจากสองเส้นเป็นคนละ ISP ถ้า Binding ทำงาน Public IP ที่ได้ต้องต่างกัน; ตรวจซ้ำด้วยการดู Counter ของแต่ละ Interface หรือ Wireshark
 - [ ] ทดสอบตอนสลับ Default Route ไปมาระหว่างสองเส้น
 - [ ] ทบทวนว่า `std::thread` ยังพอ หรือควรย้ายไป Tokio (ตัดสินจากจำนวน Probe พร้อมกันและความซับซ้อนของ Timeout)
 
-**ขั้นที่ 2: Decision Gate**
+**ผล Spike รอบ Ethernet เดียว (2026-12-04)**
 
-- **ผ่าน:** ทำ Internet Probe แยกตาม Interface ลงแอปจริง
-- **ไม่ผ่าน (Fallback):** ตรวจ Internet เฉพาะ Interface ที่เป็น Default Route; Interface อื่นแสดง `internet: "not_checked"` พร้อมคำอธิบายใน UI และบันทึกผล Spike ไว้ในเอกสารนี้
+- CLI แยก Cargo manifest/lockfile จาก Agent; `npm run spike:binding -- --list` ไม่ส่ง Outbound Probe; `--all` เลือกเฉพาะ Physical/Connected/IPv4 หรือระบุ GUID ด้วย `--interface`
+- ใช้ `https://api.ipify.org/`, Resolve IPv4 ครั้งเดียวผ่าน OS DNS แล้วทุก Probe ใช้ Endpoint IP เดียวกัน; TLS ตรวจ Certificate/Hostname ตามปกติ ไม่ Follow Redirect
+- Source IPv4/Interface Index อ่านใหม่ก่อนแต่ละ Probe; Set `IP_UNICAST_IF` เป็น Network Byte Order และ Readback เป็น Host Byte Order; ตรวจ Local Address และ `GetBestRoute2` แบบจำกัด Interface; Binding ล้มเหลวไม่ Retry แบบ Unbound
+- Ethernet HTTPS 3/3 รอบสำเร็จ, Public IP เดียวกันทั้งสามรอบ, Socket Option และ Route Index ตรง Interface ที่เลือก, Counter Delta ของ Ethernet เพิ่มทุกครั้ง; Filter Interfaces ของ Windows มี Counter ซ้ำ จึงไม่ถือ Counter Delta เดี่ยว ๆ เป็นหลักฐานเด็ดขาด
+- `decisionGate: pending`, `gatePassed: false` เสมอใน CLI รอบนี้ เพราะยังต้องเทียบสอง ISP, Capture/Counter ประกอบ และสลับ Default Route ไปกลับ; CLI ไม่เปิดความสามารถแยกทุก Interface ใน UI โดยอัตโนมัติ
+- Spike tests 10 เคสผ่าน (Loopback binding/readback, Invalid Interface ไม่มี Fallback, Socket Deadline, HTTP Framing/Redirect/Malformed/Oversized Body, CLI Input และ Discovery); Production Agent Rust 11/Node 11 เคสผ่าน; ไม่ใช้ Admin
+- TCP Connect Timeout 3 วินาที; Socket I/O Deadline 10 วินาที, OS DNS Lookup รอไม่เกิน 5 วินาที; จำกัด HTTP Response 16 KiB/Body 64 bytes และ Repeat 1–5 รอบ
+- ใช้ `std::thread` แค่รอ OS DNS และ Probe แบบ Sequential ใน CLI; ยังไม่ตัดสิน Runtime ของ Internet Worker ในแอปก่อนจบ Decision Gate
+- GNU Toolchain ขั้นต่ำขาด Assembler สำหรับ DLL Import: npm runner ใช้ adapter แคบ ๆ เรียก `lld-link` ที่ Rust bundle มาให้; ไม่แก้ PATH/Toolchain แบบถาวร (รอบ CLI เดิมแยก Dependency จาก Agent; รอบ Default Route Mode ย้ายส่วนร่วมไป network-probe แล้ว)
 
-**ประเด็นเปิดที่ต้องตัดสินใน M5**
+รัน: `npm run spike:binding -- --all --repeat 3`; ทดสอบ: `npm run test:binding`; Binary: `rust/binding-spike/target/release/binding-spike.exe`
 
-- Internet Probe Endpoint ที่ใช้ (เป็นค่าเริ่มต้น และจะให้แก้ได้หรือไม่)
-- Dashboard แสดง Latency แบบไหน (Gateway, Internet หรือทั้งคู่)
+อ้างอิง: [Microsoft IPPROTO_IP/IP_UNICAST_IF](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-ip-socket-options), [Native TLS](https://docs.rs/native-tls/0.2.18/native_tls/), [ipify API](https://www.ipify.org/)
+
+**ขั้นที่ 2: Decision Gate และการส่งมอบระหว่างรอหลักฐาน**
+
+Gate นี้ควบคุมการเปิด Internet Probe แยกทุก Interface ไม่ใช่เงื่อนไขที่หยุดงาน M5 ทั้งหมด การยังไม่มีอุปกรณ์ทดสอบถือเป็น `pending` และไม่ใช่หลักฐานว่า Binding ล้มเหลว
+
+- **Pending:** พัฒนาและส่งมอบ Internet Health บน Default Route ลงแอปได้ก่อน แสดงขอบเขตตามจริง และเก็บ Dual-ISP Binding Gate ไว้ตรวจต่อ
+- **ผ่าน:** เปิด Internet Probe แยกตาม Interface ลงแอปจริง
+- **ไม่ผ่าน (Fallback):** คงการตรวจเฉพาะ Default Route และบันทึกหลักฐานว่าทำไมต้องใช้ Fallback
+
+**ขอบเขต M5 ที่ลงแอปก่อน Gate ผ่าน (implement แล้ว 2026-12-04)**
+
+- เริ่ม Probe เมื่อกด Start Monitoring และหยุดตาม Monitoring เหมือน Gateway/DNS
+- ตรวจเฉพาะ Interface ที่ Windows ใช้เป็น Default Route สำหรับ Endpoint ที่ตรวจ โดยตรวจยืนยัน Route จริงก่อนผูกผลให้ Interface; หากระบุเส้นทางไม่ได้หรือ Route เปลี่ยนจนผลกำกวม ให้แสดง `Unknown`/`Not Checked`
+- แสดง Internet Status และ HTTPS Latency พร้อมระบุ Endpoint/ขอบเขตการตรวจ; HTTPS Latency ไม่ใช้ชื่อว่า ICMP Ping
+- Interface อื่นแสดง `internet: "not_checked"` / `Not Checked` พร้อมคำอธิบาย ไม่แสดง Internet Online จากผลของเส้นอื่น
+- เมื่อมีอุปกรณ์ครบจึงทดสอบสอง ISP และสลับ Default Route ไปกลับ แล้วค่อยเปิดความสามารถแยกทุก Interface; การส่งมอบขอบเขตนี้ไม่ถือว่าปิด M5 เต็มรูปแบบ
+
+**ผล implementation ของ Default Route Mode (2026-12-04)**
+
+- Agent รับ Internet Health แบบ batch เฉพาะ Session/Interface ที่กำลัง Monitoring; Endpoint คงที่ ไม่รับ URL จาก Renderer; Dedicated Internet Worker แยกจาก Gateway/DNS/Traffic และมีคิวจำกัด
+- ตรวจ Windows Route/Source ด้วย `GetBestRoute2` ก่อนและหลัง Source Bind + `IP_UNICAST_IF` + Verified HTTPS; `NotifyRouteChange2`/`NotifyUnicastIpAddressChange` เพิ่ม Epoch เพื่อจับกรณี A → B → A ด้วย ผลกำกวมเป็น Unknown และไม่มี Latency
+- Route/IP Change Event ล้างผลเก่าและตรวจใหม่; Session ID/Epoch กัน Late Response ข้าม Start/Stop; ตรวจ Cancellation ก่อน I/O แต่ละขั้น โดย I/O ที่ Block อยู่ยังรอได้ถึง Socket Deadline
+- OS DNS Lookup รอสูงสุด 5s, TCP Connect Timeout 3s, HTTPS Socket Deadline 8s; Poll รอบถัดไปหลังผลกลับ +10s
+- ส่วนร่วมอยู่ใน `rust/network-probe` ให้ Agent และ CLI ใช้ร่วมกัน; npm Rust Runner จัด GNU Import Library ให้อัตโนมัติ
+- Validation ผ่าน: Shared Probe Rust 8, Agent Rust 13, CLI 5, Node 12 tests; packaged Ethernet แสดง Internet OK/HTTPS Latency พร้อม traffic ต่อเนื่อง; UI mock ตรวจ Default Route OK/เส้นอื่น Not Checked, Route/Session เปลี่ยนทิ้งผลเก่า, Stop/Failed Start ไม่ Probe และไม่รั่ว Subscription; axe Light/Dark ที่ 1440/1024/768 ผ่าน
+- Hardware สอง ISP และ Default Route switching จริงยังไม่ได้ทดสอบ; Route Change ระหว่าง Probe ตรวจด้วย unit/UI simulation ยังไม่ถือว่า Dual-ISP Gate ผ่าน
+- UI ล่าสุดจัด Health Bento (Gateway/DNS/Internet) ไว้เหนือกราฟตาม feedback ล่าสุด และใช้ Tooltip ตาม Light/Dark สำหรับคำอธิบายสำคัญ; รายละเอียดอยู่ใน docs/ux-refresh-th.md
+- Binary ล่าสุด: `dist/health-bento-top/win-unpacked/TwinEther.exe`
+
+**ข้อสรุปสำหรับ M5 Default Route Mode**
+
+- Default Endpoint คือ `https://api.ipify.org/` แบบ Verified HTTPS; ยังไม่มี Custom Endpoint ใน UI
+- แสดง Gateway ICMP RTT และ Internet HTTPS Latency แยกแถว; HTTPS Latency รวม TCP/TLS/HTTP ไม่รวม OS DNS Lookup
 
 **Definition of Done**
 
@@ -1262,9 +1313,9 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ## 18. Backlog ปัจจุบัน
 
-เริ่มจาก M0 แล้วไป M1 ตามรายการใน Section 17 ไม่ต้องสร้าง Backlog ของ Milestone ถัดไปล่วงหน้าเกินหนึ่ง Milestone เพราะผลของแต่ละ Milestone (โดยเฉพาะ M3 ที่ได้ใช้งานจริง และ M5 ที่มี Decision Gate) อาจเปลี่ยนลำดับงานที่ตามมา
+ใช้แนวทางสอน M0 แล้วเริ่มลงมือที่ M1 ตามรายการใน Section 17 ไม่ต้องสร้าง Backlog ของ Milestone ถัดไปล่วงหน้าเกินหนึ่ง Milestone เพราะผลของแต่ละ Milestone (โดยเฉพาะ M3 ที่ได้ใช้งานจริง และ M5 ที่มี Decision Gate) อาจเปลี่ยนลำดับงานที่ตามมา
 
-ลำดับ: **M0 → M1 → M2 → M3 (Release 1) → M4 → M5 → M6 → M7 (Release 2) → M8 → M9 → M10**
+ลำดับ: **M1 → M2 → M3 (Release 1) → M4 → M5 → M6 → M7 (Release 2) → M8 → M9 → M10**
 
 ---
 
@@ -1301,7 +1352,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 | Risk | ผลกระทบ | แนวทาง | Milestone |
 |---|---|---|---|
 | Health Check วิ่งผ่าน Default Route ผิด Interface | รายงาน Health ผิด | Spike + Decision Gate + Fallback | M5 |
-| เจอ Ownership กับ `unsafe` FFI พร้อมกัน | ติดนานจนท้อ | ปูพื้น Rust ใน M0 และห่อ `unsafe` ไว้ใน Module เดียว | M0, M2 |
+| เจอ Ownership กับ `unsafe` FFI พร้อมกัน | ติดนานจนท้อ | อธิบายพื้นฐาน Rust ที่เกี่ยวข้องก่อนใช้ และห่อ `unsafe` ไว้ใน Module เดียว | M0, M2 |
 | เวอร์ชันของ electron-vite / shadcn/ui / Tailwind ไม่เข้ากัน | Setup พัง เสียเวลา | ตรวจและ Pin Version ตอนเริ่ม M1 | M1 |
 | stdout ปน Log | Protocol Parse พัง | stdout ใช้ Protocol เท่านั้น, Log ใช้ stderr | M1 |
 | Chunk Boundary ไม่ตรง Message | JSON Parse Error | Line Buffering และทดสอบหลาย Chunk | M1 |
@@ -1372,6 +1423,17 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 ---
 
 ## 23. แนวทางการตัดสินใจระหว่างพัฒนา
+
+### หลักการใช้ Gate โดยไม่ขวางความคืบหน้า (ยืนยัน 2026-12-04)
+
+บทเรียนจาก M5: การเคร่งกับ Gate จนกันงานส่วนที่เดินต่อได้ไปด้วย ทำให้แอปหยุดพัฒนาเกินความจำเป็น ก่อนบอกว่าต้องรอ Gate ให้ระบุว่าหลักฐานที่ขาดนั้นกั้นความสามารถส่วนไหนจริง และแยกส่วนที่พัฒนา ทดสอบ หรือส่งมอบได้อย่างถูกต้องออกมาทำต่อ
+
+- Gate ใช้จำกัดสิ่งที่ยังพิสูจน์ไม่ได้ และขอบเขตของผลที่แอปกล่าวอ้าง ไม่ใช้หยุดทั้ง Milestone โดยอัตโนมัติ
+- อุปกรณ์ไม่ครบหรือยังไม่ได้ทดสอบให้เป็น `Pending`; อย่าตีความเป็น `Failed` หรือสรุปว่าเทคนิคทำไม่ได้
+- พัฒนาและส่งมอบขอบเขตที่รองรับได้ พร้อมแสดงสถานะ/ข้อจำกัดตามจริง และเก็บ Acceptance Checks ที่ค้างไว้โดยไม่ทำเครื่องหมายว่าผ่าน
+- ตัวอย่าง M5: ส่ง Internet Health บน Default Route ให้ใช้ในแอปก่อน ส่วนการตรวจแยกทุก Interface รอ Dual-ISP Binding Gate
+
+### หลักการอื่น
 
 - รักษาข้อสรุปใน Section 2 และ 22.1 ไว้ เว้นแต่พบเหตุผลทางเทคนิคที่หนักแน่น
 - เมื่อตัดสินใจประเด็นใน 22.2 แล้ว ให้ย้ายไป 22.1 พร้อมเหตุผล

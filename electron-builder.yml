@@ -1,0 +1,21 @@
+appId: dev.ie4rth.twinether
+productName: TwinEther
+directories:
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: rust/network-agent/target/release/network-agent.exe
+    to: network-agent.exe
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  executableName: TwinEther
+nsis:
+  artifactName: ${name}-${version}-setup.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+npmRebuild: false

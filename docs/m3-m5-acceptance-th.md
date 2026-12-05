@@ -1,0 +1,39 @@
+# ตรวจรับ M3–M5 — 2026-12-05
+
+ขอบเขต: ทดสอบบน Windows notebook, Ethernet และ Wi-Fi hotspot อินเทอร์เน็ตมือถือคนละ ISP; ใช้ packaged app ที่ `dist/win-unpacked/TwinEther.exe` และ Binding CLI จริง ไม่เริ่ม M6
+
+## M3 — Traffic
+
+- ผ่าน: Ethernet เทียบ Task Manager รับ 8.8 Mbps กับ TwinEther 8.93 Mbps; Wi-Fi 8.4 Mbps กับ 8.68 Mbps เป็นการอ่านต่อเนื่องคนละรอบ Sampling ไม่ใช่ค่าที่ timestamp เดียวกัน
+- ผ่าน: ผู้ใช้ถอด LAN จริงระหว่าง Monitoring; Wi-Fi ยังรับข้อมูลและกราฟเดินต่อ, Ethernet Offline, แอปไม่ล่ม; เสียบกลับแล้ว traffic/Internet Health ฟื้นตาม Default Route
+- พบ P2: ตัวนับ Connected และ Adapter cards ใช้ Discovery snapshot ตอนเปิดหน้า จึงค้างแม้ Traffic/Health รู้ว่าถอดสายแล้ว
+- แก้หลังผู้ใช้อนุญาต: Discovery poll ทุก 15 วินาทีหลังคำขอก่อนจบ, คง last-good snapshot เมื่อ background request ล้มเหลว, cleanup ทิ้ง late results; ไม่เพิ่ม refresh generation หรือเปลี่ยน Monitoring/selection/history ระหว่าง automatic poll
+- Regression จับ `2 !== 1` ได้ก่อนแก้; หลังแก้ผ่าน 4 เคส รวม unplug/reconnect, ไม่ส่ง request ซ้อน, recovery และ cancellation ข้าม generation
+- Packaged physical regression: ถอด LAN แล้ว summary เป็น 1/2 และ Adapter card เป็น Disconnected อัตโนมัติโดยไม่กด Refresh; Wi-Fi/Monitoring ทำงานต่อ
+- ผ่าน: เสียบ LAN กลับแล้ว Adapter card กลับ Connected และ summary กลับ 2/2 อัตโนมัติ ครบ `2 → 1 → 2` โดย Monitoring/กราฟยังต่อเนื่อง; สลับหน้าและ Light/Dark ระหว่างติดตามผ่าน
+- ผ่าน: Stop ใน packaged ตัวแก้คืนสถานะก่อนเริ่มตรวจ ไม่ค้าง Health ข้าม session; Start รอบใหม่สำเร็จและเปิด Monitoring ไว้ให้ใช้ต่อใน Dark mode
+- Pending: ใช้งานจริงอย่างน้อยหนึ่งสัปดาห์ ผู้ใช้ยืนยันว่ายังไม่ครบ จึงยังไม่ปิด M3/Release 1
+
+## M4 — Local Health
+
+- ผ่าน: Gateway/DNS แยกทั้งสองการ์ดจริงพร้อม traffic; LAN Gateway ต่ำกว่า 1 ms ใกล้เคียง `ping -S`; Wi-Fi ส่วนมาก 3–7 ms ใกล้เคียง ping hotspot (4–5 ms และมี outlier 21 ms)
+- ผ่าน: บล็อก UDP/TCP remote port 53 เฉพาะ packaged `network-agent.exe` ด้วย Windows Firewall ชั่วคราวตามที่ผู้ใช้อนุญาต; ทั้งสองการ์ดแสดงไม่ตอบ DNS แต่ Gateway/Link ยังปกติ ไม่แสดง Adapter Disconnected
+- ผ่าน: ลบกฎแล้วทั้งสองการ์ดกลับ DNS OK; ไม่เปลี่ยน DNS Router หรือ DNS ของ Windows
+- รวมหลักฐานรอบก่อน: parser/timeout/error handling, Start/Stop/session isolation และ UI mock ผ่าน; ไม่ต้อง Admin สำหรับตัวแอปและ probes ส่วนการเพิ่มกฎทดสอบ Firewall ต้องใช้ Admin
+
+## M5 — Binding Gate และ Default Route mode
+
+- หลักฐาน Binding Gate ผ่าน: สอง ISP ได้ Public IP ต่างกัน; ทุก probe ตรวจ Source IPv4/local socket, `IP_UNICAST_IF` readback และ constrained Route Index ตรงกับการ์ดที่เลือก
+- ทดสอบ LAN default → Wi-Fi default → LAN default; แต่ละช่วง probe สองการ์ดอย่างละ 3 รอบ รวม 18/18 สำเร็จ; Counter รับ/ส่งเพิ่มบนการ์ดเป้าหมายทุกครั้ง (เป็นหลักฐานประกอบ ไม่ใช่ packet capture)
+- แอปย้าย Internet OK ตาม Default Route จริง; อีกเส้นเป็น Not Checked; ตอนถอด LAN Ethernet เป็น Adapter Offline และ Wi-Fi Internet OK โดยไม่สวมผลของอีกการ์ด
+- CLI ยังรายงาน `decisionGate: pending` ตาม implementation ที่ตั้งไว้ตายตัว; ผลตรวจรับด้วยหลักฐานบันทึกแยกใน `binding-gate-summary.local.json` ไม่ได้แก้ให้ CLI ประกาศ Gate ผ่านอัตโนมัติ
+- คง `std::thread` สำหรับขอบเขตปัจจุบัน: Traffic, local probes และ Internet worker แยกกัน; integration ตรวจ ping/traffic ยังตอบระหว่าง probe และใช้คิวจำกัด ไม่พบเหตุให้เพิ่ม async runtime ในรอบตรวจนี้
+- ขอบเขตการส่งมอบแอปยังเป็น Default Route mode; การเปิด Internet Health แยกทุก Interface ยังไม่ได้ implement/ตรวจรับ จึงยังไม่เรียกว่าปิด M5 เต็มรูปแบบ
+- หลักฐาน raw เก็บเฉพาะเครื่อง: `binding-dual-isp.local.json`, `binding-wifi-default.local.json`, `binding-lan-restored.local.json`; ไม่ใส่ Public IP ในเอกสารนี้
+
+## การคืนค่าระบบและ checks
+
+- ลบ Firewall rules ทดสอบครบ (เหลือ 0); คืน AutomaticMetric=Enabled ทั้งคู่, Ethernet 25 / Wi-Fi hotspot 45; elevated controller ออกแล้ว
+- หลังแก้: Node 17/17, lint, TypeScript, production build และ Windows x64 unpacked package ผ่าน
+- Rust Agent 13/13, shared Probe 8/8 และ CLI 5/5 ผ่านก่อนแก้ renderer ใน session เดียวกัน; ไม่มีการเปลี่ยน Rust ในรอบแก้บั๊ก
+- ไม่เริ่ม Milestone ถัดไปจนกว่าเงื่อนไขตรวจรับที่ค้างจะครบตามคำสั่งผู้ใช้

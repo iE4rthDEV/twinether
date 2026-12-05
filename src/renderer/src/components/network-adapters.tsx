@@ -30,6 +30,7 @@ import { useLocalHealth } from './use-local-health'
 import { GatewayStatus } from './gateway-status'
 import { InternetStatus } from './internet-status'
 import { useInternetHealth } from './use-internet-health'
+import { startInterfaceDiscovery } from '../lib/interface-discovery'
 
 const types = { wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Other' }
 export type WorkspaceSection = 'overview' | 'adapters'
@@ -68,18 +69,10 @@ export function NetworkAdapters({
   }, [])
 
   useEffect(() => {
-    let active = true
-    void window.backend
-      .getNetworkInterfaces()
-      .then((adapters) => {
-        if (active) setResult({ round: refresh, adapters })
-      })
-      .catch(() => {
-        if (active) setResult({ round: refresh, adapters: null })
-      })
-    return () => {
-      active = false
-    }
+    return startInterfaceDiscovery(
+      () => window.backend.getNetworkInterfaces(),
+      (adapters) => setResult({ round: refresh, adapters })
+    )
   }, [refresh])
 
   const loading = result?.round !== refresh
@@ -307,7 +300,7 @@ export function NetworkAdapters({
           {monitoring && (
             <p className="info-banner">
               <CircleHelp aria-hidden />
-              หยุดติดตามก่อนเปลี่ยนการ์ด · กดรีเฟรชเพื่ออัปเดตสถานะจาก Windows
+              หยุดติดตามก่อนเปลี่ยนการ์ด · สถานะจาก Windows อัปเดตอัตโนมัติทุก 15 วินาที
             </p>
           )}
           {selectionError && (

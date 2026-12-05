@@ -1159,82 +1159,35 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ---
 
-### M5 — Internet Health + Interface Binding (ความเสี่ยงสูงสุด)
+### M5 — Internet Health + Interface Binding
 
-**สถานะ 2026-12-04:** ทำ CLI `rust/binding-spike` แล้วและ Ethernet ผ่านสามรอบ; Internet Health บน Default Route ลงแอปแล้วตามขอบเขตด้านล่าง ส่วน Dual-ISP Binding Gate ยัง pending เพราะยังไม่มีอุปกรณ์ครบ โดยยังไม่ถือว่า Gate ผ่านหรือสรุปว่า Binding ทำไม่ได้
+**สถานะ 2026-12-05:** M5 implement และตรวจรับครบแล้วตามขอบเขตด้านล่าง; ไม่ปิดเงื่อนไขใช้จริงหนึ่งสัปดาห์ของ M3 และยังไม่เริ่ม M6
 
-**เป้าหมาย:** ตรวจ Internet แยกตาม Interface โดยพิสูจน์ได้ว่า Probe ออกเส้นที่ตั้งใจจริง
+**ขอบเขตที่ผู้ใช้ยืนยัน 2026-12-05:** ทำ M5 ให้ครบเฉพาะสิ่งจำเป็นต่อการใช้งาน หลังหลักฐานสอง ISP/Default Route switching ผ่านแล้ว ให้ตรวจ Internet แยก Interface จริงในแอป
 
-**สิ่งที่ผู้ใช้ได้:** สถานะ Internet และ Internet Latency ต่อ Interface (หรือ Fallback ตามด้านล่าง)
+**สิ่งที่ผู้ใช้ได้:** Internet Status และ HTTPS Latency ของการ์ดที่เลือกติดตามแต่ละใบ แม้ไม่ใช่ Default Route; การ์ด Offline หรือ Probe เสียต้องไม่ปิดบังผลของเส้นที่ยังใช้งานได้
 
-**สิ่งที่ต้องเรียน (เฉพาะจุด)**
+**Implementation**
 
-- Routing Table และ Interface Metric ของ Windows
-- Weak Host Model vs Strong Host Model — ทำไม Bind Source IP อย่างเดียวไม่การันตีเส้นทาง
-- Socket Option `IP_UNICAST_IF`
-- TLS/HTTPS Connect เบื้องต้น
+- Start/Stop ตาม Monitoring และเฉพาะ Interface GUID ใน Session ปัจจุบัน; ไม่รับ URL/IP ปลายทางจาก Renderer
+- ใช้ https://api.ipify.org/ ผ่าน DNS IPv4 ตัวแรกของการ์ดนั้น (UDP bound Source + IP_UNICAST_IF, deadline 750 ms) และ Verified HTTPS ที่ตรวจ Certificate/Hostname/HTTP response ตามปกติ
+- TCP/HTTPS bind Source IPv4 และ Interface Index, ตรวจ Socket Option readback, local socket และ constrained Route ก่อน/หลัง; ถ้าผูก Interface ไม่สำเร็จ ไม่ retry แบบ Unbound
+- ใช้ Session generation/Route epoch/Source snapshot ทิ้งผลเก่าเมื่อ Stop/Start หรือการเชื่อมต่อเปลี่ยน; ผลกำกวมเป็น Unknown และไม่แสดง Latency
+- คง std::thread: Internet workers สองตัว + bounded queue แยกจาก Traffic/local health; Renderer ส่งทีละ Interface ไม่เกินสองคำขอพร้อมกัน และ poll รอบถัดไปหลังผลของการ์ดนั้นกลับ +10s
+- HTTPS Latency รวม TCP/TLS/HTTP ไม่รวม DNS และไม่เรียกว่า ICMP Ping; failed endpoint/DNS/TLS ไม่สรุปว่า Internet ทุกปลายทางเสีย
+- ไม่ต้อง Admin และไม่แก้ Route/Metric/DNS configuration ของ Windows ระหว่างใช้งาน
 
-**ขั้นที่ 1: Binding Spike (Rust CLI แยกจากแอป)**
+**งานและตรวจรับ**
 
-- [ ] ต่อ Wi-Fi และ Ethernet พร้อมกัน
-- [x] ทำ CLI เปิด TCP/HTTPS ด้วย Source Bind + `IP_UNICAST_IF`; ตรวจบน Ethernet แล้ว ส่วนหลาย Interface พร้อมกันยังไม่ยืนยัน
-- [ ] **วิธีพิสูจน์:** เรียก Endpoint ที่ตอบ Public IP กลับมาจากแต่ละ Interface เนื่องจากสองเส้นเป็นคนละ ISP ถ้า Binding ทำงาน Public IP ที่ได้ต้องต่างกัน; ตรวจซ้ำด้วยการดู Counter ของแต่ละ Interface หรือ Wireshark
-- [ ] ทดสอบตอนสลับ Default Route ไปมาระหว่างสองเส้น
-- [ ] ทบทวนว่า `std::thread` ยังพอ หรือควรย้ายไป Tokio (ตัดสินจากจำนวน Probe พร้อมกันและความซับซ้อนของ Timeout)
+- [x] Binding Spike สอง ISP/Public IP ต่างกัน, Source/Socket/Route checks และ Counter ประกอบ ผ่าน 18/18; Default Route LAN → Wi-Fi → LAN ผ่านเมื่อ 2026-12-05 (docs/m3-m5-acceptance-th.md)
+- [x] ทบทวน Runtime แล้วคง std::thread/คิวจำกัด; ไม่เพิ่ม Tokio
+- [x] Implement per-interface DNS/HTTPS, worker และ UI แยกผลตามการ์ด
+- [x] ตรวจรับ automated และ packaged สอง ISP ของ implementation ใหม่ผ่าน: Node36/36, Rust26/26, lint/typecheck/build/package และ Light/Dark
+- [x] ยืนยัน failure isolation (บล็อก DNS เฉพาะ Wi-Fi แล้ว LAN ยัง OK), Default Route LAN → Wi-Fi → LAN, DNS recovery และ Start/Stop/Session isolation; คืนค่าระบบครบ
 
-**ผล Spike รอบ Ethernet เดียว (2026-12-04)**
+**ไม่นับเป็นข้อค้างของ M5:** Custom Endpoint, Speed Test, แสดง Public IP ใน UI, เปลี่ยน Route/Failover, Packet Loss, Captive Portal และ Event Log ไม่จำเป็นต่อ Internet Health รอบนี้; งาน Diagnostics/Control ยังคงอยู่ใน M6/M8–M10 ตาม roadmap
 
-- CLI แยก Cargo manifest/lockfile จาก Agent; `npm run spike:binding -- --list` ไม่ส่ง Outbound Probe; `--all` เลือกเฉพาะ Physical/Connected/IPv4 หรือระบุ GUID ด้วย `--interface`
-- ใช้ `https://api.ipify.org/`, Resolve IPv4 ครั้งเดียวผ่าน OS DNS แล้วทุก Probe ใช้ Endpoint IP เดียวกัน; TLS ตรวจ Certificate/Hostname ตามปกติ ไม่ Follow Redirect
-- Source IPv4/Interface Index อ่านใหม่ก่อนแต่ละ Probe; Set `IP_UNICAST_IF` เป็น Network Byte Order และ Readback เป็น Host Byte Order; ตรวจ Local Address และ `GetBestRoute2` แบบจำกัด Interface; Binding ล้มเหลวไม่ Retry แบบ Unbound
-- Ethernet HTTPS 3/3 รอบสำเร็จ, Public IP เดียวกันทั้งสามรอบ, Socket Option และ Route Index ตรง Interface ที่เลือก, Counter Delta ของ Ethernet เพิ่มทุกครั้ง; Filter Interfaces ของ Windows มี Counter ซ้ำ จึงไม่ถือ Counter Delta เดี่ยว ๆ เป็นหลักฐานเด็ดขาด
-- `decisionGate: pending`, `gatePassed: false` เสมอใน CLI รอบนี้ เพราะยังต้องเทียบสอง ISP, Capture/Counter ประกอบ และสลับ Default Route ไปกลับ; CLI ไม่เปิดความสามารถแยกทุก Interface ใน UI โดยอัตโนมัติ
-- Spike tests 10 เคสผ่าน (Loopback binding/readback, Invalid Interface ไม่มี Fallback, Socket Deadline, HTTP Framing/Redirect/Malformed/Oversized Body, CLI Input และ Discovery); Production Agent Rust 11/Node 11 เคสผ่าน; ไม่ใช้ Admin
-- TCP Connect Timeout 3 วินาที; Socket I/O Deadline 10 วินาที, OS DNS Lookup รอไม่เกิน 5 วินาที; จำกัด HTTP Response 16 KiB/Body 64 bytes และ Repeat 1–5 รอบ
-- ใช้ `std::thread` แค่รอ OS DNS และ Probe แบบ Sequential ใน CLI; ยังไม่ตัดสิน Runtime ของ Internet Worker ในแอปก่อนจบ Decision Gate
-- GNU Toolchain ขั้นต่ำขาด Assembler สำหรับ DLL Import: npm runner ใช้ adapter แคบ ๆ เรียก `lld-link` ที่ Rust bundle มาให้; ไม่แก้ PATH/Toolchain แบบถาวร (รอบ CLI เดิมแยก Dependency จาก Agent; รอบ Default Route Mode ย้ายส่วนร่วมไป network-probe แล้ว)
-
-รัน: `npm run spike:binding -- --all --repeat 3`; ทดสอบ: `npm run test:binding`; Binary: `rust/binding-spike/target/release/binding-spike.exe`
-
-อ้างอิง: [Microsoft IPPROTO_IP/IP_UNICAST_IF](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-ip-socket-options), [Native TLS](https://docs.rs/native-tls/0.2.18/native_tls/), [ipify API](https://www.ipify.org/)
-
-**ขั้นที่ 2: Decision Gate และการส่งมอบระหว่างรอหลักฐาน**
-
-Gate นี้ควบคุมการเปิด Internet Probe แยกทุก Interface ไม่ใช่เงื่อนไขที่หยุดงาน M5 ทั้งหมด การยังไม่มีอุปกรณ์ทดสอบถือเป็น `pending` และไม่ใช่หลักฐานว่า Binding ล้มเหลว
-
-- **Pending:** พัฒนาและส่งมอบ Internet Health บน Default Route ลงแอปได้ก่อน แสดงขอบเขตตามจริง และเก็บ Dual-ISP Binding Gate ไว้ตรวจต่อ
-- **ผ่าน:** เปิด Internet Probe แยกตาม Interface ลงแอปจริง
-- **ไม่ผ่าน (Fallback):** คงการตรวจเฉพาะ Default Route และบันทึกหลักฐานว่าทำไมต้องใช้ Fallback
-
-**ขอบเขต M5 ที่ลงแอปก่อน Gate ผ่าน (implement แล้ว 2026-12-04)**
-
-- เริ่ม Probe เมื่อกด Start Monitoring และหยุดตาม Monitoring เหมือน Gateway/DNS
-- ตรวจเฉพาะ Interface ที่ Windows ใช้เป็น Default Route สำหรับ Endpoint ที่ตรวจ โดยตรวจยืนยัน Route จริงก่อนผูกผลให้ Interface; หากระบุเส้นทางไม่ได้หรือ Route เปลี่ยนจนผลกำกวม ให้แสดง `Unknown`/`Not Checked`
-- แสดง Internet Status และ HTTPS Latency พร้อมระบุ Endpoint/ขอบเขตการตรวจ; HTTPS Latency ไม่ใช้ชื่อว่า ICMP Ping
-- Interface อื่นแสดง `internet: "not_checked"` / `Not Checked` พร้อมคำอธิบาย ไม่แสดง Internet Online จากผลของเส้นอื่น
-- เมื่อมีอุปกรณ์ครบจึงทดสอบสอง ISP และสลับ Default Route ไปกลับ แล้วค่อยเปิดความสามารถแยกทุก Interface; การส่งมอบขอบเขตนี้ไม่ถือว่าปิด M5 เต็มรูปแบบ
-
-**ผล implementation ของ Default Route Mode (2026-12-04)**
-
-- Agent รับ Internet Health แบบ batch เฉพาะ Session/Interface ที่กำลัง Monitoring; Endpoint คงที่ ไม่รับ URL จาก Renderer; Dedicated Internet Worker แยกจาก Gateway/DNS/Traffic และมีคิวจำกัด
-- ตรวจ Windows Route/Source ด้วย `GetBestRoute2` ก่อนและหลัง Source Bind + `IP_UNICAST_IF` + Verified HTTPS; `NotifyRouteChange2`/`NotifyUnicastIpAddressChange` เพิ่ม Epoch เพื่อจับกรณี A → B → A ด้วย ผลกำกวมเป็น Unknown และไม่มี Latency
-- Route/IP Change Event ล้างผลเก่าและตรวจใหม่; Session ID/Epoch กัน Late Response ข้าม Start/Stop; ตรวจ Cancellation ก่อน I/O แต่ละขั้น โดย I/O ที่ Block อยู่ยังรอได้ถึง Socket Deadline
-- OS DNS Lookup รอสูงสุด 5s, TCP Connect Timeout 3s, HTTPS Socket Deadline 8s; Poll รอบถัดไปหลังผลกลับ +10s
-- ส่วนร่วมอยู่ใน `rust/network-probe` ให้ Agent และ CLI ใช้ร่วมกัน; npm Rust Runner จัด GNU Import Library ให้อัตโนมัติ
-- Validation ผ่าน: Shared Probe Rust 8, Agent Rust 13, CLI 5, Node 12 tests; packaged Ethernet แสดง Internet OK/HTTPS Latency พร้อม traffic ต่อเนื่อง; UI mock ตรวจ Default Route OK/เส้นอื่น Not Checked, Route/Session เปลี่ยนทิ้งผลเก่า, Stop/Failed Start ไม่ Probe และไม่รั่ว Subscription; axe Light/Dark ที่ 1440/1024/768 ผ่าน
-- Hardware สอง ISP และ Default Route switching จริงยังไม่ได้ทดสอบ; Route Change ระหว่าง Probe ตรวจด้วย unit/UI simulation ยังไม่ถือว่า Dual-ISP Gate ผ่าน
-- UI ล่าสุดจัด Health Bento (Gateway/DNS/Internet) ไว้เหนือกราฟตาม feedback ล่าสุด และใช้ Tooltip ตาม Light/Dark สำหรับคำอธิบายสำคัญ; รายละเอียดอยู่ใน docs/ux-refresh-th.md
-- Binary ล่าสุด: `dist/health-bento-top/win-unpacked/TwinEther.exe`
-
-**ข้อสรุปสำหรับ M5 Default Route Mode**
-
-- Default Endpoint คือ `https://api.ipify.org/` แบบ Verified HTTPS; ยังไม่มี Custom Endpoint ใน UI
-- แสดง Gateway ICMP RTT และ Internet HTTPS Latency แยกแถว; HTTPS Latency รวม TCP/TLS/HTTP ไม่รวม OS DNS Lookup
-
-**Definition of Done**
-
-- ผ่าน Critical Integration Test ใน Section 16.3 หรือมีผล Spike ยืนยันว่าต้องใช้ Fallback
-- ไม่มีกรณีที่แอปแสดง Internet Online ให้ Interface ที่ Probe อาจออกผ่านเส้นอื่น
+**หลักฐาน CLI เดิม:** rust/binding-spike เป็นเครื่องมือเก็บหลักฐานเฉพาะเครื่อง ใช้ OS DNS และมี gate flag pending แบบ hardcoded; flag นี้ไม่ใช่สวิตช์เปิดความสามารถในแอป และไม่ต้องทำระบบ Auto Gate เพิ่มเพื่อปิด M5
 
 ---
 

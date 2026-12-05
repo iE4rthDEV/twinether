@@ -1,7 +1,10 @@
 use crate::{discovery, traffic::StartMonitoring};
-use network_probe::{Client, ENDPOINT, binding, resolve_endpoint, routes};
+use network_probe::{Client, ENDPOINT, HOST, binding, dns, routes};
 use serde::Serialize;
-use std::{io, net::Ipv4Addr};
+use std::{
+    io,
+    net::{Ipv4Addr, SocketAddrV4},
+};
 use time::OffsetDateTime;
 
 #[derive(Serialize)]
@@ -30,7 +33,7 @@ impl Update {
         Self {
             session_id: input.session_id.clone(),
             endpoint: ENDPOINT,
-            scope: "default_route",
+            scope: "per_interface",
             route_epoch: routes::epoch(),
             samples: input
                 .interface_ids
@@ -38,7 +41,7 @@ impl Update {
                 .map(|id| Sample {
                     interface_id: id.clone(),
                     status: "unknown",
-                    reason: "awaiting_route",
+                    reason: "awaiting_probe",
                     https_latency_ms: None,
                     checked_at: now(),
                 })
@@ -60,8 +63,6 @@ fn classify(
     status: Option<&str>,
     source: Option<Ipv4Addr>,
     index: Option<u32>,
-    route_index: u32,
-    route_source: Ipv4Addr,
 ) -> (&'static str, &'static str) {
     match status {
         None => return ("unknown", "interface_missing"),
@@ -69,19 +70,21 @@ fn classify(
         Some("connected") => {}
         _ => return ("disconnected", "adapter_offline"),
     }
-    if source.is_none() {
+    let Some(source) = source else {
         return ("unsupported", "ipv4_required");
-    }
-    let Some(index) = index else {
-        return ("unknown", "index_unavailable");
     };
-    if index != route_index {
-        return ("not_checked", "not_default_route");
+    if source.is_loopback()
+        || source.is_unspecified()
+        || source.is_link_local()
+        || source.is_multicast()
+        || source == Ipv4Addr::BROADCAST
+    {
+        return ("unsupported", "local_interface");
     }
-    if source != Some(route_source) {
-        return ("unknown", "source_mismatch");
+    if index.is_none_or(|index| index == 0) {
+        return ("unknown", "index_unavailable");
     }
-    ("checking", "default_route")
+    ("checking", "interface_bound")
 }
 
 fn finish(sample: &mut Sample, result: io::Result<u32>, stable: bool, current: bool) {
@@ -97,7 +100,7 @@ fn finish(sample: &mut Sample, result: io::Result<u32>, stable: bool, current: b
         match result {
             Ok(latency) => {
                 sample.status = "ok";
-                sample.reason = "default_route";
+                sample.reason = "interface_bound";
                 sample.https_latency_ms = Some(latency);
             }
             Err(error) => {
@@ -126,6 +129,32 @@ pub fn probe(
         update.unknown("session_changed");
         return update;
     }
+    let adapters = match discovery::list_interfaces() {
+        Ok(adapters) => adapters,
+        Err(_) => {
+            update.unknown("discovery_failed");
+            return update;
+        }
+    };
+    let Some(sample) = update.samples.first_mut() else {
+        return update;
+    };
+    let adapter = adapters
+        .iter()
+        .find(|a| a.id.eq_ignore_ascii_case(&sample.interface_id));
+    let (status, source, index) = adapter
+        .map(|a| {
+            (
+                Some(a.status),
+                a.ipv4.as_deref().and_then(|ip| ip.parse().ok()),
+                binding::interface_index(&a.id).ok(),
+            )
+        })
+        .unwrap_or((None, None, None));
+    (sample.status, sample.reason) = classify(status, source, index);
+    if sample.status != "checking" {
+        return update;
+    }
     if !watching {
         update.unknown("route_watch_unavailable");
         return update;
@@ -134,99 +163,81 @@ pub fn probe(
         update.unknown("tls_unavailable");
         return update;
     };
-    let endpoint = match resolve_endpoint() {
-        Ok(endpoint) => endpoint,
-        Err(_) => {
-            update.unknown("endpoint_dns_failed");
-            return update;
-        }
+    let source = source.unwrap();
+    let index = index.unwrap();
+    let server = adapter
+        .unwrap()
+        .dns
+        .iter()
+        .find_map(|ip| ip.parse::<Ipv4Addr>().ok())
+        .filter(|ip| !ip.is_unspecified());
+    let Some(server) = server else {
+        update.unknown("no_ipv4_dns");
+        return update;
     };
+    let epoch = routes::epoch();
+    let still_current = || current() && routes::epoch() == epoch;
+    // Resolve through this interface too; a dead default DNS path must not poison another link.
+    let answer = dns::query(
+        source,
+        index,
+        SocketAddrV4::new(server, 53),
+        HOST,
+        still_current,
+    );
     if !current() {
         update.unknown("session_changed");
         return update;
     }
-    let before_epoch = routes::epoch();
-    let before = match routes::select(endpoint) {
-        Ok(route) => route,
-        Err(_) => {
+    if routes::epoch() != epoch {
+        update.unknown("route_changed");
+        return update;
+    }
+    let endpoint = match answer {
+        Ok(answer) if !answer.truncated && answer.code == 0 && !answer.addresses.is_empty() => {
+            answer.addresses[0]
+        }
+        result => {
+            update.samples[0].status = match &result {
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                    ) =>
+                {
+                    "timeout"
+                }
+                _ => "probe_failed",
+            };
+            update.samples[0].reason = "endpoint_dns_failed";
+            update.samples[0].checked_at = now();
+            return update;
+        }
+    };
+    let before = match routes::select_from(source, index, endpoint) {
+        Ok(route) if route.index == index && route.source == source => route,
+        _ => {
             update.unknown("no_route");
             return update;
         }
     };
-    let adapters = match discovery::list_interfaces() {
-        Ok(adapters) => adapters,
-        Err(_) => {
-            update.unknown("discovery_failed");
-            return update;
-        }
-    };
-    for sample in &mut update.samples {
-        let adapter = adapters
-            .iter()
-            .find(|adapter| adapter.id.eq_ignore_ascii_case(&sample.interface_id));
-        let (status, source, index) = adapter
-            .map(|adapter| {
-                (
-                    Some(adapter.status),
-                    adapter.ipv4.as_deref().and_then(|ip| ip.parse().ok()),
-                    binding::interface_index(&adapter.id).ok(),
-                )
-            })
-            .unwrap_or((None, None, None));
-        (sample.status, sample.reason) =
-            classify(status, source, index, before.index, before.source);
-    }
-    let candidates: Vec<_> = update
-        .samples
-        .iter()
-        .enumerate()
-        .filter_map(|(i, sample)| (sample.status == "checking").then_some(i))
-        .collect();
-    if candidates.len() > 1 {
-        update.unknown("ambiguous_interface");
-        return update;
-    }
-    let Some(&position) = candidates.first() else {
-        return update;
-    };
-    if !current() {
-        update.unknown("session_changed");
-        return update;
-    }
-    if routes::epoch() != before_epoch {
-        update.unknown("route_changed");
-        return update;
-    }
-    // Only the monitored Interface selected by Windows gets a network request.
-    // Other Interfaces retain Not Checked, with no borrowed result from this one.
-    let result = client.https_latency(before.source, before.index, endpoint, || {
-        current() && routes::epoch() == before_epoch
-    });
-    let after = routes::select(endpoint);
+    let result = client.https_latency(source, index, endpoint, still_current);
+    let after = routes::select_from(source, index, endpoint);
     let after_epoch = routes::epoch();
-    let source_still_matches = discovery::list_interfaces().ok().is_some_and(|adapters| {
-        adapters.iter().any(|adapter| {
-            adapter
-                .id
-                .eq_ignore_ascii_case(&update.samples[position].interface_id)
-                && adapter.status == "connected"
-                && adapter
-                    .ipv4
-                    .as_deref()
-                    .and_then(|ip| ip.parse::<Ipv4Addr>().ok())
-                    == Some(before.source)
-                && binding::interface_index(&adapter.id).ok() == Some(before.index)
+    let source_stable = discovery::list_interfaces().ok().is_some_and(|adapters| {
+        adapters.iter().any(|a| {
+            a.id.eq_ignore_ascii_case(&update.samples[0].interface_id)
+                && a.status == "connected"
+                && a.ipv4.as_deref().and_then(|ip| ip.parse::<Ipv4Addr>().ok()) == Some(source)
+                && binding::interface_index(&a.id).ok() == Some(index)
         })
     });
-    let stable = source_still_matches
+    let stable = source_stable
         && after
             .as_ref()
-            .is_ok_and(|after| routes::unchanged(&before, after, before_epoch, after_epoch));
-    finish(&mut update.samples[position], result, stable, current());
+            .is_ok_and(|after| routes::unchanged(&before, after, epoch, after_epoch));
+    finish(&mut update.samples[0], result, stable, current());
     update.route_epoch = after_epoch;
-    if !stable {
-        update.unknown("route_changed");
-    }
     update
 }
 
@@ -234,37 +245,33 @@ pub fn probe(
 mod tests {
     use super::*;
     #[test]
-    fn only_current_route_and_matching_source_are_eligible() {
-        let source = Ipv4Addr::new(192, 0, 2, 2);
+    fn every_configured_interface_is_eligible_without_default_route_filtering() {
+        let source = Some(Ipv4Addr::new(192, 0, 2, 2));
         assert_eq!(
-            classify(Some("connected"), Some(source), Some(7), 7, source),
-            ("checking", "default_route")
+            classify(Some("connected"), source, Some(7)),
+            ("checking", "interface_bound")
         );
         assert_eq!(
-            classify(Some("connected"), Some(source), Some(8), 7, source),
-            ("not_checked", "not_default_route")
+            classify(Some("connected"), source, Some(8)),
+            ("checking", "interface_bound")
         );
         assert_eq!(
-            classify(
-                Some("connected"),
-                Some(Ipv4Addr::LOCALHOST),
-                Some(7),
-                7,
-                source
-            ),
-            ("unknown", "source_mismatch")
-        );
-        assert_eq!(
-            classify(Some("disconnected"), Some(source), Some(7), 7, source).0,
+            classify(Some("disconnected"), source, Some(7)).0,
             "disconnected"
         );
+        assert_eq!(classify(Some("connected"), None, Some(7)).0, "unsupported");
+        assert_eq!(
+            classify(Some("connected"), Some(Ipv4Addr::LOCALHOST), Some(1)),
+            ("unsupported", "local_interface")
+        );
+        assert_eq!(classify(Some("connected"), source, Some(0)).0, "unknown");
     }
     #[test]
     fn route_or_session_change_discards_success_and_latency() {
         let mut sample = Sample {
             interface_id: "test".into(),
             status: "checking",
-            reason: "default_route",
+            reason: "interface_bound",
             https_latency_ms: None,
             checked_at: 0,
         };

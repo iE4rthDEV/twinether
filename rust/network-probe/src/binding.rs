@@ -1,7 +1,7 @@
 use socket2::{Domain, Protocol, Socket, Type};
 use std::{
     io::{self, Read, Write},
-    net::{Ipv4Addr, SocketAddrV4, TcpStream},
+    net::{Ipv4Addr, SocketAddrV4, TcpStream, UdpSocket},
     os::windows::io::AsRawSocket,
     time::{Duration, Instant},
 };
@@ -127,6 +127,16 @@ pub fn connect(
     Ok(stream)
 }
 
+pub fn udp_socket(source: Ipv4Addr, index: u32) -> io::Result<UdpSocket> {
+    if source.is_unspecified() {
+        return Err(io::Error::other("A concrete source IPv4 is required"));
+    }
+    let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+    set_interface(&socket, index)?;
+    socket.bind(&SocketAddrV4::new(source, 0).into())?;
+    Ok(socket.into())
+}
+
 #[derive(Debug)]
 pub struct DeadlineStream {
     pub stream: TcpStream,
@@ -183,6 +193,8 @@ mod tests {
 
     #[test]
     fn invalid_interface_or_source_never_falls_back_to_default() {
+        assert!(udp_socket(Ipv4Addr::LOCALHOST, 0).is_err());
+        assert!(udp_socket(Ipv4Addr::UNSPECIFIED, 1).is_err());
         let target = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 9);
         assert!(connect(Ipv4Addr::LOCALHOST, 0, target, Duration::from_millis(100)).is_err());
         assert!(

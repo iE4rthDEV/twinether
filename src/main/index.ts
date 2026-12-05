@@ -77,8 +77,8 @@ app.whenReady().then(() => {
       await agent.request('start_monitoring', undefined, monitoringPayload(session, ids))
     }
   )
-  ipcMain.handle(backendChannels.internetHealth, (_event, session: unknown, ids: unknown) =>
-    agent.request('get_internet_health', 16000, monitoringPayload(session, ids))
+  ipcMain.handle(backendChannels.internetHealth, (_event, session: unknown, id: unknown) =>
+    agent.request('get_internet_health', 24000, monitoringPayload(session, [id]))
   )
   agent.onInternetRouteChanged = (update) =>
     window?.webContents.send(backendChannels.internetRouteChanged, update)

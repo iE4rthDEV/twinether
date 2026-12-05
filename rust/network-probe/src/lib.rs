@@ -1,4 +1,5 @@
 pub mod binding;
+pub mod dns;
 pub mod http;
 pub mod routes;
 

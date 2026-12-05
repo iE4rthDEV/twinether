@@ -41,19 +41,20 @@ test(
       assert.equal(dns.status, 'reachable', adapter.name + ' DNS')
       t.diagnostic(`${adapter.name}: Gateway ${gateway.latencyMs} ms; DNS ${dns.latencyMs} ms`)
     }
-    const internet = await agent.request('get_internet_health', 16000, { sessionId, interfaceIds })
-    assert.equal(internet.sessionId, sessionId)
-    assert.equal(internet.scope, 'default_route')
-    assert.equal(internet.samples.length, adapters.length)
-    const checked = internet.samples.filter((s) => s.status !== 'not_checked')
-    assert.equal(checked.length, 1)
-    assert.equal(checked[0].status, 'ok')
-    assert.ok(interfaceIds.includes(checked[0].interfaceId))
-    assert.ok(
-      internet.samples
-        .filter((s) => s.status === 'not_checked')
-        .every((s) => s.httpsLatencyMs === null)
+    const internet = await Promise.all(
+      interfaceIds.map((id) =>
+        agent.request('get_internet_health', 24000, { sessionId, interfaceIds: [id] })
+      )
     )
+    for (const [i, update] of internet.entries()) {
+      assert.equal(update.sessionId, sessionId)
+      assert.equal(update.scope, 'per_interface')
+      assert.equal(update.samples.length, 1)
+      assert.equal(update.samples[0].interfaceId, interfaceIds[i])
+      assert.equal(update.samples[0].status, 'ok', adapters[i].name + ' bound Internet')
+      assert.ok(Number.isInteger(update.samples[0].httpsLatencyMs))
+      t.diagnostic(`${adapters[i].name}: independent HTTPS ${update.samples[0].httpsLatencyMs} ms`)
+    }
     for (let i = 0; updates.length < 3 && i < 200; i++) await delay(20)
     assert.ok(updates.length >= 3)
     for (const update of updates) {

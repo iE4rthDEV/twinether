@@ -64,23 +64,27 @@ See the Thai walkthroughs for [M1](docs/m1-walkthrough-th.md) [M2](docs/m2-walkt
 
 ## Internet Health in the app
 
-Internet Health starts/stops with Monitoring and polls every 10 seconds after
-the previous request completes. It uses verified HTTPS to `api.ipify.org`.
-HTTPS Latency includes TCP/TLS/HTTP and excludes endpoint DNS resolution.
-Only the monitored interface owning the Windows route to that endpoint gets a
-probe; other monitored interfaces show Not Checked. Route/source checks and
-IPv4 change notifications invalidate stale results. Probe Failed/Timeout does
-not claim that every Internet destination is down.
+Internet Health starts/stops with Monitoring. Every selected connected IPv4
+interface uses its own configured DNS server and verified HTTPS to api.ipify.org,
+with Source Bind plus IP_UNICAST_IF for both DNS and TCP. Probes never fall back
+to an unbound/default-route request. Constrained route/source checks and change
+notifications invalidate stale results.
 
-Shared TCP/TLS/HTTP/route code lives in `rust/network-probe`. Run
-`npm run test:probe`, `npm run test:agent`, and `npm test` for core, Agent and
-IPC/integration tests. The latest milestone build is
-`dist/health-bento-top/win-unpacked/TwinEther.exe`.
+Each interface polls 10 seconds after its previous result. Two bounded Internet
+workers and at most two renderer requests keep a slow or broken link from
+blocking healthy links or traffic monitoring. HTTPS Latency includes TCP/TLS/HTTP
+and excludes DNS; it is not an ICMP RTT. Probe Failed/Timeout describes the tested
+endpoint and does not claim every Internet destination is down. IPv6-only and
+local-only interfaces are reported as unsupported.
+
+Shared DNS/TCP/TLS/HTTP/route code lives in rust/network-probe. Run
+npm run test:probe, npm run test:agent, and npm test for core, Agent and
+IPC/integration tests. The packaged app is dist/win-unpacked/TwinEther.exe.
 
 ## M5 Binding Spike
 
-The standalone Rust CLI in `rust/binding-spike` collects evidence for the full
-per-interface Binding Gate alongside the app's limited Default Route mode.
+The standalone Rust CLI in `rust/binding-spike` collects per-interface Binding Gate
+evidence independently from the app's normal Internet Health monitoring.
 It does not modify routes or Interface Metric.
 
 ```powershell
@@ -96,10 +100,10 @@ for all selected interfaces. JSON output includes socket/route checks, Public IP
 TCP/TLS timings and Counter Delta. Counter Delta is supporting evidence because
 other applications and Windows filter interfaces may contribute traffic.
 
-A successful run still reports `gatePassed: false`: two different ISPs and a
-repeat after changing Default Route in both directions are required. With one
-Ethernet adapter, that gate is **pending**, not failed or passed. DNS resolution
-for this CLI uses the OS resolver; it is not another per-interface DNS test.
+The CLI keeps its original gatePassed: false flag for historical compatibility;
+it is an evidence collector, not the app's feature switch. Dual-ISP and both-way
+default-route switching evidence passed on 2026-12-05. DNS resolution for this
+standalone CLI uses the OS resolver; the production Agent uses per-interface DNS.
 
 The executable is `rust/binding-spike/target/release/binding-spike.exe`.
 Use the npm runner when building: on the minimal x64 Windows-GNU toolchain it

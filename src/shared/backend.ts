@@ -65,8 +65,7 @@ export interface DnsHealth {
 
 export interface InternetSample {
   interfaceId: string
-  status:
-    'ok' | 'not_checked' | 'unknown' | 'timeout' | 'probe_failed' | 'disconnected' | 'unsupported'
+  status: 'ok' | 'unknown' | 'timeout' | 'probe_failed' | 'disconnected' | 'unsupported'
   reason: string
   httpsLatencyMs: number | null
   checkedAt: number
@@ -74,7 +73,7 @@ export interface InternetSample {
 export interface InternetUpdate {
   sessionId: string
   endpoint: string
-  scope: 'default_route'
+  scope: 'per_interface'
   routeEpoch: number
   samples: InternetSample[]
 }
@@ -105,7 +104,7 @@ export const backendChannels = {
 } as const
 
 export interface BackendApi {
-  getInternetHealth(sessionId: string, interfaceIds: string[]): Promise<InternetUpdate>
+  getInternetHealth(sessionId: string, interfaceId: string): Promise<InternetUpdate>
   onInternetRouteChanged(listener: (update: InternetRouteChanged) => void): () => void
   getGatewayHealth(interfaceId: string): Promise<GatewayHealth>
   getDnsHealth(interfaceId: string): Promise<DnsHealth>

@@ -99,16 +99,39 @@ fn ip(address: SOCKADDR_INET) -> io::Result<Ipv4Addr> {
     }
 }
 pub fn select(endpoint: Ipv4Addr) -> io::Result<Selection> {
+    select_route(None, 0, endpoint)
+}
+
+pub fn select_from(source: Ipv4Addr, index: u32, endpoint: Ipv4Addr) -> io::Result<Selection> {
+    if index == 0 || source.is_unspecified() {
+        return Err(io::Error::other(
+            "A concrete source and interface are required",
+        ));
+    }
+    select_route(Some(source), index, endpoint)
+}
+
+fn select_route(
+    source_ip: Option<Ipv4Addr>,
+    index: u32,
+    endpoint: Ipv4Addr,
+) -> io::Result<Selection> {
     let mut address = SOCKADDR_IN::default();
     address.sin_family = AF_INET;
     address.sin_addr.S_un.S_addr = u32::from_ne_bytes(endpoint.octets());
     let mut route = MIB_IPFORWARD_ROW2::default();
     let mut source = SOCKADDR_INET::default();
+    let source_address = source_ip.map(|ip| {
+        let mut address = SOCKADDR_IN::default();
+        address.sin_family = AF_INET;
+        address.sin_addr.S_un.S_addr = u32::from_ne_bytes(ip.octets());
+        SOCKADDR_INET { Ipv4: address }
+    });
     unsafe {
         GetBestRoute2(
             None,
-            0,
-            None,
+            index,
+            source_address.as_ref().map(|address| address as *const _),
             &SOCKADDR_INET { Ipv4: address },
             0,
             &mut route,

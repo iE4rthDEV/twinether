@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::{
     io::{self, BufRead, Write},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
         mpsc::{RecvTimeoutError, sync_channel},
     },
@@ -122,21 +122,34 @@ fn main() -> io::Result<()> {
     });
 
     let generation = Arc::new(AtomicU64::new(0));
-    let worker_generation = generation.clone();
-    let (internet_sender, internet_receiver) = sync_channel::<(String, StartMonitoring, u64)>(1);
-    thread::spawn(move || {
-        let watcher = network_probe::routes::Watcher::new();
-        let client = network_probe::Client::new();
-        for (id, input, expected) in internet_receiver {
-            let health = internet::probe(&input, watcher.is_ok(), client.as_ref().ok(), || {
-                worker_generation.load(Ordering::SeqCst) == expected
-            });
-            let response = json!({"type": "response", "id": id, "success": true, "data": health});
-            if sender.send(Input::Response(response)).is_err() {
-                break;
+    let (internet_sender, internet_receiver) = sync_channel::<(String, StartMonitoring, u64)>(4);
+    let internet_receiver = Arc::new(Mutex::new(internet_receiver));
+    let watcher = network_probe::routes::Watcher::new();
+    let watching = watcher.is_ok();
+    // Two independent workers: a broken link never holds the healthy link's slot.
+    for _ in 0..2 {
+        let receiver = internet_receiver.clone();
+        let sender = sender.clone();
+        let worker_generation = generation.clone();
+        thread::spawn(move || {
+            let client = network_probe::Client::new();
+            loop {
+                // Release the receiver lock before doing any network I/O.
+                let job = receiver.lock().unwrap().recv();
+                let Ok((id, input, expected)) = job else {
+                    break;
+                };
+                let health = internet::probe(&input, watching, client.as_ref().ok(), || {
+                    worker_generation.load(Ordering::SeqCst) == expected
+                });
+                let response =
+                    json!({"type": "response", "id": id, "success": true, "data": health});
+                if sender.send(Input::Response(response)).is_err() {
+                    break;
+                }
             }
-        }
-    });
+        });
+    }
     let mut last_route_epoch = network_probe::routes::epoch();
     let mut monitor: Option<Monitor> = None;
     loop {
@@ -212,9 +225,10 @@ fn main() -> io::Result<()> {
             ("command", "get_internet_health") => {
                 match serde_json::from_value::<StartMonitoring>(request.payload) {
                     Ok(mut input)
-                        if monitor
-                            .as_ref()
-                            .is_some_and(|active| active.accepts_health(&input)) =>
+                        if input.interface_ids.len() == 1
+                            && monitor
+                                .as_ref()
+                                .is_some_and(|active| active.accepts_health(&input)) =>
                     {
                         input.interface_ids = input
                             .interface_ids
@@ -237,7 +251,7 @@ fn main() -> io::Result<()> {
                     }
                     _ => failure(
                         "NOT_MONITORING",
-                        "Internet health requires the current monitored session and interfaces",
+                        "Internet health requires the current monitored session and one interface",
                     ),
                 }
             }

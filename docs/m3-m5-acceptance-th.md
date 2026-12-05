@@ -28,7 +28,7 @@
 - แอปย้าย Internet OK ตาม Default Route จริง; อีกเส้นเป็น Not Checked; ตอนถอด LAN Ethernet เป็น Adapter Offline และ Wi-Fi Internet OK โดยไม่สวมผลของอีกการ์ด
 - CLI ยังรายงาน `decisionGate: pending` ตาม implementation ที่ตั้งไว้ตายตัว; ผลตรวจรับด้วยหลักฐานบันทึกแยกใน `binding-gate-summary.local.json` ไม่ได้แก้ให้ CLI ประกาศ Gate ผ่านอัตโนมัติ
 - คง `std::thread` สำหรับขอบเขตปัจจุบัน: Traffic, local probes และ Internet worker แยกกัน; integration ตรวจ ping/traffic ยังตอบระหว่าง probe และใช้คิวจำกัด ไม่พบเหตุให้เพิ่ม async runtime ในรอบตรวจนี้
-- ขอบเขตการส่งมอบแอปยังเป็น Default Route mode; การเปิด Internet Health แยกทุก Interface ยังไม่ได้ implement/ตรวจรับ จึงยังไม่เรียกว่าปิด M5 เต็มรูปแบบ
+- ณ รอบตรวจรับก่อนเริ่มงาน M5 เต็ม แอปยังเป็น Default Route mode; การส่งมอบ per-interface รุ่นใหม่ตรวจรับเสร็จในหัวข้อ M5 completion ด้านล่าง
 - หลักฐาน raw เก็บเฉพาะเครื่อง: `binding-dual-isp.local.json`, `binding-wifi-default.local.json`, `binding-lan-restored.local.json`; ไม่ใส่ Public IP ในเอกสารนี้
 
 ## การคืนค่าระบบและ checks
@@ -48,3 +48,17 @@
 - Packaged UI จริงผ่าน: ทั้งสอง Connected แม้เลือกเฉพาะ LAN แสดง `2 การ์ด`; Wi-Fi Offline+ไม่ติ๊กแสดง `1 การ์ด`; Offline+ติ๊กแสดง `1/2` พร้อมคำอธิบาย
 - ติ๊กสองใบแต่ Wi-Fi Offline: summary รับ 2.19 Mbps/ส่ง 0.94 Mbps ตรงกับ LAN card พร้อม caption `1/2`; Wi-Fi card เองยังเป็น Offline และ rate เป็น `—` ไม่ใช่ 0; ผ่านทั้ง Light/Dark
 - หลังตรวจ คืน selection ให้เหลือ Ethernet ตามเดิม, Dark mode และเปิด Monitoring กลับแล้ว; ไม่แก้ระบบเครือข่ายในรอบ UX และยังไม่เปิด PR ตามผู้ใช้
+
+## M5 completion — 2026-12-05 รอบ 23:40–23:45 ICT
+
+- ส่งมอบ per-interface DNS และ Verified HTTPS จริงใน production Agent/UI; ใช้ Source Bind/IP_UNICAST_IF ทั้ง DNS UDP และ TCP, ตรวจ constrained Route/Source/Epoch ก่อนรับผล และไม่ fallback แบบ Unbound
+- ใช้สอง Internet workers/คิวจำกัด และ Renderer ไม่เกินสองคำขอพร้อมกัน; อัปเดตผลทีละการ์ด, poll +10s หลังแต่ละการ์ดจบ, ไม่ต้องเพิ่ม Tokio
+- Packaged baseline เมื่อ LAN เป็น Default Route: Ethernet HTTPS423ms/Wi-Fi HTTPS645ms ต่างเป็น Internet OK และ traffic ต่อเนื่อง
+- บล็อก DNS เฉพาะ source ของ Wi-Fi เฉพาะ packaged Agent: Wi-Fi Internet Timeout/DNS ไม่ตอบ แต่ LAN Internet OK HTTPS411ms; Link/Gateway ของ Wi-Fi ยังปกติ
+- ขณะ Wi-Fi DNS ถูกบล็อก สลับ Default Route ไป Wi-Fi และยืนยันด้วย Find-NetRoute: LAN ซึ่งไม่ใช่ Default Route ยัง Internet OK HTTPS409ms; Wi-Fi ยังคง Timeout ไม่มีการยืมผล LAN
+- ปลดบล็อกและ Stop/Start ใหม่: ทั้งสองกลับ Internet OK (LAN424ms/Wi-Fi645ms) เมื่อ Wi-Fi เป็น Default Route; UI Light/Dark และ session isolation ผ่าน
+- คืน Default Route ไป LAN ผ่าน AutomaticMetric เดิม (Ethernet25/Wi-Fi45), กฎ Firewall ทดสอบเหลือ0 และ elevated controller ออก; ตัวแอปใช้งานปกติไม่ต้อง Admin
+- Automated: Node36/36, shared Probe12/12, Agent9/9, CLI5/5; DNS tests เดิมย้ายมา shared Probe พร้อม CNAME/bounds/error/cancellation; lint/typecheck/build/package ผ่าน
+- Review สองแกน: Standards0 findings / Spec0 findings; ไม่พบ blocker
+- ปิด M5 ในขอบเขตที่จำเป็น: ไม่เพิ่ม Custom Endpoint, Speed Test, Public-IP UI, Auto Gate, Failover, Captive Portal, Packet Loss หรือ Event Log; M3 one-week ยังแยกค้างตามจริง และยังไม่เริ่ม M6
+- Package ล่าสุด dist/win-unpacked/TwinEther.exe เปิด Dark mode และ Monitoring สองการ์ดไว้ให้ผู้ใช้ตรวจต่อ

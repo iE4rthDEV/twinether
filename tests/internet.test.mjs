@@ -6,7 +6,7 @@ import test from 'node:test'
 import { Agent } from '../src/main/agent.ts'
 
 test(
-  'Internet health is session-scoped, defaults to the Windows route, and leaves other interfaces Not Checked',
+  'Internet health probes each monitored interface independently and preserves session isolation',
   { timeout: 25_000 },
   async (t) => {
     const agent = new Agent(
@@ -36,21 +36,29 @@ test(
       agent.request('get_internet_health', 16000, { ...payload, interfaceIds: [randomUUID()] }),
       /current monitored session/
     )
-    const probe = agent.request('get_internet_health', 16000, payload)
+    const probe = agent.request('get_internet_health', 24000, {
+      ...payload,
+      interfaceIds: [active.id]
+    })
+    const localProbe = agent.request('get_internet_health', 24000, {
+      ...payload,
+      interfaceIds: [loopback.id]
+    })
     assert.equal(await agent.request('ping', 1500), 'pong')
     const gateway = await agent.request('get_gateway_health', 8500, { interfaceId: active.id })
     assert.equal(gateway.interfaceId, active.id)
-    const update = await probe
+    const [update, localUpdate] = await Promise.all([probe, localProbe])
     assert.equal(update.sessionId, payload.sessionId)
     assert.equal(update.endpoint, 'https://api.ipify.org/')
-    assert.equal(update.scope, 'default_route')
+    assert.equal(update.scope, 'per_interface')
     assert.ok(Number.isInteger(update.routeEpoch))
-    assert.equal(update.samples.length, 2)
-    const local = update.samples.find((s) => s.interfaceId === loopback.id)
-    assert.equal(local.status, 'not_checked')
+    assert.equal(update.samples.length, 1)
+    const local = localUpdate.samples[0]
+    assert.equal(local.interfaceId, loopback.id)
+    assert.equal(local.status, 'unsupported')
     assert.equal(local.httpsLatencyMs, null)
     const internet = update.samples.find((s) => s.interfaceId === active.id)
-    assert.ok(['ok', 'unknown', 'timeout', 'probe_failed', 'not_checked'].includes(internet.status))
+    assert.ok(['ok', 'unknown', 'timeout', 'probe_failed'].includes(internet.status))
     if (internet.status === 'ok')
       assert.ok(Number.isInteger(internet.httpsLatencyMs) && internet.httpsLatencyMs >= 0)
     else assert.equal(internet.httpsLatencyMs, null)
@@ -69,7 +77,7 @@ test(
         internet.reason +
         ' / HTTPS ' +
         internet.httpsLatencyMs +
-        ' ms; Loopback Not Checked; traffic and local probes responsive'
+        ' ms; Loopback unsupported; traffic and local probes responsive'
     )
   }
 )

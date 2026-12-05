@@ -8,8 +8,8 @@ import {
 } from '../shared/backend'
 
 const backend: BackendApi = {
-  getInternetHealth: (sessionId, ids) =>
-    ipcRenderer.invoke(backendChannels.internetHealth, sessionId, ids),
+  getInternetHealth: (sessionId, id) =>
+    ipcRenderer.invoke(backendChannels.internetHealth, sessionId, id),
   onInternetRouteChanged(listener) {
     const receive = (_event: Electron.IpcRendererEvent, update: InternetRouteChanged): void =>
       listener(update)

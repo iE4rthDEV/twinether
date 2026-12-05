@@ -5,12 +5,11 @@ import type { InternetHealth } from '../../../shared/backend'
 
 const labels: Record<InternetHealth['status'], string> = {
   ok: 'Internet OK',
-  not_checked: 'Not Checked',
   unknown: 'Unknown',
   timeout: 'Timeout',
   probe_failed: 'Probe Failed',
   disconnected: 'Adapter Offline',
-  unsupported: 'IPv4 Only'
+  unsupported: 'Unsupported'
 }
 const reasons: Record<string, string> = {
   no_route: 'Windows ไม่มี IPv4 Route ไปยัง Endpoint นี้',
@@ -23,9 +22,11 @@ const reasons: Record<string, string> = {
   ipv4_required: 'Internet Probe รอบนี้รองรับ IPv4',
   adapter_offline: 'Interface ไม่ได้อยู่ในสถานะ Connected',
   adapter_unknown: 'Windows ยังไม่ยืนยันสถานะ Interface',
-  not_default_route: 'ตรวจเฉพาะ Interface ที่ Windows ใช้เป็น Default Route ไปยัง Endpoint นี้',
+  local_interface:
+    'Interface นี้มีเฉพาะ IPv4 ภายในเครื่องหรือ Link-local จึงยังตรวจ Internet ไม่ได้',
+  no_ipv4_dns: 'Interface นี้ยังไม่มี DNS Server แบบ IPv4 สำหรับ Resolve Endpoint',
   route_changed: 'Route หรือ Source IP เปลี่ยนระหว่าง Probe จึงไม่ใช้ผลเก่า',
-  endpoint_dns_failed: 'Resolve Endpoint ไม่สำเร็จ ยังยืนยัน Internet Route ไม่ได้',
+  endpoint_dns_failed: 'Resolve Endpoint ผ่าน DNS ของ Interface นี้ไม่สำเร็จ',
   https_failed:
     'HTTPS Probe ไม่สำเร็จ อาจเกิดจาก Endpoint, TLS หรือ Network; ยังสรุปไม่ได้ว่า Internet ทุกปลายทางเสีย',
   source_mismatch: 'Source IP ที่ Windows เลือกไม่ตรงกับ Interface Snapshot',
@@ -45,7 +46,7 @@ export function InternetStatus({
   const current = active ? health : undefined
   const endpoint = current?.endpoint ?? 'https://api.ipify.org/'
   const hint =
-    (reasons[current?.reason ?? ''] ?? 'ตรวจ Verified HTTPS เฉพาะ Default Route') +
+    (reasons[current?.reason ?? ''] ?? 'ตรวจ DNS และ Verified HTTPS ผ่าน Interface นี้โดยตรง') +
     ' · Endpoint: ' +
     endpoint +
     ' · HTTPS Latency รวม TCP/TLS/HTTP ไม่ใช่ ICMP Ping'
@@ -59,7 +60,7 @@ export function InternetStatus({
       <HealthLabel name="Internet" icon={<Globe2 aria-hidden />} content={hint} />
       <span className="gateway-target">
         {endpoint.replace(/^https:\/\//, '').replace(/\/$/, '')}{' '}
-        <span className="internet-scope">· Default Route</span>
+        <span className="internet-scope">· Per Interface</span>
       </span>
       <span className="gateway-result">
         <span className="status-dot" />

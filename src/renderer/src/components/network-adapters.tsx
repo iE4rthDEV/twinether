@@ -30,6 +30,9 @@ import { useLocalHealth } from './use-local-health'
 import { GatewayStatus } from './gateway-status'
 import { InternetStatus } from './internet-status'
 import { useInternetHealth } from './use-internet-health'
+import { startInterfaceDiscovery } from '../lib/interface-discovery'
+import { summarizeAdapterConnections } from '../lib/adapter-connections'
+import { summarizeTraffic } from '../lib/traffic-totals'
 
 const types = { wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Other' }
 export type WorkspaceSection = 'overview' | 'adapters'
@@ -68,18 +71,10 @@ export function NetworkAdapters({
   }, [])
 
   useEffect(() => {
-    let active = true
-    void window.backend
-      .getNetworkInterfaces()
-      .then((adapters) => {
-        if (active) setResult({ round: refresh, adapters })
-      })
-      .catch(() => {
-        if (active) setResult({ round: refresh, adapters: null })
-      })
-    return () => {
-      active = false
-    }
+    return startInterfaceDiscovery(
+      () => window.backend.getNetworkInterfaces(),
+      (adapters) => setResult({ round: refresh, adapters })
+    )
   }, [refresh])
 
   const loading = result?.round !== refresh
@@ -102,22 +97,21 @@ export function NetworkAdapters({
     .map((adapter) => adapter.id)
   const visibleIds = monitoring ? monitor.monitoredIds : monitoringCandidates
   const samples = monitor.monitoredIds.map((id) => monitor.history[id]?.at(-1))
-  // A missing/offline sample is not zero traffic. Only show a complete live total.
-  const complete =
-    monitoring &&
-    samples.length > 0 &&
-    samples.every(
-      (sample) =>
-        sample?.state === 'live' && sample.downloadMbps != null && sample.uploadMbps != null
-    )
-  const download = complete ? samples.reduce((sum, sample) => sum + sample!.downloadMbps!, 0) : null
-  const upload = complete ? samples.reduce((sum, sample) => sum + sample!.uploadMbps!, 0) : null
+  const trafficTotals = summarizeTraffic(samples)
+  const download = monitoring ? trafficTotals.downloadMbps : null
+  const upload = monitoring ? trafficTotals.uploadMbps : null
   const totalHint = !monitoring
     ? 'เริ่มติดตามเพื่อดูความเร็ว'
-    : complete
-      ? 'รวมการ์ดที่กำลังติดตาม'
-      : 'บางการ์ดยังไม่มีข้อมูลความเร็ว'
-  const connected = primaryAdapters.filter((adapter) => adapter.status === 'connected').length
+    : trafficTotals.liveCount === 0
+      ? 'ยังไม่มีข้อมูลความเร็วจากการ์ดที่ติดตาม'
+      : trafficTotals.liveCount < trafficTotals.totalCount
+        ? `รวมการ์ดที่มีข้อมูล ${trafficTotals.liveCount}/${trafficTotals.totalCount} การ์ด`
+        : 'รวมการ์ดที่กำลังติดตาม'
+  const connections = summarizeAdapterConnections(
+    adapters,
+    monitoring ? monitor.monitoredIds : (selection ?? [])
+  )
+  const connectionsReady = !loading && !loadError && (monitoring || selection !== null)
 
   async function select(id: string, checked: boolean): Promise<void> {
     if (!selection || selectionLocked) return
@@ -199,10 +193,19 @@ export function NetworkAdapters({
                 การ์ดที่เชื่อมต่อ
               </div>
               <p className="metric-value">
-                {loading || loadError ? '—' : connected}
-                <span>/ {loading || loadError ? '—' : primaryAdapters.length} การ์ดจริง</span>
+                {connectionsReady ? connections.connected : '—'}
+                <span>
+                  {connectionsReady && connections.disconnectedSelected > 0
+                    ? `/ ${connections.total} `
+                    : ''}
+                  การ์ด
+                </span>
               </p>
-              <p className="metric-caption">สถานะจาก Windows · ยังไม่ตรวจอินเทอร์เน็ต</p>
+              <p className="metric-caption">
+                {connectionsReady && connections.disconnectedSelected > 0
+                  ? `เลือกติดตามไว้แต่ยังไม่เชื่อมต่อ ${connections.disconnectedSelected} การ์ด`
+                  : 'สถานะการเชื่อมต่อจาก Windows'}
+              </p>
             </Card>
           </motion.section>
           <motion.section
@@ -307,7 +310,7 @@ export function NetworkAdapters({
           {monitoring && (
             <p className="info-banner">
               <CircleHelp aria-hidden />
-              หยุดติดตามก่อนเปลี่ยนการ์ด · กดรีเฟรชเพื่ออัปเดตสถานะจาก Windows
+              หยุดติดตามก่อนเปลี่ยนการ์ด · สถานะจาก Windows อัปเดตอัตโนมัติทุก 15 วินาที
             </p>
           )}
           {selectionError && (

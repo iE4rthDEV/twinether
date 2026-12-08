@@ -60,7 +60,8 @@ The lockfile pins the build chain. npm overrides constrain patched versions of
 until upstream releases adopt compatible fixes. Recheck Windows packaging when
 changing these overrides.
 
-See the Thai walkthroughs for [M1](docs/m1-walkthrough-th.md) [M2](docs/m2-walkthrough-th.md), and [M3](docs/m3-walkthrough-th.md).
+See the Thai walkthroughs for [M1](docs/m1-walkthrough-th.md), [M2](docs/m2-walkthrough-th.md),
+[M3](docs/m3-walkthrough-th.md), [M4](docs/m4-walkthrough-th.md), and [M5](docs/m5-walkthrough-th.md).
 
 ## Internet Health in the app
 

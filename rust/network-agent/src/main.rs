@@ -1,6 +1,8 @@
+mod captive;
 mod discovery;
 mod dns;
 mod gateway;
+mod interface_probe;
 mod internet;
 mod traffic;
 
@@ -11,7 +13,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
-        mpsc::{RecvTimeoutError, sync_channel},
+        mpsc::{RecvTimeoutError, SyncSender, sync_channel},
     },
     thread,
     time::Instant,
@@ -76,6 +78,52 @@ fn timestamp() -> io::Result<String> {
         .map_err(io::Error::other)
 }
 
+#[derive(Clone, Copy)]
+enum ProbeKind {
+    Internet,
+    Captive,
+}
+
+fn probe_workers(
+    sender: SyncSender<Input>,
+    generation: Arc<AtomicU64>,
+    watching: bool,
+    kind: ProbeKind,
+) -> SyncSender<(String, StartMonitoring, u64)> {
+    let (jobs, receiver) = sync_channel::<(String, StartMonitoring, u64)>(4);
+    let receiver = Arc::new(Mutex::new(receiver));
+    for _ in 0..2 {
+        let receiver = receiver.clone();
+        let sender = sender.clone();
+        let generation = generation.clone();
+        thread::spawn(move || {
+            let client = match kind {
+                ProbeKind::Internet => network_probe::Client::new().ok(),
+                ProbeKind::Captive => None,
+            };
+            loop {
+                let job = receiver.lock().unwrap().recv();
+                let Ok((id, input, expected)) = job else {
+                    break;
+                };
+                let current = || generation.load(Ordering::SeqCst) == expected;
+                let health = match kind {
+                    ProbeKind::Internet => {
+                        json!(internet::probe(&input, watching, client.as_ref(), current))
+                    }
+                    ProbeKind::Captive => json!(captive::probe(&input, watching, current)),
+                };
+                let response =
+                    json!({"type": "response", "id": id, "success": true, "data": health});
+                if sender.send(Input::Response(response)).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    jobs
+}
+
 fn main() -> io::Result<()> {
     let mut out = io::stdout().lock();
     send(
@@ -122,34 +170,21 @@ fn main() -> io::Result<()> {
     });
 
     let generation = Arc::new(AtomicU64::new(0));
-    let (internet_sender, internet_receiver) = sync_channel::<(String, StartMonitoring, u64)>(4);
-    let internet_receiver = Arc::new(Mutex::new(internet_receiver));
     let watcher = network_probe::routes::Watcher::new();
     let watching = watcher.is_ok();
-    // Two independent workers: a broken link never holds the healthy link's slot.
-    for _ in 0..2 {
-        let receiver = internet_receiver.clone();
-        let sender = sender.clone();
-        let worker_generation = generation.clone();
-        thread::spawn(move || {
-            let client = network_probe::Client::new();
-            loop {
-                // Release the receiver lock before doing any network I/O.
-                let job = receiver.lock().unwrap().recv();
-                let Ok((id, input, expected)) = job else {
-                    break;
-                };
-                let health = internet::probe(&input, watching, client.as_ref().ok(), || {
-                    worker_generation.load(Ordering::SeqCst) == expected
-                });
-                let response =
-                    json!({"type": "response", "id": id, "success": true, "data": health});
-                if sender.send(Input::Response(response)).is_err() {
-                    break;
-                }
-            }
-        });
-    }
+    // Independent bounded pools keep portal timeouts off HTTPS/local/traffic paths.
+    let internet_sender = probe_workers(
+        sender.clone(),
+        generation.clone(),
+        watching,
+        ProbeKind::Internet,
+    );
+    let captive_sender = probe_workers(
+        sender.clone(),
+        generation.clone(),
+        watching,
+        ProbeKind::Captive,
+    );
     let mut last_route_epoch = network_probe::routes::epoch();
     let mut monitor: Option<Monitor> = None;
     loop {
@@ -222,7 +257,12 @@ fn main() -> io::Result<()> {
                     _ => failure("INVALID_INTERFACE", "Provide an adapter GUID"),
                 }
             }
-            ("command", "get_internet_health") => {
+            ("command", "get_internet_health" | "get_captive_portal") => {
+                let probe_sender = if request.command == "get_captive_portal" {
+                    &captive_sender
+                } else {
+                    &internet_sender
+                };
                 match serde_json::from_value::<StartMonitoring>(request.payload) {
                     Ok(mut input)
                         if input.interface_ids.len() == 1
@@ -237,7 +277,7 @@ fn main() -> io::Result<()> {
                             .collect();
                         input.interface_ids.sort();
                         input.interface_ids.dedup();
-                        if internet_sender
+                        if probe_sender
                             .try_send((
                                 request.id.clone(),
                                 input,

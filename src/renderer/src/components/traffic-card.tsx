@@ -9,7 +9,14 @@ import {
   YAxis
 } from 'recharts'
 import { Activity, ArrowDown, ArrowUp, Clock3 } from 'lucide-react'
-import type { GatewayHealth, DnsHealth, InternetHealth } from '../../../shared/backend'
+import type {
+  GatewayHealth,
+  DnsHealth,
+  InternetHealth,
+  CaptivePortalHealth
+} from '../../../shared/backend'
+import type { PacketLoss } from '../lib/packet-loss'
+import { DiagnosticsStatus } from './diagnostics-status'
 import { GatewayStatus } from './gateway-status'
 import { InternetStatus } from './internet-status'
 import { Badge } from './ui/badge'
@@ -29,7 +36,9 @@ export function TrafficCard({
   active,
   gatewayHealth,
   dnsHealth,
-  internetHealth
+  internetHealth,
+  packetLoss,
+  captivePortal
 }: {
   name: string
   points: TrafficPoint[]
@@ -37,6 +46,8 @@ export function TrafficCard({
   gatewayHealth?: GatewayHealth
   dnsHealth?: DnsHealth
   internetHealth?: InternetHealth
+  packetLoss?: PacketLoss
+  captivePortal?: CaptivePortalHealth
 }): JSX.Element {
   const gradientId = useId().replace(/:/g, '')
   const latest = points.at(-1)
@@ -60,6 +71,7 @@ export function TrafficCard({
         <GatewayStatus active={active} health={gatewayHealth} dnsHealth={dnsHealth} />
         <InternetStatus active={active} health={internetHealth} />
       </div>
+      <DiagnosticsStatus active={active} packetLoss={packetLoss} captivePortal={captivePortal} />
       <dl className="traffic-rates">
         <div>
           <dt>

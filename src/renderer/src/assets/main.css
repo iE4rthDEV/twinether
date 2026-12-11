@@ -8,6 +8,39 @@
 .event-log-hint {
   margin-bottom: 20px;
 }
+
+.diagnostics-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 6px 8px;
+}
+.diagnostics-grid > .gateway-health {
+  min-width: 0;
+  margin: 0;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.diagnostics-grid .gateway-result {
+  margin-left: 0;
+}
+.portal-login_required .gateway-result {
+  color: var(--warning);
+}
+.portal-not_detected .gateway-result {
+  color: var(--success);
+}
+@container traffic (max-width: 380px) {
+  .diagnostics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .adapter-card .diagnostics-grid {
+    grid-template-columns: 1fr;
+  }
+}
 .event-log-card {
   overflow: hidden;
 }

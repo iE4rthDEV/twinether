@@ -207,3 +207,16 @@ test('sampling and unavailable traffic, missing adapters and failed discovery ar
   observe({ adapters: [] })
   assert.deepEqual(types(log), [])
 })
+
+test('two simulated days of minute-by-minute outages retain only 500 recent events', () => {
+  const { log, observe } = setup()
+  observe()
+  for (let minute = 1; minute <= 48 * 60; minute++) {
+    observe({
+      observedAt: 100 + minute * 60000,
+      samples: [{ interfaceId: 'lan', state: minute % 2 ? 'offline' : 'live' }]
+    })
+  }
+  assert.equal(log.snapshot().length, 500)
+  assert.equal(log.snapshot().at(-1).timestamp, new Date(100 + 48 * 60 * 60000).toISOString())
+})

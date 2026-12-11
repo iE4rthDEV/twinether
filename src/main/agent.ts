@@ -16,6 +16,7 @@ type AgentCommand =
   | 'get_gateway_health'
   | 'get_dns_health'
   | 'get_internet_health'
+  | 'get_captive_portal'
   | 'start_monitoring'
   | 'stop_monitoring'
 

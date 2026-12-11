@@ -4,7 +4,7 @@
 
 TwinEther is a personal Windows 11 desktop app for running Wi-Fi and Ethernet side by side. It starts by showing the real health of each link (adapter, gateway, DNS, internet, traffic), then grows into Speedify-style route control within what is possible without an external server.
 
-**Status:** M5 per-interface Internet Health is implemented and validated. M6 now includes a session Event Log capped at 500 entries; Packet Loss and Captive Portal detection are still pending. M3 one-week real-world validation remains open.
+**Status:** M6 diagnostics are implemented: Gateway Packet Loss, per-interface Captive Portal detection, and a session Event Log capped at 500 entries. Automated/controlled tests and dual-interface live baseline pass; natural Wi-Fi portal-session expiry acceptance remains pending. M3 one-week real-world validation remains open.
 
 ## Stack
 
@@ -82,6 +82,29 @@ Shared DNS/TCP/TLS/HTTP/route code lives in rust/network-probe. Run
 npm run test:probe, npm run test:agent, and npm test for core, Agent and
 IPC/integration tests. The packaged app is dist/win-unpacked/TwinEther.exe.
 
+## Diagnostics (M6)
+
+Gateway Packet Loss uses up to 24 actual ICMP outcomes from the last 120 seconds,
+with at least 10 probes required. It shows Unknown while warming up, when data
+is stale/unavailable, or after a disconnect/source change. Local IPC errors are
+not counted as lost packets. The target is the Gateway, not the entire Internet.
+
+Captive Portal detection uses interface-bound DNS and plain HTTP to
+`http://www.msftconnecttest.com/connecttest.txt`. Exact expected content means
+no portal was detected; a valid HTTP redirect or HTTP 511 means Login Required.
+Timeouts, unexpected bodies, endpoint errors, and stale results mean Unknown.
+It never follows redirects, logs in, exposes the redirect URL, or retries unbound.
+Two bounded portal workers are separate from HTTPS/local probes and traffic.
+
+See [M6 acceptance and remaining external validation](docs/m6-acceptance-th.md).
+After building the Agent, run `npm test`, `npm run test:agent`, `npm run test:probe`,
+and `npm run test:binding`. `npm run test:ui` builds the renderer and runs mock UI,
+lifecycle and accessibility checks using installed Microsoft Edge. `npm run test:live`
+checks an existing M6 package with isolated app config and the currently connected
+physical adapters. Its default executable is
+`dist/m6-diagnostics/win-unpacked/TwinEther.exe`; an alternate path can be supplied
+with `npm run test:live -- <path-to-exe>`.
+
 ## Session Event Log (M6)
 
 The Events sidebar page records connected/disconnected, Gateway lost/restored,
@@ -96,7 +119,7 @@ changes preserve the current log. Closing the app or restarting the Agent resets
 the workspace and its log. No disk history or export is included.
 
 Run `node --test tests/network-events.test.mjs` for transition, session isolation
-and capacity checks. Packet Loss and Captive Portal detection remain separate M6 work.
+and capacity checks, including two simulated days of transitions.
 
 ## M5 Binding Spike
 

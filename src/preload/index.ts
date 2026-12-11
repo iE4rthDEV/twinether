@@ -8,6 +8,8 @@ import {
 } from '../shared/backend'
 
 const backend: BackendApi = {
+  getCaptivePortal: (sessionId, id) =>
+    ipcRenderer.invoke(backendChannels.captivePortal, sessionId, id),
   getInternetHealth: (sessionId, id) =>
     ipcRenderer.invoke(backendChannels.internetHealth, sessionId, id),
   onInternetRouteChanged(listener) {

@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GatewayHealth, DnsHealth, NetworkInterface } from '../../../shared/backend'
+import { PacketLossWindow, type PacketLoss } from '../lib/packet-loss'
 
 interface LocalHealth {
   gateway?: GatewayHealth
   dns?: DnsHealth
+  packetLoss?: PacketLoss
 }
 interface Snapshot {
   key: string
@@ -22,6 +24,10 @@ export function useLocalHealth(
     adapters.map(({ id, ipv4, gateway, status, dns }) => ({ id, ipv4, gateway, status, dns }))
   ])
   const [snapshot, setSnapshot] = useState<Snapshot>({ key: '', values: {} })
+  const lossWindows = useRef<{ sessionId: string | null; windows: Map<string, PacketLossWindow> }>({
+    sessionId: null,
+    windows: new Map()
+  })
 
   useEffect(() => {
     const [runId, targets]: [
@@ -29,6 +35,11 @@ export function useLocalHealth(
       Pick<NetworkInterface, 'id' | 'ipv4' | 'gateway' | 'status' | 'dns'>[]
     ] = JSON.parse(key)
     if (!runId) return
+    if (lossWindows.current.sessionId !== runId)
+      lossWindows.current = { sessionId: runId, windows: new Map() }
+    for (const adapter of targets) {
+      if (adapter.status !== 'connected') lossWindows.current.windows.delete(adapter.id)
+    }
     let active = true
     const timers: Partial<Record<keyof LocalHealth, ReturnType<typeof setTimeout>>> = {}
 
@@ -61,11 +72,31 @@ export function useLocalHealth(
                 }
         }
         if (!active) return
+        let packetLoss: PacketLoss | undefined
+        if (kind === 'gateway') {
+          let window = lossWindows.current.windows.get(adapter.id)
+          if (!window) {
+            window = new PacketLossWindow()
+            lossWindows.current.windows.set(adapter.id, window)
+          }
+          const gateway = health as GatewayHealth
+          packetLoss = window.record(
+            adapter.status === 'connected' ? gateway : { ...gateway, status: 'disconnected' },
+            Date.now()
+          )
+        }
         setSnapshot((current) => {
           const values = current.key === key ? current.values : {}
           return {
             key,
-            values: { ...values, [adapter.id]: { ...values[adapter.id], [kind]: health } }
+            values: {
+              ...values,
+              [adapter.id]: {
+                ...values[adapter.id],
+                [kind]: health,
+                ...(packetLoss ? { packetLoss } : {})
+              }
+            }
           }
         })
       }

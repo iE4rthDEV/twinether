@@ -34,7 +34,7 @@ fn public_ip(body: &[u8]) -> io::Result<Ipv4Addr> {
     Ok(ip)
 }
 
-fn chunked(mut data: &[u8]) -> io::Result<Option<Vec<u8>>> {
+fn chunked(mut data: &[u8], limit: usize) -> io::Result<Option<Vec<u8>>> {
     let mut body = Vec::new();
     loop {
         let (offset, size) = match httparse::parse_chunk_size(data)
@@ -53,7 +53,7 @@ fn chunked(mut data: &[u8]) -> io::Result<Option<Vec<u8>>> {
                 httparse::Status::Complete(_) => Ok(Some(body)),
             };
         }
-        if size > MAX_BODY - body.len() {
+        if size > limit - body.len() {
             return Err(invalid("Chunked IP response is too large"));
         }
         if data.len() < size + 2 {
@@ -67,7 +67,13 @@ fn chunked(mut data: &[u8]) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
-fn parse(bytes: &[u8], eof: bool) -> io::Result<Option<Ipv4Addr>> {
+pub struct Response {
+    pub code: u16,
+    pub redirect_location: bool,
+    pub body: Vec<u8>,
+}
+
+fn parse_response(bytes: &[u8], eof: bool, limit: usize) -> io::Result<Option<Response>> {
     if bytes.len() > MAX_RESPONSE {
         return Err(invalid("HTTP response exceeds the size limit"));
     }
@@ -78,14 +84,31 @@ fn parse(bytes: &[u8], eof: bool) -> io::Result<Option<Ipv4Addr>> {
         httparse::Status::Partial => return Ok(None),
         httparse::Status::Complete(offset) => offset,
     };
-    if response.code != Some(200) {
-        return Err(invalid(
-            "HTTPS endpoint did not return HTTP 200; redirects are not followed",
-        ));
-    }
+    let code = response
+        .code
+        .ok_or_else(|| invalid("Missing HTTP status"))?;
     let mut length = None;
     let mut transfer = None;
+    let mut location = None;
     for header in response.headers.iter() {
+        if header.name.eq_ignore_ascii_case("location") {
+            if location.is_some() {
+                return Err(invalid("Duplicate Location"));
+            }
+            let value = std::str::from_utf8(header.value)
+                .map_err(io::Error::other)?
+                .trim();
+            location = Some(
+                !value.is_empty()
+                    && !value
+                        .bytes()
+                        .any(|b| b.is_ascii_whitespace() || b.is_ascii_control())
+                    && (value.starts_with('/')
+                        || value.to_ascii_lowercase().starts_with("http://")
+                        || value.to_ascii_lowercase().starts_with("https://")
+                        || !value.contains(':')),
+            );
+        }
         if header.name.eq_ignore_ascii_case("content-length") {
             if length.is_some() {
                 return Err(invalid("Duplicate Content-Length"));
@@ -94,7 +117,7 @@ fn parse(bytes: &[u8], eof: bool) -> io::Result<Option<Ipv4Addr>> {
                 .map_err(io::Error::other)?
                 .trim();
             let parsed = value.parse::<usize>().map_err(io::Error::other)?;
-            if parsed > MAX_BODY {
+            if code == 200 && parsed > limit {
                 return Err(invalid("Content-Length exceeds the body limit"));
             }
             length = Some(parsed);
@@ -105,7 +128,8 @@ fn parse(bytes: &[u8], eof: bool) -> io::Result<Option<Ipv4Addr>> {
             }
             transfer = Some(header.value);
         }
-        if header.name.eq_ignore_ascii_case("content-encoding")
+        if code == 200
+            && header.name.eq_ignore_ascii_case("content-encoding")
             && !header.value.eq_ignore_ascii_case(b"identity")
         {
             return Err(invalid(
@@ -113,42 +137,79 @@ fn parse(bytes: &[u8], eof: bool) -> io::Result<Option<Ipv4Addr>> {
             ));
         }
     }
+    if transfer.is_some_and(|value| length.is_some() || !value.eq_ignore_ascii_case(b"chunked")) {
+        return Err(invalid("Unsupported or ambiguous HTTP framing"));
+    }
+    let complete = |body: Vec<u8>| {
+        Some(Response {
+            code,
+            redirect_location: location.unwrap_or(false),
+            body,
+        })
+    };
+    // A diagnostic only needs non-200 headers; never follow a redirect or read
+    // an arbitrary portal page, cookie, or credential-bearing Location into IPC.
+    if code != 200 {
+        return Ok(complete(Vec::new()));
+    }
     let body = &bytes[offset..];
     if let Some(transfer) = transfer {
         if length.is_some() || !transfer.eq_ignore_ascii_case(b"chunked") {
             return Err(invalid("Unsupported or ambiguous HTTP framing"));
         }
-        return match chunked(body)? {
-            Some(body) => public_ip(&body).map(Some),
+        return match chunked(body, limit)? {
+            Some(body) => Ok(complete(body)),
             None if eof => Err(invalid("Truncated chunked response")),
             None => Ok(None),
         };
     }
     if let Some(length) = length {
         if body.len() >= length {
-            return public_ip(&body[..length]).map(Some);
+            return Ok(complete(body[..length].to_vec()));
         }
         if eof {
             return Err(invalid("Truncated HTTP body"));
         }
     } else if eof {
-        return public_ip(body).map(Some);
-    } else if body.len() > MAX_BODY {
+        if body.len() > limit {
+            return Err(invalid("HTTP body exceeds the limit"));
+        }
+        return Ok(complete(body.to_vec()));
+    } else if body.len() > limit {
         return Err(invalid("IP response body is too large"));
     }
     Ok(None)
 }
 
-pub fn read_public_ip(stream: &mut impl Read) -> io::Result<Ipv4Addr> {
+pub fn read_response(stream: &mut impl Read, body_limit: usize) -> io::Result<Response> {
     let mut bytes = Vec::new();
     let mut buffer = [0u8; 1024];
     loop {
         let read = stream.read(&mut buffer)?;
         bytes.extend_from_slice(&buffer[..read]);
-        if let Some(ip) = parse(&bytes, read == 0)? {
-            return Ok(ip);
+        if let Some(response) = parse_response(&bytes, read == 0, body_limit)? {
+            return Ok(response);
         }
     }
+}
+
+#[cfg(test)]
+fn parse(bytes: &[u8], eof: bool) -> io::Result<Option<Ipv4Addr>> {
+    match parse_response(bytes, eof, MAX_BODY)? {
+        Some(response) if response.code == 200 => public_ip(&response.body).map(Some),
+        Some(_) => Err(invalid(
+            "HTTPS endpoint did not return HTTP 200; redirects are not followed",
+        )),
+        None => Ok(None),
+    }
+}
+
+pub fn read_public_ip(stream: &mut impl Read) -> io::Result<Ipv4Addr> {
+    let response = read_response(stream, MAX_BODY)?;
+    if response.code != 200 {
+        return Err(invalid("HTTPS endpoint did not return HTTP 200"));
+    }
+    public_ip(&response.body)
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-11 23:42 ICT
+Updated: 2026-12-11 23:45 ICT
 
 Branch: develop
 
@@ -32,7 +32,7 @@ Branch: develop
 2. เมื่อผู้ใช้แจ้งว่า Wi-Fi หอหมดอายุ ให้เก็บหลักฐาน Redirect→Login Required ลง docs/m6-acceptance-th.md แล้วปิดข้อ Pending
 
 ## สถานะ
-- 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ใช้งานครบ (ปิด M3/Release 1); overnight soak ตัดทิ้งเพราะต้องปิดคอม ไม่นับเป็นข้อค้าง; docs/README/brief อัปเดตแล้ว; PR #7 merge เข้า main (56a303a) แล้ว
+- 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ใช้งานครบ (ปิด M3/Release 1); overnight soak ตัดทิ้งเพราะต้องปิดคอม ไม่นับเป็นข้อค้าง; docs/README/brief อัปเดตแล้ว; PR #7 merge เข้า main (56a303a) แล้ว; develop sync จาก main และ push แล้ว ตรง origin พร้อมเริ่มงานถัดไป
 
 ## ไฟล์ที่แตะ
 - README.md, docs/m3-m5-acceptance-th.md, docs/m6-acceptance-th.md, docs/project-brief-th-v2.md: สถานะ M3 one-week/overnight soak

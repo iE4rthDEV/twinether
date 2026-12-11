@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-12 00:40 ICT
+Updated: 2026-12-12 01:20 ICT
 
 Branch: develop
 
@@ -7,6 +7,7 @@ Branch: develop
 วางแผนและพัฒนา TwinEther (เดิม Dual WAN Manager): เอกสาร, roadmap M0–M10 และตัวแอป ไม่รวมโปรเจกต์อื่นใน workspace
 
 ## การตัดสินใจ
+- ปิดรอบส่งมอบ M7 ตามผู้ใช้ 2026-12-12: ยอมรับว่าไม่ทดสอบบน VM/เครื่องสะอาด (ใช้ติดตั้งเครื่องนี้+ตัด PATH แทน เพราะใช้คนเดียว); ข้อค้างเดียวยังเป็น Portal expiry จริง; ติ๊กใน brief เฉพาะ 3 ข้อที่ทำจริง
 - ปิดรอบส่งมอบ M6 ตามผู้ใช้ 2026-12-11; ข้อค้างจริงเหลือข้อเดียว: natural Wi-Fi Portal expiry (ผู้ใช้จะแจ้งทันทีเมื่อ session หมดอายุ) ตาม docs/m6-acceptance-th.md
 - M6 Packet Loss: Gateway ICMP window120s/min10/cap24, stale>15s Unknown; IPC/local error ไม่ใช่ failed packet; reset ตาม Session/Source/Gateway/Traffic Offline แม้ Discovery ยังเก่า
 - M6 Portal: bound DNS/HTTP www.msftconnecttest.com/connecttest.txt; exact200 body→not_detected, Redirect/511→login_required, failure/timeout/unexpected→unknown; ไม่ตาม Redirect/ไม่ Login/ไม่ส่ง Location เข้า IPC; worker2+queue4 แยกHTTPS
@@ -25,12 +26,11 @@ Branch: develop
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
 ## เป้าหมาย
-M7 Windows installer: ตรวจ Packaged Path + ทดสอบบนเครื่องสะอาด + Failure Scenarios 16.1 บน build ที่ package แล้ว; ข้อค้าง M6 เหลือ natural Portal expiry
+M7 ปิดแล้ว; ข้อค้างเดียวคือ natural Portal expiry (ข้อค้างเดิมของ M6) ที่รอเหตุการณ์
 
 ## ขั้นต่อไป
-1. M7: ผู้ใช้เลือกติดตั้งบนเครื่องนี้ (ใช้คนเดียว) แทน VM; ผู้ใช้ตัดสินปิด M7 (ข้อจำกัด: ไม่มี VM สะอาด, Portal expiry จริงรอเหตุการณ์) แล้วอัปเดต README/brief checklist, commit บน develop และ PR เข้า main
-2. รัน Failure Scenarios Section 16.1 บน build ที่ติดตั้งแล้ว แล้วเขียน docs/m7-acceptance-th.md; M8–M10 เริ่มหลัง M7 เท่านั้น
-3. เมื่อผู้ใช้แจ้งว่า Wi-Fi หอหมดอายุ ให้เก็บหลักฐาน Redirect→Login Required ลง docs/m6-acceptance-th.md แล้วปิดข้อ Pending
+1. ผู้ใช้เลือกงานถัดไป: M8 Manual Switch (ช่วงที่ 2 เริ่มได้แล้วหลังปิด M7; ต้องใช้ Admin ต่างจากช่วงที่ 1 จึงควรคุย scope/ความเสี่ยงก่อน) 
+2. เมื่อผู้ใช้แจ้งว่า Wi-Fi หอหมดอายุ ให้เก็บหลักฐาน Redirect→Login Required ลง docs/m6-acceptance-th.md แล้วปิดข้อ Pending
 
 ## สถานะ
 - 2026-12-11 23:47 npm run build:win ผ่าน: dist/twinether-0.1.0-setup.exe (NSIS x64, ~124MB, ไม่ sign) และ network-agent.exe อยู่ใน resources; config electron-builder/Path Resolution (process.resourcesPath) มีอยู่แล้ว; 
@@ -39,7 +39,8 @@ M7 Windows installer: ตรวจ Packaged Path + ทดสอบบนเค�
 - Wi-Fi disconnect บนตัวติดตั้งผ่าน (scripts/verify-m7-wifi-drop.mjs ใหม่ ยังไม่ commit; Ethernet ไม่ดับ, ต่อกลับ OK, ไม่มี process ค้าง); 
 - Ethernet disconnect (ผู้ใช้ถอดสายเอง) ผ่านบนตัวติดตั้ง: Offline ใน ~13s, Wi-Fi ไม่กระทบ, เสียบกลับแล้ว OK, ไม่มี process ค้าง (scripts/verify-m7-ethernet-drop.mjs ใหม่ ยังไม่ commit); 
 - DNS failure ผ่านบนตัวติดตั้ง (บล็อก port 53 เฉพาะ Agent ผ่าน Firewall rule ชั่วคราว, UAC กดโดยผู้ใช้): DNS ไม่ตอบ/Internet Timeout ไม่ใช่ Offline, ปลดแล้วกลับ OK, rule เหลือ 0; scripts/verify-m7-dns-block.mjs ใหม่ (ยังไม่ commit); 
-- Uninstall ผ่าน (/S, exit 0, ลบ dir+registry+shortcut, ไม่มี process ค้าง; เหลือ %APPDATA%\twinether กับ Local\twinether-updater ตั้งใจไม่ลบ); ตอนนี้แอปไม่ได้ติดตั้งแล้ว; ค้าง: ผู้ใช้ตัดสินปิด M7 + commit/PR, uninstall, VM สะอาด (ไม่ทำ)
+- Uninstall ผ่าน (/S, exit 0, ลบ dir+registry+shortcut, ไม่มี process ค้าง; เหลือ %APPDATA%\twinether กับ Local\twinether-updater ตั้งใจไม่ลบ); ตอนนี้แอปไม่ได้ติดตั้งแล้ว; 
+- commit d165865 push develop และเปิด PR #8 (https://github.com/iE4rthDEV/twinether/pull/8) และ merge เข้า main แล้ว (218be71); develop sync ตรง main; checklist M7 ใน brief อัปเดตแล้ว (VM สะอาด + Portal expiry จริงยังไม่ติ๊ก), uninstall, VM สะอาด (ไม่ทำ)
 - 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ใช้งานครบ (ปิด M3/Release 1); overnight soak ตัดทิ้งเพราะต้องปิดคอม ไม่นับเป็นข้อค้าง; docs/README/brief อัปเดตแล้ว; PR #7 merge เข้า main (56a303a) แล้ว; develop sync จาก main และ push แล้ว ตรง origin พร้อมเริ่มงานถัดไป
 
 ## ไฟล์ที่แตะ

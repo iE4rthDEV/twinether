@@ -2,7 +2,7 @@
 
 สถานะ: implement ครบและชุดทดสอบที่รันผ่าน แต่ **ยังไม่ปิด M6 DoD เครือข่ายจริงทั้งหมด**
 เพราะยังไม่มีหลักฐาน session Wi-Fi หอหมดอายุเองแล้ว HTTP Redirect ในรอบนี้
-M3 one-week ยังแยกค้างตามเดิม ไม่ใช้ M6 มาปิดแทน
+M3 one-week ผู้ใช้ยืนยันเมื่อ 2026-12-11 ว่าใช้งานครบแล้ว (ไม่ได้ปิดด้วยหลักฐานจาก M6)
 
 ## พฤติกรรมที่ส่งมอบ
 
@@ -43,7 +43,7 @@ M3 one-week ยังแยกค้างตามเดิม ไม่ใช�
 ## ข้อจำกัดการตรวจรับที่ยังเปิด
 
 - **Pending — natural Portal expiry:** ต้องเห็น Wi-Fi หอหมดอายุจริงแล้ว Redirect และ Login Required; current live network ตอบ expected content จึงใช้ยืนยันเคสนี้ไม่ได้ ห้ามถือว่า controlled server คือหลักฐานเครือข่ายหอจริง
-- Event Log ข้ามวันผ่านด้วย logical-time stress ไม่ใช่ literal overnight soak; หากต้องการหลักฐานเปิดเครื่องข้ามวันจริงต้องเก็บแยก
+- Event Log ข้ามวันผ่านด้วย logical-time stress ไม่ใช่ literal overnight soak; Literal overnight soak ผู้ใช้ตัดสินใจ 2026-12-11 ว่าทำไม่ได้ (ต้องปิดคอมพิวเตอร์) จึงไม่เก็บหลักฐานนี้ และไม่นับเป็นข้อค้าง
 - ไม่ Login/logout Portal หรือเปลี่ยนระบบเครือข่ายเพื่อบังคับ expiry แทนผู้ใช้
 
 ## รันซ้ำ

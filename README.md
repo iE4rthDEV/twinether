@@ -4,7 +4,7 @@
 
 TwinEther is a personal Windows 11 desktop app for running Wi-Fi and Ethernet side by side. It starts by showing the real health of each link (adapter, gateway, DNS, internet, traffic), then grows into Speedify-style route control within what is possible without an external server.
 
-**Status:** M6 diagnostics are implemented: Gateway Packet Loss, per-interface Captive Portal detection, and a session Event Log capped at 500 entries. Automated/controlled tests and dual-interface live baseline pass; natural Wi-Fi portal-session expiry acceptance remains pending. M3 one-week real-world validation remains open.
+**Status:** M6 diagnostics are implemented: Gateway Packet Loss, per-interface Captive Portal detection, and a session Event Log capped at 500 entries. Automated/controlled tests and dual-interface live baseline pass; natural Wi-Fi portal-session expiry acceptance remains pending (waiting for a real expiry event). M3 one-week real-world validation is confirmed complete; a literal overnight soak is not planned.
 
 ## Stack
 

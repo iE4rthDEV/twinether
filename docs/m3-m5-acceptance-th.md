@@ -12,7 +12,7 @@
 - Packaged physical regression: ถอด LAN แล้ว summary เป็น 1/2 และ Adapter card เป็น Disconnected อัตโนมัติโดยไม่กด Refresh; Wi-Fi/Monitoring ทำงานต่อ
 - ผ่าน: เสียบ LAN กลับแล้ว Adapter card กลับ Connected และ summary กลับ 2/2 อัตโนมัติ ครบ `2 → 1 → 2` โดย Monitoring/กราฟยังต่อเนื่อง; สลับหน้าและ Light/Dark ระหว่างติดตามผ่าน
 - ผ่าน: Stop ใน packaged ตัวแก้คืนสถานะก่อนเริ่มตรวจ ไม่ค้าง Health ข้าม session; Start รอบใหม่สำเร็จและเปิด Monitoring ไว้ให้ใช้ต่อใน Dark mode
-- Pending: ใช้งานจริงอย่างน้อยหนึ่งสัปดาห์ ผู้ใช้ยืนยันว่ายังไม่ครบ จึงยังไม่ปิด M3/Release 1
+- ใช้งานจริงอย่างน้อยหนึ่งสัปดาห์: ผู้ใช้ยืนยันเมื่อ 2026-12-11 ว่าใช้งานครบแล้ว ปิด M3/Release 1 (ข้อความเดิมก่อนวันนี้ระบุว่า Pending)
 
 ## M4 — Local Health
 

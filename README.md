@@ -4,7 +4,7 @@
 
 TwinEther is a personal Windows 11 desktop app for running Wi-Fi and Ethernet side by side. It starts by showing the real health of each link (adapter, gateway, DNS, internet, traffic), then grows into Speedify-style route control within what is possible without an external server.
 
-**Status:** M5 Internet Health is available in the app for the Windows route to the probe endpoint. Other monitored interfaces show Not Checked. Full per-interface dual-ISP validation remains pending; M3 real-world validation is deferred.
+**Status:** M5 per-interface Internet Health is implemented and validated. M6 now includes a session Event Log capped at 500 entries; Packet Loss and Captive Portal detection are still pending. M3 one-week real-world validation remains open.
 
 ## Stack
 
@@ -81,6 +81,22 @@ local-only interfaces are reported as unsupported.
 Shared DNS/TCP/TLS/HTTP/route code lives in rust/network-probe. Run
 npm run test:probe, npm run test:agent, and npm test for core, Agent and
 IPC/integration tests. The packaged app is dist/win-unpacked/TwinEther.exe.
+
+## Session Event Log (M6)
+
+The Events sidebar page records connected/disconnected, Gateway lost/restored,
+and Internet Probe failed/restored transitions for monitored interfaces only.
+The first observation establishes a baseline; repeated results, Unknown and
+unavailable checks do not generate outage events. A disconnected adapter does
+not also generate Gateway/Internet loss events from stale probe results.
+
+The log keeps the newest 500 entries in memory, newest first in the UI. Stop
+freezes the history; the next successful Start clears it. Navigation and theme
+changes preserve the current log. Closing the app or restarting the Agent resets
+the workspace and its log. No disk history or export is included.
+
+Run `node --test tests/network-events.test.mjs` for transition, session isolation
+and capacity checks. Packet Loss and Captive Portal detection remain separate M6 work.
 
 ## M5 Binding Spike
 

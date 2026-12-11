@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-11 20:56 ICT
+Updated: 2026-12-11 21:18 ICT
 
 Branch: develop
 
@@ -7,7 +7,7 @@ Branch: develop
 วางแผนและพัฒนา TwinEther (เดิม Dual WAN Manager): เอกสาร, roadmap M0–M10 และตัวแอป ไม่รวมโปรเจกต์อื่นใน workspace
 
 ## การตัดสินใจ
-- M3 one-week ยังไม่ปิดล่วงหน้า และยังไม่เริ่ม M6 หรือเพิ่มฟีเจอร์นอกขอบเขตจนผู้ใช้สั่ง
+- M3 one-week ยังไม่ปิดล่วงหน้า; ผู้ใช้อนุมัติ M6 เฉพาะ Event Log จำกัด 500 รายการเมื่อ 2026-12-11; Packet Loss/Captive Portal ยังไม่เริ่ม
 - Gate จำกัดความสามารถที่ยังพิสูจน์ไม่ได้ ไม่หยุดทั้ง Milestone; หลักฐาน Gate ดู docs/m3-m5-acceptance-th.md
 - Internet Health ใช้ Endpoint เดิม IPv4; ไม่เพิ่ม Custom Endpoint/Speed Test/Failover หรือ Tokio โดยไม่มีความจำเป็น
 - ความถูกต้องของ Probe: shared network-probe, Source Bind + IP_UNICAST_IF, DNS/Route จำกัดตาม Interface, TLS ตรวจ Certificate/Hostname และ HTTP body; ไม่ retry แบบ Unbound; Session/Route/Source เปลี่ยนต้องไม่รับผลเก่า
@@ -21,11 +21,21 @@ Branch: develop
 - Git: ใช้ global identity iE4rthDEV; ทำงานบน develop แล้ว PR เข้า main; PR title อังกฤษแบบ Conventional Commit, body ไทย/ศัพท์เทคนิคอังกฤษ สรุปสั้น + Changes/Validation/Remaining validation ตามขนาดงาน; screenshots เก็บ local docs/screenshots/ ไม่ rewrite main เดิม
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
+## เป้าหมาย
+M6 Event Detection + Session Event Log จำกัด 500 รายการ ลงแอปและตรวจ Link หลุด/กลับมาจริงแล้ว; งานยังไม่ commit ไม่ถือว่าปิด M6 ทั้งหมด
+
+## ขั้นต่อไป
+1. Event Log ตรวจ Wi-Fi Disable/Enable+reconnect และ Ethernet physical unplug/replug ผ่านแล้ว; รอผู้ใช้เลือกงานถัดไป
+2. หลังตรวจรับ Event Log ค่อยเลือกงาน Packet Loss/Gateway window หรือ Captive Portal; ไม่เปลี่ยน Routing/Firewall โดยไม่ได้รับอนุญาต
+
 ## สถานะ
-- 2026-12-11 fetch และ fast-forward develop ถึง e6afd2f ตรง origin/develop; โน้ตค้างฉบับ 2026-12-04 สำรองนอก repo แล้วใช้ฉบับ remote ที่ใหม่กว่า
-- ปัจจุบันผู้ใช้ไม่มี Wi-Fi Adapter/ISP ที่สอง; ไม่ลบล้างหลักฐานตรวจรับสอง ISP วันที่ 2026-12-05 และยังไม่ถือว่า M3 one-week ผ่าน
-- ตรวจ roadmap แล้วแนะนำ M6: Event Log จำกัด 500 → Packet Loss จาก Gateway probe window → Captive Portal; Ethernet เดียวพัฒนา/ทดสอบส่วนหลักได้ ส่วน Portal จริง/หลายเส้นรออุปกรณ์; ยังไม่เริ่ม implement
+- 2026-12-11 เริ่มจาก develop ตรง origin/develop ที่ 35f788f; งาน Event Log รอบนี้ยังไม่ commit
+- 2026-12-11 มี TP-Link Wi-Fi 6 PCIe Adapter แล้ว; Windows เห็น Ethernet/Wi-Fi Up และ packaged Internet OK ทั้งคู่; ไม่ได้ยืนยัน ISP ที่สองรอบนี้
+- Event Log ใหม่: pure state machine + workspace hook + หน้าเหตุการณ์; baseline/Unknown/stale/session guards, จำกัด 500; Stop เก็บไว้ Start สำเร็จค่อยล้าง ไม่มี disk/export
+- Node45/45 (Event Log9), lint/typecheck/build/package ผ่าน; UI mock transitions/lifecycle + axe Light/Dark 1440/1024/768 ผ่าน; packaged สองการ์ดจริง baseline/navigation/theme/Stop ผ่าน ไม่มี page errors; ทดสอบจริงด้วย Computer Use แล้ว: Wi-Fi Disconnected21:13:20/Connected21:15:11, Ethernet Disconnected21:16:30/Connected21:17:14; Link events ไม่สร้าง health loss ซ้ำ Wi-Fi ยังวิ่งตอนถอด LAN; ทั้งสองกลับ Gateway/DNS/Internet OK และเปิด Monitoring หน้าเหตุการณ์ไว้
 - M7 เตรียม Installer/packaged-path และทดสอบ Clean Windows ได้; ยังไม่ประกาศ Release 2 ก่อน M6/ข้อค้างตรวจรับครบ
+
+- ระหว่างรอมี Ethernet HTTPS timeout/restored เป็นช่วงก่อนปิด Wi-Fiด้วย จึงไม่นับเป็นผล Link test หรือ Internet ทั้งเส้นดับ; Wi-Fiเปิดการ์ดคืนแล้วต้องให้ผู้ใช้ต่อ SSID เดิม ไม่ได้เปลี่ยน Routing/Firewall
 
 ## คำสั่งที่ใช้บ่อย
 - npm run spike:binding -- --list / --all --repeat 3 / --interface <GUID>: M5 CLI; CLI flag ยัง pending แบบ hardcoded; ผลตรวจ Gate จริงดู docs/m3-m5-acceptance-th.md

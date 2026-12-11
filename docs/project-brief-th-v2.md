@@ -1193,6 +1193,8 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ### M6 — Diagnostics
 
+**สถานะ 2026-12-11:** ลง Event Detection และ Session Event Log แล้ว; Packet Loss/Captive Portal ยังไม่เริ่ม ไม่ถือว่า M6 ผ่านครบ
+
 **เป้าหมาย:** เพิ่มข้อมูลช่วยวิเคราะห์ปัญหา
 
 **สิ่งที่ผู้ใช้ได้:** Packet Loss, สถานะ Login Required ของ Captive Portal และ Event Log
@@ -1205,8 +1207,19 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 - [ ] Packet Loss จาก Probe Window ตาม Section 12.5 แสดง `Unknown` เมื่อข้อมูลไม่พอ
 - [ ] Captive Portal Detection ตาม Section 12.6 (ใช้ Binding เดียวกับ M5)
-- [ ] Event Detection: connected/disconnected, gateway_lost/restored, internet_lost/restored
-- [ ] Event Log จำกัด 500 รายการ
+- [x] Event Detection: connected/disconnected, gateway_lost/restored, internet_lost/restored
+- [x] Event Log จำกัด 500 รายการ
+
+**ขอบเขต Event Log:** เก็บเฉพาะการ์ดใน Monitoring Session; สถานะแรกเป็น baseline ไม่สร้างเหตุการณ์, Unknown/Unsupported/Agent error ไม่ตีความเป็น outage; Traffic เป็นหลักฐาน Link ที่ใหม่กว่า Discovery และตอน Link หลุดไม่สร้าง Gateway/Internet loss ซ้ำจากผลเก่า หลัง Link/Source เปลี่ยนให้ตั้ง Health baseline ใหม่ Internet event ระบุว่าเป็นผล Probe ของ Endpoint ไม่ยืนยันว่า Internet ทุกปลายทางเสีย
+
+เก็บในหน่วยความจำสูงสุด 500 รายการล่าสุด แสดงใหม่ก่อน; Stop เก็บ log ไว้ดูต่อ, Start สำเร็จรอบใหม่ล้าง log (Start ล้มเหลวไม่ล้าง), สลับหน้า/ธีมไม่ล้าง; ปิดแอปหรือ Restart Agent แล้ว Workspace/log เริ่มใหม่ ไม่มี persistence/export
+
+**ผลตรวจ Event Log 2026-12-11:** Node 45/45 (Event Log ใหม่ 9 เคส รวม 2,000 transitions เหลือ 500), lint/typecheck/build และ Windows x64 unpacked ผ่าน; UI จำลอง Gateway/Internet loss/recovery และ Link unplug/reconnect แยกการ์ด, navigation/Stop/failed Start/new Start ผ่าน; axe Light/Dark ที่ 1440/1024/768 ไม่มี findings และไม่มี horizontal overflow; packaged Ethernet+TP-Link Wi-Fi ตรวจ Internet OK ทั้งคู่ สลับหน้า/ธีมและ Stop ผ่าน ไม่มี page errors โดยใช้ config ทดสอบแยก ไม่เปลี่ยนค่าเครือข่ายจริง ผลทดสอบเครือข่ายจริงรอบถัดไปอยู่ด้านล่าง
+
+
+**ตรวจด้วย Computer Use บนเครื่องจริง 2026-12-11:** ปิด TP-Link Wi-Fi Adapter ผ่าน Network Connections ได้ Wi-Fi Disconnected 21:13:20 เพียงหนึ่งเหตุการณ์; เปิดการ์ดคืนแล้ว Windows ไม่ auto-connect ผู้ใช้เชื่อมต่อเครือข่ายเดิมให้ ได้ Wi-Fi Connected 21:15:11 และ Internet OK กลับมา ผู้ใช้ถอดสาย Ethernet จริงได้ Disconnected 21:16:30 โดย Wi-Fi ยัง Internet OK/traffic วิ่ง และเสียบกลับได้ Ethernet Connected 21:17:14 ครบวงจร ไม่มี Gateway/Internet loss ซ้ำตาม Link ที่หลุด Monitoring/ประวัติเดิมอยู่ต่อและสลับหน้าดูได้ หลังคืนค่าทั้ง Ethernet/Wi-Fi มี Gateway/DNS/Internet OK และเปิด Monitoring/หน้าเหตุการณ์ไว้ให้ใช้ต่อ
+
+ระหว่างรอทดสอบมี Ethernet HTTPS Probe timeout/restored เป็นช่วง ๆ ก่อนปิด Wi-Fi ด้วย (21:11–21:13); แสดงตามผล Endpoint Probe ไม่ใช้เป็นหลักฐานว่า Internet ทั้งเส้นดับ ไม่ได้จำลอง Gateway failure จริงในรอบนี้ จำกัด 500 รายการยืนยันด้วย automated stress test ไม่ใช่ปล่อยครบวันจริง
 
 **ประเด็นเปิดที่ต้องตัดสินใน M6**
 

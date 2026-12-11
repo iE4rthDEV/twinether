@@ -1,5 +1,5 @@
 import { useEffect, useState, type JSX } from 'react'
-import { Activity, Cable, Layers3, RotateCw } from 'lucide-react'
+import { Activity, Cable, History, Layers3, RotateCw } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import type { BackendStatus } from '../../shared/backend'
 import { Button } from './components/ui/button'
@@ -102,6 +102,18 @@ function App(): JSX.Element {
                   <span>การ์ดเครือข่าย</span>
                 </button>
               )}
+              {status === 'ready' && (
+                <button
+                  type="button"
+                  aria-current={section === 'events' ? 'page' : undefined}
+                  onClick={() => navigate('events')}
+                >
+                  <span className="nav-icon">
+                    <History aria-hidden />
+                  </span>
+                  <span>เหตุการณ์</span>
+                </button>
+              )}
             </nav>
             <div className="sidebar-bottom">
               <section className="agent-panel" aria-labelledby="agent-heading">
@@ -139,7 +151,13 @@ function App(): JSX.Element {
                 <span className="breadcrumb-root">
                   WORKSPACE <span className="breadcrumb-divider">/</span>
                 </span>{' '}
-                <strong>{section === 'overview' ? 'Network overview' : 'Network adapters'}</strong>
+                <strong>
+                  {section === 'overview'
+                    ? 'Network overview'
+                    : section === 'events'
+                      ? 'Network events'
+                      : 'Network adapters'}
+                </strong>
               </span>
               <div className="topbar-actions">
                 <ThemeSwitch />

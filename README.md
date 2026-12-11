@@ -4,7 +4,7 @@
 
 TwinEther is a personal Windows 11 desktop app for running Wi-Fi and Ethernet side by side. It starts by showing the real health of each link (adapter, gateway, DNS, internet, traffic), then grows into Speedify-style route control within what is possible without an external server.
 
-**Status:** M6 diagnostics are implemented: Gateway Packet Loss, per-interface Captive Portal detection, and a session Event Log capped at 500 entries. Automated/controlled tests and dual-interface live baseline pass; natural Wi-Fi portal-session expiry acceptance remains pending (waiting for a real expiry event). M3 one-week real-world validation is confirmed complete; a literal overnight soak is not planned.
+**Status:** M6 diagnostics are implemented: Gateway Packet Loss, per-interface Captive Portal detection, and a session Event Log capped at 500 entries. Automated/controlled tests and dual-interface live baseline pass; natural Wi-Fi portal-session expiry acceptance remains pending (waiting for a real expiry event). M7 (Windows installer) is closed: the NSIS installer builds, installs and uninstalls per-user without Administrator, and Wi-Fi/Ethernet disconnect and DNS failure scenarios pass on the installed build ([evidence](docs/m7-acceptance-th.md)). It was not tested on a clean VM without Node.js or Rust, and the natural portal-expiry check above is still pending. M3 one-week real-world validation is confirmed complete; a literal overnight soak is not planned.
 
 ## Stack
 

@@ -1239,7 +1239,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ### M7 — Package (Release 2 — MVP ครบ)
 
-**สถานะ 2026-12-12:** สร้างและติดตั้ง/ถอด Installer บนเครื่องพัฒนาได้ และทดสอบ Failure Scenarios ที่ทำได้บนตัวติดตั้งแล้ว ผลดู docs/m7-acceptance-th.md; **ยังไม่ปิด M7** เพราะไม่มีหลักฐานจากเครื่อง/VM ที่ไม่มี Node.js หรือ Rust จริง (ผู้ใช้เลือกทดสอบบนเครื่องนี้ด้วยการตัด PATH แทน) และ Captive Portal หมดอายุจริงยัง Pending
+**สถานะ 2026-12-12:** ผู้ใช้ปิดรอบส่งมอบ M7 แล้ว: สร้างและติดตั้ง/ถอด Installer บนเครื่องพัฒนาได้ และทดสอบ Failure Scenarios ที่ทำได้บนตัวติดตั้งแล้ว ผลดู docs/m7-acceptance-th.md; **ข้อจำกัดที่ยอมรับ:** ไม่ได้ทดสอบบน VM/Windows ที่ไม่มี Node.js หรือ Rust จริง (ใช้ติดตั้งบนเครื่องพัฒนาแล้วรันด้วย PATH ที่ตัด Node/Rust แทน เพราะผู้ใช้ใช้คนเดียว); **ข้อค้างเดียว:** Captive Portal หมดอายุจริง (ข้อค้างเดิมของ M6 รอเหตุการณ์)
 
 **เป้าหมาย:** ติดตั้งบน Windows 11 x64 ได้โดยไม่ต้องมี Development Tool
 
@@ -1248,7 +1248,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 - [x] Build Rust Agent แบบ Release (x64)
 - [x] วาง Agent ใน `extraResources` ของ electron-builder และแก้ Path Resolution ให้ทำงานทั้ง Dev และ Packaged
 - [x] สร้าง Installer
-- [ ] ทดสอบบน Windows 11 ที่ไม่มี Node.js หรือ Rust (เช่น Windows Sandbox หรือ VM) — ยังไม่ทำ; ทำแค่ติดตั้งบนเครื่องพัฒนาแล้วรันด้วย PATH ที่ตัด Node/Rust
+- [ ] ทดสอบบน Windows 11 ที่ไม่มี Node.js หรือ Rust (เช่น Windows Sandbox หรือ VM) — ผู้ใช้ตัดสินข้ามเมื่อ 2026-12-12 (ไม่นับว่าผ่าน); ทำแค่ติดตั้งบนเครื่องพัฒนาแล้วรันด้วย PATH ที่ตัด Node/Rust
 - [ ] ทดสอบ Failure Scenarios ทั้งหมดใน Section 16.1 อีกรอบบน Build ที่ Package แล้ว — ผ่าน Wi-Fi/Ethernet disconnect และ DNS failure; Captive Portal หมดอายุจริง Pending
 
 **Definition of Done:** ดู Section 19.2

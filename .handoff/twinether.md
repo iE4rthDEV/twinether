@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-12 01:20 ICT
+Updated: 2026-12-12 01:35 ICT
 
 Branch: develop
 
@@ -40,7 +40,7 @@ M7 ปิดแล้ว; ข้อค้างเดียวคือ natural 
 - Ethernet disconnect (ผู้ใช้ถอดสายเอง) ผ่านบนตัวติดตั้ง: Offline ใน ~13s, Wi-Fi ไม่กระทบ, เสียบกลับแล้ว OK, ไม่มี process ค้าง (scripts/verify-m7-ethernet-drop.mjs ใหม่ ยังไม่ commit); 
 - DNS failure ผ่านบนตัวติดตั้ง (บล็อก port 53 เฉพาะ Agent ผ่าน Firewall rule ชั่วคราว, UAC กดโดยผู้ใช้): DNS ไม่ตอบ/Internet Timeout ไม่ใช่ Offline, ปลดแล้วกลับ OK, rule เหลือ 0; scripts/verify-m7-dns-block.mjs ใหม่ (ยังไม่ commit); 
 - Uninstall ผ่าน (/S, exit 0, ลบ dir+registry+shortcut, ไม่มี process ค้าง; เหลือ %APPDATA%\twinether กับ Local\twinether-updater ตั้งใจไม่ลบ); ตอนนี้แอปไม่ได้ติดตั้งแล้ว; 
-- commit d165865 push develop และเปิด PR #8 (https://github.com/iE4rthDEV/twinether/pull/8) และ merge เข้า main แล้ว (218be71); develop sync ตรง main; checklist M7 ใน brief อัปเดตแล้ว (VM สะอาด + Portal expiry จริงยังไม่ติ๊ก), uninstall, VM สะอาด (ไม่ทำ)
+- commit d165865 push develop และเปิด PR #8 (https://github.com/iE4rthDEV/twinether/pull/8) และ merge เข้า main แล้ว (218be71); develop sync ตรง main; PR #9 (ปิด M7 พร้อมข้อจำกัด) merge เข้า main แล้ว (bf93589) และ develop sync ตรง main; checklist M7 ใน brief อัปเดตแล้ว (VM สะอาด + Portal expiry จริงยังไม่ติ๊ก), uninstall, VM สะอาด (ไม่ทำ)
 - 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ใช้งานครบ (ปิด M3/Release 1); overnight soak ตัดทิ้งเพราะต้องปิดคอม ไม่นับเป็นข้อค้าง; docs/README/brief อัปเดตแล้ว; PR #7 merge เข้า main (56a303a) แล้ว; develop sync จาก main และ push แล้ว ตรง origin พร้อมเริ่มงานถัดไป
 
 ## ไฟล์ที่แตะ

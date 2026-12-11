@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-08 09:54 ICT
+Updated: 2026-12-11 20:56 ICT
 
 Branch: develop
 
@@ -21,6 +21,12 @@ Branch: develop
 - Git: ใช้ global identity iE4rthDEV; ทำงานบน develop แล้ว PR เข้า main; PR title อังกฤษแบบ Conventional Commit, body ไทย/ศัพท์เทคนิคอังกฤษ สรุปสั้น + Changes/Validation/Remaining validation ตามขนาดงาน; screenshots เก็บ local docs/screenshots/ ไม่ rewrite main เดิม
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
+## สถานะ
+- 2026-12-11 fetch และ fast-forward develop ถึง e6afd2f ตรง origin/develop; โน้ตค้างฉบับ 2026-12-04 สำรองนอก repo แล้วใช้ฉบับ remote ที่ใหม่กว่า
+- ปัจจุบันผู้ใช้ไม่มี Wi-Fi Adapter/ISP ที่สอง; ไม่ลบล้างหลักฐานตรวจรับสอง ISP วันที่ 2026-12-05 และยังไม่ถือว่า M3 one-week ผ่าน
+- ตรวจ roadmap แล้วแนะนำ M6: Event Log จำกัด 500 → Packet Loss จาก Gateway probe window → Captive Portal; Ethernet เดียวพัฒนา/ทดสอบส่วนหลักได้ ส่วน Portal จริง/หลายเส้นรออุปกรณ์; ยังไม่เริ่ม implement
+- M7 เตรียม Installer/packaged-path และทดสอบ Clean Windows ได้; ยังไม่ประกาศ Release 2 ก่อน M6/ข้อค้างตรวจรับครบ
+
 ## คำสั่งที่ใช้บ่อย
 - npm run spike:binding -- --list / --all --repeat 3 / --interface <GUID>: M5 CLI; CLI flag ยัง pending แบบ hardcoded; ผลตรวจ Gate จริงดู docs/m3-m5-acceptance-th.md
 - npm run test:binding / test:probe / test:agent: CLI 5 / Shared Core 12 / Agent 9 tests; npm runner จัด GNU Toolchain adapter ให้อัตโนมัติ
@@ -31,7 +37,7 @@ Branch: develop
 - เอกสาร UX/UI: docs/ux-refresh-th.md; ภาพล่าสุด docs/screenshots/theme-switch-light.png และ theme-switch-dark.png
 
 ## งานที่เสร็จแล้ว
-- 2026-12-08 เขียน docs/m4-walkthrough-th.md และ m5-walkthrough-th.md จากโค้ดจริง + ลิงก์ใน README; สร้าง develop ใหม่จาก main แล้ว ยังไม่ commit
+- 2026-12-08 เขียน docs/m4-walkthrough-th.md และ m5-walkthrough-th.md จากโค้ดจริง + ลิงก์ใน README; commit e6afd2f และ merge เข้า main ผ่าน PR #5 แล้ว
 - 2026-12-08 ปิดงาน M5 Internet Health แยก Interface: commit 4d83978 merge เข้า main ผ่าน PR #4 แล้ว; M3 one-week ยังเปิดอยู่
 - 2026-12-05 M5 per-interface DNS/HTTPS ส่งมอบครบ: Node36/Rust26, packaged สองISP/failure isolation/route switching/Start-Stop/Light-Dark ผ่าน และย่อการตัดสินใจเหลือ13ข้อ
 - 2026-12-05 PR #3 รวมงาน Discovery/UX Summary merge เข้า main แล้ว; Body ภาษาไทย + Changes/Validation/Remaining validation ตามรูปแบบ PR ที่ผู้ใช้เลือก

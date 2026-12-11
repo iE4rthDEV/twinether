@@ -5,6 +5,110 @@
 @import '@fontsource/noto-sans-thai-looped/700.css';
 @import '@fontsource-variable/plus-jakarta-sans';
 
+.event-log-hint {
+  margin-bottom: 20px;
+}
+
+.diagnostics-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 6px 8px;
+}
+.diagnostics-grid > .gateway-health {
+  min-width: 0;
+  margin: 0;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.diagnostics-grid .gateway-result {
+  margin-left: 0;
+}
+.portal-login_required .gateway-result {
+  color: var(--warning);
+}
+.portal-not_detected .gateway-result {
+  color: var(--success);
+}
+@container traffic (max-width: 380px) {
+  .diagnostics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .adapter-card .diagnostics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.event-log-card {
+  overflow: hidden;
+}
+.event-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.event-log-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px 22px;
+}
+.event-log-row + .event-log-row {
+  border-top: 1px solid var(--line);
+}
+.event-log-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.event-restored .event-log-icon {
+  color: var(--success);
+  background: var(--success-tint);
+}
+.event-lost .event-log-icon {
+  color: var(--warning);
+  background: var(--warning-tint);
+}
+.event-log-details {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.event-log-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+}
+.event-log-title span {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.event-log-row time {
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--ink-3);
+  padding-top: 5px;
+}
+@media (max-width: 600px) {
+  .event-log-row {
+    gap: 10px;
+    padding: 14px 12px;
+    flex-wrap: wrap;
+  }
+  .event-log-row time {
+    margin-left: 46px;
+    padding: 0;
+  }
+}
+
 @theme {
   --font-sans: 'Noto Sans Thai Looped', system-ui, sans-serif;
   --font-display: 'Plus Jakarta Sans Variable', 'Noto Sans Thai Looped', sans-serif;

@@ -9,6 +9,7 @@ interface Session {
 
 interface MonitorState {
   sessionId: string | null
+  sessionStartedAt: number | null
   monitoredIds: string[]
   history: TrafficHistory
   busy: boolean
@@ -20,6 +21,7 @@ interface MonitorState {
 export function useTrafficMonitor(): MonitorState {
   const session = useRef<Session | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
+  const [sessionStartedAt, setSessionStartedAt] = useState<number | null>(null)
   const [monitoredIds, setMonitoredIds] = useState<string[]>([])
   const [history, setHistory] = useState<TrafficHistory>({})
   const [busy, setBusy] = useState(false)
@@ -49,6 +51,7 @@ export function useTrafficMonitor(): MonitorState {
     setHistory({})
     try {
       await window.backend.startMonitoring(next.id, next.interfaceIds)
+      setSessionStartedAt(Date.now())
       setSessionId(next.id)
       setMonitoredIds(next.interfaceIds)
     } catch {
@@ -67,6 +70,7 @@ export function useTrafficMonitor(): MonitorState {
       await window.backend.stopMonitoring()
       session.current = null
       setSessionId(null)
+      setSessionStartedAt(null)
       setMonitoredIds([])
     } catch {
       setError('หยุดติดตามไม่สำเร็จ ลองอีกครั้ง')
@@ -75,5 +79,5 @@ export function useTrafficMonitor(): MonitorState {
     }
   }
 
-  return { sessionId, monitoredIds, history, busy, error, start, stop }
+  return { sessionId, sessionStartedAt, monitoredIds, history, busy, error, start, stop }
 }

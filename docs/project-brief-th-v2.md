@@ -1193,6 +1193,8 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ### M6 — Diagnostics
 
+**สถานะ 2026-12-11:** Implement M6 ครบทั้ง Gateway Packet Loss, Captive Portal และ Event Log; automated/controlled/UI และ live สองการ์ดผ่าน ผลตรวจดู docs/m6-acceptance-th.md; ยังไม่ประกาศผ่าน DoD เครือข่ายจริงทั้งหมด เพราะยังไม่มีหลักฐาน Wi-Fi หอหมดอายุจริงแล้ว Redirect
+
 **เป้าหมาย:** เพิ่มข้อมูลช่วยวิเคราะห์ปัญหา
 
 **สิ่งที่ผู้ใช้ได้:** Packet Loss, สถานะ Login Required ของ Captive Portal และ Event Log
@@ -1203,20 +1205,35 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 **งาน**
 
-- [ ] Packet Loss จาก Probe Window ตาม Section 12.5 แสดง `Unknown` เมื่อข้อมูลไม่พอ
-- [ ] Captive Portal Detection ตาม Section 12.6 (ใช้ Binding เดียวกับ M5)
-- [ ] Event Detection: connected/disconnected, gateway_lost/restored, internet_lost/restored
-- [ ] Event Log จำกัด 500 รายการ
+- [x] Packet Loss จาก Probe Window ตาม Section 12.5 แสดง `Unknown` เมื่อข้อมูลไม่พอ
+- [x] Captive Portal Detection ตาม Section 12.6 (ใช้ Binding เดียวกับ M5)
+- [x] Event Detection: connected/disconnected, gateway_lost/restored, internet_lost/restored
+- [x] Event Log จำกัด 500 รายการ
 
-**ประเด็นเปิดที่ต้องตัดสินใน M6**
+**ขอบเขต Event Log:** เก็บเฉพาะการ์ดใน Monitoring Session; สถานะแรกเป็น baseline ไม่สร้างเหตุการณ์, Unknown/Unsupported/Agent error ไม่ตีความเป็น outage; Traffic เป็นหลักฐาน Link ที่ใหม่กว่า Discovery และตอน Link หลุดไม่สร้าง Gateway/Internet loss ซ้ำจากผลเก่า หลัง Link/Source เปลี่ยนให้ตั้ง Health baseline ใหม่ Internet event ระบุว่าเป็นผล Probe ของ Endpoint ไม่ยืนยันว่า Internet ทุกปลายทางเสีย
 
-- จำนวน Probe และขนาด Window ของ Packet Loss
-- Detection Endpoint ที่ใช้ และพฤติกรรมเมื่อ Endpoint ใช้งานไม่ได้
+เก็บในหน่วยความจำสูงสุด 500 รายการล่าสุด แสดงใหม่ก่อน; Stop เก็บ log ไว้ดูต่อ, Start สำเร็จรอบใหม่ล้าง log (Start ล้มเหลวไม่ล้าง), สลับหน้า/ธีมไม่ล้าง; ปิดแอปหรือ Restart Agent แล้ว Workspace/log เริ่มใหม่ ไม่มี persistence/export
+
+**ผลตรวจ Event Log 2026-12-11:** Node 45/45 (Event Log ใหม่ 9 เคส รวม 2,000 transitions เหลือ 500), lint/typecheck/build และ Windows x64 unpacked ผ่าน; UI จำลอง Gateway/Internet loss/recovery และ Link unplug/reconnect แยกการ์ด, navigation/Stop/failed Start/new Start ผ่าน; axe Light/Dark ที่ 1440/1024/768 ไม่มี findings และไม่มี horizontal overflow; packaged Ethernet+TP-Link Wi-Fi ตรวจ Internet OK ทั้งคู่ สลับหน้า/ธีมและ Stop ผ่าน ไม่มี page errors โดยใช้ config ทดสอบแยก ไม่เปลี่ยนค่าเครือข่ายจริง ผลทดสอบเครือข่ายจริงรอบถัดไปอยู่ด้านล่าง
+
+
+**ตรวจด้วย Computer Use บนเครื่องจริง 2026-12-11:** ปิด TP-Link Wi-Fi Adapter ผ่าน Network Connections ได้ Wi-Fi Disconnected 21:13:20 เพียงหนึ่งเหตุการณ์; เปิดการ์ดคืนแล้ว Windows ไม่ auto-connect ผู้ใช้เชื่อมต่อเครือข่ายเดิมให้ ได้ Wi-Fi Connected 21:15:11 และ Internet OK กลับมา ผู้ใช้ถอดสาย Ethernet จริงได้ Disconnected 21:16:30 โดย Wi-Fi ยัง Internet OK/traffic วิ่ง และเสียบกลับได้ Ethernet Connected 21:17:14 ครบวงจร ไม่มี Gateway/Internet loss ซ้ำตาม Link ที่หลุด Monitoring/ประวัติเดิมอยู่ต่อและสลับหน้าดูได้ หลังคืนค่าทั้ง Ethernet/Wi-Fi มี Gateway/DNS/Internet OK และเปิด Monitoring/หน้าเหตุการณ์ไว้ให้ใช้ต่อ
+
+ระหว่างรอทดสอบมี Ethernet HTTPS Probe timeout/restored เป็นช่วง ๆ ก่อนปิด Wi-Fi ด้วย (21:11–21:13); แสดงตามผล Endpoint Probe ไม่ใช้เป็นหลักฐานว่า Internet ทั้งเส้นดับ ไม่ได้จำลอง Gateway failure จริงในรอบนี้ จำกัด 500 รายการยืนยันด้วย automated stress test ไม่ใช่ปล่อยครบวันจริง
+
+**รายละเอียดที่ตัดสินใน M6 (2026-12-11)**
+
+- Packet Loss ไป Gateway ใช้ 120 วินาที/ขั้นต่ำ 10/สูงสุด 24 ผล ICMP; คง timeout 750 ms และ completion-based Gateway poll เดิม หน้าต่างยาวพอรองรับหลายการ์ดที่ timeout พร้อมกัน ไม่ติด Unknown ตลอดเมื่อ loss 100%; IPC/local error ไม่นับเป็น failed packet, stale เกิน 15 วินาทีเป็น Unknown; reset เมื่อ Session/Source/Gateway/Link เปลี่ยนรวมถึง Traffic Offline ที่ใหม่กว่า Discovery
+- Portal ใช้ http://www.msftconnecttest.com/connecttest.txt และ expected body ตรงตัว Microsoft Connect Test; HTTP Redirect ที่มี Location ใช้งานได้หรือ HTTP 511 เป็น login_required, HTTP 200 body ไม่ตรง/HTTP error/timeout/DNS failure/malformed เป็น unknown ไม่ใช้ HTTPS failure สรุป Portal
+- DNS และ HTTP ใช้ Source Bind + IP_UNICAST_IF, constrained Route/Epoch/Session/Source validation เดียวกับ HTTPS; คิว Portal แยก 2 workers สูงสุด 4 งานจาก HTTPS, HTTP deadline 5 วินาทีรวม connect timeout 2 วินาที (DNS deadline 750 ms แยก), ไม่ตาม Redirect/ไม่ Login/ไม่ส่ง Location หรือ body ออก IPC; Renderer จำกัด 2 คำขอและ poll 30 วินาทีหลังแต่ละคำขอจบ
+- [Microsoft NCSI overview](https://learn.microsoft.com/en-us/windows-server/networking/ncsi/ncsi-overview) เป็นแหล่งอ้างอิง Endpoint; TwinEther เป็น heuristic ของตัวเอง ไม่อ้างว่าเทียบเท่า NCSI ทั้งหมด
 
 **Definition of Done**
 
 - ปล่อยให้ Session ของ Wi-Fi หอหมดอายุแล้วแอปแสดง `login_required` (ไม่ใช่ `offline`) เมื่อมี Redirect
 - Event Log ไม่เกิน 500 รายการแม้เปิดทิ้งไว้ทั้งวัน
+
+**ขอบเขตหลักฐานปัจจุบัน:** controlled bound-TCP จำลอง Portal expiry/recovery และ UI login_required/recovery ผ่าน ส่วน Wi-Fi หอหมดอายุจริงยัง Pending; Event Log stress ผ่าน 48 ชั่วโมงตามเวลาจำลอง ไม่ใช่การเปิดเครื่องทิ้งไว้จริง 48 ชั่วโมง ไม่เปลี่ยน DoD หรือปิดหลักฐานที่ยังไม่มี
 
 ---
 

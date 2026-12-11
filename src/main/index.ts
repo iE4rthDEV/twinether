@@ -82,6 +82,9 @@ app.whenReady().then(() => {
   )
   agent.onInternetRouteChanged = (update) =>
     window?.webContents.send(backendChannels.internetRouteChanged, update)
+  ipcMain.handle(backendChannels.captivePortal, (_event, session: unknown, id: unknown) =>
+    agent.request('get_captive_portal', 18000, monitoringPayload(session, [id]))
+  )
   ipcMain.handle(backendChannels.stopMonitoring, async () => {
     await agent.request('stop_monitoring')
   })

@@ -33,9 +33,13 @@ import { useInternetHealth } from './use-internet-health'
 import { startInterfaceDiscovery } from '../lib/interface-discovery'
 import { summarizeAdapterConnections } from '../lib/adapter-connections'
 import { summarizeTraffic } from '../lib/traffic-totals'
+import { useNetworkEvents } from './use-network-events'
+import { EventLog } from './event-log'
+import { useCaptivePortal } from './use-captive-portal'
+import { DiagnosticsStatus } from './diagnostics-status'
 
 const types = { wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Other' }
-export type WorkspaceSection = 'overview' | 'adapters'
+export type WorkspaceSection = 'overview' | 'adapters' | 'events'
 
 export function NetworkAdapters({
   section,
@@ -46,6 +50,7 @@ export function NetworkAdapters({
 }): JSX.Element {
   const monitor = useTrafficMonitor()
   const internetHealth = useInternetHealth(monitor.monitoredIds, monitor.sessionId)
+  const captivePortal = useCaptivePortal(monitor.monitoredIds, monitor.sessionId)
   const reducedMotion = useReducedMotion()
   const monitoring = monitor.monitoredIds.length > 0
   const [result, setResult] = useState<{ round: number; adapters: NetworkInterface[] | null }>()
@@ -89,8 +94,36 @@ export function NetworkAdapters({
   const healthTargets =
     !monitoring || loadError || loading
       ? []
-      : adapters.filter((adapter) => monitor.monitoredIds.includes(adapter.id))
+      : adapters
+          .filter((adapter) => monitor.monitoredIds.includes(adapter.id))
+          .map((adapter) => {
+            // The 1s traffic observation sees short unplug/replug cycles before
+            // the 15s discovery refresh. Local diagnostic windows must reset too.
+            const state = monitor.history[adapter.id]?.at(-1)?.state
+            return state === 'offline'
+              ? { ...adapter, status: 'disconnected' as const }
+              : state === 'live'
+                ? { ...adapter, status: 'connected' as const }
+                : adapter
+          })
   const localHealth = useLocalHealth(healthTargets, refresh, monitoring ? monitor.sessionId : null)
+  const gateways = Object.fromEntries(
+    Object.entries(localHealth).map(([id, value]) => [id, value.gateway])
+  )
+  const packetLoss = Object.fromEntries(
+    Object.entries(localHealth).map(([id, value]) => [id, value.packetLoss])
+  )
+  const events = useNetworkEvents(
+    monitor.sessionId,
+    monitor.monitoredIds,
+    {
+      adapters,
+      samples: monitor.monitoredIds.flatMap((id) => monitor.history[id]?.at(-1) ?? []),
+      gateways,
+      internet: internetHealth
+    },
+    monitor.sessionStartedAt
+  )
   const selectionLocked = selection === null || saving || monitor.busy || monitoring
   const monitoringCandidates = [...primaryAdapters, ...systemAdapters]
     .filter((adapter) => selection?.includes(adapter.id))
@@ -133,16 +166,26 @@ export function NetworkAdapters({
       <div className="page-heading">
         <div>
           <p className="eyebrow">
-            {section === 'overview' ? 'YOUR NETWORK, AT A GLANCE' : 'YOUR NETWORK ADAPTERS'}
+            {section === 'overview'
+              ? 'YOUR NETWORK, AT A GLANCE'
+              : section === 'events'
+                ? 'YOUR NETWORK HISTORY'
+                : 'YOUR NETWORK ADAPTERS'}
           </p>
           <h1>
-            {section === 'overview' ? 'ภาพรวมเครือข่าย' : 'การ์ดเครือข่าย'}
+            {section === 'overview'
+              ? 'ภาพรวมเครือข่าย'
+              : section === 'events'
+                ? 'เหตุการณ์เครือข่าย'
+                : 'การ์ดเครือข่าย'}
             <span className="heading-dot">.</span>
           </h1>
           <p className="muted">
             {section === 'overview'
               ? 'รู้ทันทุกการเชื่อมต่อ ดูความเร็วได้ในที่เดียว'
-              : 'เลือกการ์ดที่จะติดตาม และดูรายละเอียดการเชื่อมต่อ'}
+              : section === 'events'
+                ? 'ย้อนดูการเปลี่ยนแปลงของการ์ด Gateway และ Internet Probe'
+                : 'เลือกการ์ดที่จะติดตาม และดูรายละเอียดการเชื่อมต่อ'}
           </p>
         </div>
         <Badge className={monitoring ? 'monitor-indicator is-live' : 'monitor-indicator'}>
@@ -150,6 +193,7 @@ export function NetworkAdapters({
           {monitoring ? 'กำลังติดตาม' : 'ยังไม่ได้ติดตาม'}
         </Badge>
       </div>
+      {section === 'events' && <EventLog events={events} active={monitoring} />}
       {section === 'overview' && (
         <>
           <motion.section
@@ -264,6 +308,8 @@ export function NetworkAdapters({
                     gatewayHealth={localHealth[id]?.gateway}
                     dnsHealth={localHealth[id]?.dns}
                     internetHealth={internetHealth[id]}
+                    packetLoss={packetLoss[id]}
+                    captivePortal={captivePortal[id]}
                   />
                 ))}
               </div>
@@ -366,6 +412,12 @@ export function NetworkAdapters({
                       active={monitor.monitoredIds.includes(adapter.id)}
                       idleLabel={monitoring ? 'ไม่ได้ติดตามการ์ดนี้' : undefined}
                       health={internetHealth[adapter.id]}
+                    />
+                    <DiagnosticsStatus
+                      active={monitor.monitoredIds.includes(adapter.id)}
+                      idleLabel={monitoring ? 'ไม่ได้ติดตามการ์ดนี้' : undefined}
+                      packetLoss={packetLoss[adapter.id]}
+                      captivePortal={captivePortal[adapter.id]}
                     />
                     <div className="adapter-card-actions">
                       <label htmlFor={adapter.id} className="selection-label">

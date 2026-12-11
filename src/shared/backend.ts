@@ -84,6 +84,23 @@ export interface InternetRouteChanged {
 export type InternetHealth = InternetSample &
   Pick<InternetUpdate, 'endpoint' | 'scope' | 'routeEpoch'>
 
+export interface CaptivePortalSample {
+  interfaceId: string
+  status: 'not_detected' | 'login_required' | 'unknown' | 'disconnected' | 'unsupported'
+  reason: string
+  httpStatus: number | null
+  checkedAt: number
+}
+export interface CaptivePortalUpdate {
+  sessionId: string
+  endpoint: string
+  scope: 'per_interface'
+  routeEpoch: number
+  samples: CaptivePortalSample[]
+}
+export type CaptivePortalHealth = CaptivePortalSample &
+  Pick<CaptivePortalUpdate, 'endpoint' | 'scope' | 'routeEpoch'>
+
 export type BackendStatus = 'starting' | 'ready' | 'unavailable'
 
 export const backendChannels = {
@@ -94,6 +111,7 @@ export const backendChannels = {
   gatewayHealth: 'backend:gateway-health',
   dnsHealth: 'backend:dns-health',
   internetHealth: 'backend:internet-health',
+  captivePortal: 'backend:captive-portal',
   internetRouteChanged: 'backend:internet-route-changed',
   interfaceDetails: 'backend:interface-details',
   savedSelection: 'backend:saved-selection',
@@ -104,6 +122,7 @@ export const backendChannels = {
 } as const
 
 export interface BackendApi {
+  getCaptivePortal(sessionId: string, interfaceId: string): Promise<CaptivePortalUpdate>
   getInternetHealth(sessionId: string, interfaceId: string): Promise<InternetUpdate>
   onInternetRouteChanged(listener: (update: InternetRouteChanged) => void): () => void
   getGatewayHealth(interfaceId: string): Promise<GatewayHealth>

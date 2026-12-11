@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-11 21:18 ICT
+Updated: 2026-12-11 21:26 ICT
 
 Branch: develop
 
@@ -22,14 +22,14 @@ Branch: develop
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
 ## เป้าหมาย
-M6 Event Detection + Session Event Log จำกัด 500 รายการ ลงแอปและตรวจ Link หลุด/กลับมาจริงแล้ว; งานยังไม่ commit ไม่ถือว่าปิด M6 ทั้งหมด
+M6 Event Detection + Session Event Log จำกัด 500 รายการ ลงแอปและตรวจ Link หลุด/กลับมาจริงแล้ว; commit/push แล้ว ไม่ถือว่าปิด M6 ทั้งหมด
 
 ## ขั้นต่อไป
 1. Event Log ตรวจ Wi-Fi Disable/Enable+reconnect และ Ethernet physical unplug/replug ผ่านแล้ว; รอผู้ใช้เลือกงานถัดไป
 2. หลังตรวจรับ Event Log ค่อยเลือกงาน Packet Loss/Gateway window หรือ Captive Portal; ไม่เปลี่ยน Routing/Firewall โดยไม่ได้รับอนุญาต
 
 ## สถานะ
-- 2026-12-11 เริ่มจาก develop ตรง origin/develop ที่ 35f788f; งาน Event Log รอบนี้ยังไม่ commit
+- 2026-12-11 21:20 ICT: commit ed64315 (feat: add session event log capped at 500 entries) push ไป origin/develop แล้ว; pull --rebase ไม่เปลี่ยนงาน; หลัง push branch ตรง remote ก่อนอัปเดต lore นี้
 - 2026-12-11 มี TP-Link Wi-Fi 6 PCIe Adapter แล้ว; Windows เห็น Ethernet/Wi-Fi Up และ packaged Internet OK ทั้งคู่; ไม่ได้ยืนยัน ISP ที่สองรอบนี้
 - Event Log ใหม่: pure state machine + workspace hook + หน้าเหตุการณ์; baseline/Unknown/stale/session guards, จำกัด 500; Stop เก็บไว้ Start สำเร็จค่อยล้าง ไม่มี disk/export
 - Node45/45 (Event Log9), lint/typecheck/build/package ผ่าน; UI mock transitions/lifecycle + axe Light/Dark 1440/1024/768 ผ่าน; packaged สองการ์ดจริง baseline/navigation/theme/Stop ผ่าน ไม่มี page errors; ทดสอบจริงด้วย Computer Use แล้ว: Wi-Fi Disconnected21:13:20/Connected21:15:11, Ethernet Disconnected21:16:30/Connected21:17:14; Link events ไม่สร้าง health loss ซ้ำ Wi-Fi ยังวิ่งตอนถอด LAN; ทั้งสองกลับ Gateway/DNS/Internet OK และเปิด Monitoring หน้าเหตุการณ์ไว้

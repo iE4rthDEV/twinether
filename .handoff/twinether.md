@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-11 23:32 ICT
+Updated: 2026-12-12 00:40 ICT
 
 Branch: develop
 
@@ -25,16 +25,25 @@ Branch: develop
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
 ## เป้าหมาย
-ตั้งงานถัดไปหลังปิด M6; ข้อค้างจริงมีแค่ natural Portal expiry ที่รอเหตุการณ์
+M7 Windows installer: ตรวจ Packaged Path + ทดสอบบนเครื่องสะอาด + Failure Scenarios 16.1 บน build ที่ package แล้ว; ข้อค้าง M6 เหลือ natural Portal expiry
 
 ## ขั้นต่อไป
-1. ผู้ใช้เลือกงานถัดไป: แนะนำเริ่ม M7 Windows installer (ทดสอบ Packaged Path ของ Agent + Clean Windows); M8–M10 เริ่มหลัง M7 เท่านั้น
-2. เมื่อผู้ใช้แจ้งว่า Wi-Fi หอหมดอายุ ให้เก็บหลักฐาน Redirect→Login Required ลง docs/m6-acceptance-th.md แล้วปิดข้อ Pending
+1. M7: ผู้ใช้เลือกติดตั้งบนเครื่องนี้ (ใช้คนเดียว) แทน VM; ผู้ใช้ตัดสินปิด M7 (ข้อจำกัด: ไม่มี VM สะอาด, Portal expiry จริงรอเหตุการณ์) แล้วอัปเดต README/brief checklist, commit บน develop และ PR เข้า main
+2. รัน Failure Scenarios Section 16.1 บน build ที่ติดตั้งแล้ว แล้วเขียน docs/m7-acceptance-th.md; M8–M10 เริ่มหลัง M7 เท่านั้น
+3. เมื่อผู้ใช้แจ้งว่า Wi-Fi หอหมดอายุ ให้เก็บหลักฐาน Redirect→Login Required ลง docs/m6-acceptance-th.md แล้วปิดข้อ Pending
 
 ## สถานะ
-- 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ใช้งานครบ (ปิด M3/Release 1); overnight soak ตัดทิ้งเพราะต้องปิดคอม ไม่นับเป็นข้อค้าง; docs/README/brief อัปเดตตามแล้ว (ยังไม่ commit)
+- 2026-12-11 23:47 npm run build:win ผ่าน: dist/twinether-0.1.0-setup.exe (NSIS x64, ~124MB, ไม่ sign) และ network-agent.exe อยู่ใน resources; config electron-builder/Path Resolution (process.resourcesPath) มีอยู่แล้ว; 
+- 2026-12-11 23:55 ติดตั้ง silent (/S, per-user ไม่ใช้ Admin) ที่ %LOCALAPPDATA%\Programs\twinether แล้ว; รันด้วย PATH ตัด Node/Rust (หาไม่เจอ) Agent ถูกเรียกจาก resources\network-agent.exe และไม่มี process ค้างหลังปิดหน้าต่าง; 
+- verify-m6-live.mjs ชี้ตัวติดตั้งผ่าน (2 การ์ด Internet OK/Portal ไม่พบ/Loss 0/10, ไม่มี page error); เขียน docs/m7-acceptance-th.md (ยังไม่ commit); 
+- Wi-Fi disconnect บนตัวติดตั้งผ่าน (scripts/verify-m7-wifi-drop.mjs ใหม่ ยังไม่ commit; Ethernet ไม่ดับ, ต่อกลับ OK, ไม่มี process ค้าง); 
+- Ethernet disconnect (ผู้ใช้ถอดสายเอง) ผ่านบนตัวติดตั้ง: Offline ใน ~13s, Wi-Fi ไม่กระทบ, เสียบกลับแล้ว OK, ไม่มี process ค้าง (scripts/verify-m7-ethernet-drop.mjs ใหม่ ยังไม่ commit); 
+- DNS failure ผ่านบนตัวติดตั้ง (บล็อก port 53 เฉพาะ Agent ผ่าน Firewall rule ชั่วคราว, UAC กดโดยผู้ใช้): DNS ไม่ตอบ/Internet Timeout ไม่ใช่ Offline, ปลดแล้วกลับ OK, rule เหลือ 0; scripts/verify-m7-dns-block.mjs ใหม่ (ยังไม่ commit); 
+- Uninstall ผ่าน (/S, exit 0, ลบ dir+registry+shortcut, ไม่มี process ค้าง; เหลือ %APPDATA%\twinether กับ Local\twinether-updater ตั้งใจไม่ลบ); ตอนนี้แอปไม่ได้ติดตั้งแล้ว; ค้าง: ผู้ใช้ตัดสินปิด M7 + commit/PR, uninstall, VM สะอาด (ไม่ทำ)
+- 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ใช้งานครบ (ปิด M3/Release 1); overnight soak ตัดทิ้งเพราะต้องปิดคอม ไม่นับเป็นข้อค้าง; docs/README/brief อัปเดตแล้ว; PR #7 merge เข้า main (56a303a) แล้ว; develop sync จาก main และ push แล้ว ตรง origin พร้อมเริ่มงานถัดไป
 
 ## ไฟล์ที่แตะ
+- docs/m7-acceptance-th.md: หลักฐาน M7 (ใหม่)
 - README.md, docs/m3-m5-acceptance-th.md, docs/m6-acceptance-th.md, docs/project-brief-th-v2.md: สถานะ M3 one-week/overnight soak
 
 ## คำสั่งที่ใช้บ่อย
@@ -49,7 +58,7 @@ Branch: develop
 - เอกสาร UX/UI: docs/ux-refresh-th.md; ภาพล่าสุด docs/screenshots/theme-switch-light.png และ theme-switch-dark.png
 
 ## งานที่เสร็จแล้ว
-- 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ครบ; ตัด overnight soak: ปิด M3/Release 1 ในเอกสาร
+- 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ครบ; ตัด overnight soak: ปิด M3/Release 1 ในเอกสาร; PR #7 (https://github.com/iE4rthDEV/twinether/pull/7) merge แล้ว พร้อม CLAUDE.md (ไม่ใส่ Generated with Claude Code ใน PR, ไม่ใส่ Co-Authored-By ใน commit)
 - 2026-12-11 ปิดรอบ M6: Packet Loss/Captive Portal/Event Log ส่งขึ้น develop และ PR #6 merge เข้า main แล้ว (https://github.com/iE4rthDEV/twinether/pull/6); Node57/Rust30, lint/typecheck/build/package, controlled TCP/UI/axe และ Ethernet+Wi-Fi live ผ่าน; ข้อค้างจริงอยู่ใน การตัดสินใจ
 - 2026-12-08 เขียน docs/m4-walkthrough-th.md และ m5-walkthrough-th.md จากโค้ดจริง + ลิงก์ใน README; commit e6afd2f และ merge เข้า main ผ่าน PR #5 แล้ว
 - 2026-12-08 ปิดงาน M5 Internet Health แยก Interface: commit 4d83978 merge เข้า main ผ่าน PR #4 แล้ว; M3 one-week ยังเปิดอยู่

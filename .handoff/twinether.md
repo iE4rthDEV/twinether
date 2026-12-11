@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-12 00:40 ICT
+Updated: 2026-12-12 01:10 ICT
 
 Branch: develop
 
@@ -28,7 +28,7 @@ Branch: develop
 M7 Windows installer: ตรวจ Packaged Path + ทดสอบบนเครื่องสะอาด + Failure Scenarios 16.1 บน build ที่ package แล้ว; ข้อค้าง M6 เหลือ natural Portal expiry
 
 ## ขั้นต่อไป
-1. M7: ผู้ใช้เลือกติดตั้งบนเครื่องนี้ (ใช้คนเดียว) แทน VM; ผู้ใช้ตัดสินปิด M7 (ข้อจำกัด: ไม่มี VM สะอาด, Portal expiry จริงรอเหตุการณ์) แล้วอัปเดต README/brief checklist, commit บน develop และ PR เข้า main
+1. M7: ผู้ใช้เลือกติดตั้งบนเครื่องนี้ (ใช้คนเดียว) แทน VM; ผู้ใช้ตัดสินปิด M7 (ข้อจำกัด: ไม่มี VM สะอาด, Portal expiry จริงรอเหตุการณ์) ผู้ใช้ตัดสินว่าจะปิด M7 ตามข้อจำกัดปัจจุบัน หรือรอ VM สะอาด/Portal expiry จริง; ไม่งั้นเลือกงานถัดไป (M8–M10 เริ่มหลังปิด M7)
 2. รัน Failure Scenarios Section 16.1 บน build ที่ติดตั้งแล้ว แล้วเขียน docs/m7-acceptance-th.md; M8–M10 เริ่มหลัง M7 เท่านั้น
 3. เมื่อผู้ใช้แจ้งว่า Wi-Fi หอหมดอายุ ให้เก็บหลักฐาน Redirect→Login Required ลง docs/m6-acceptance-th.md แล้วปิดข้อ Pending
 
@@ -39,7 +39,8 @@ M7 Windows installer: ตรวจ Packaged Path + ทดสอบบนเค�
 - Wi-Fi disconnect บนตัวติดตั้งผ่าน (scripts/verify-m7-wifi-drop.mjs ใหม่ ยังไม่ commit; Ethernet ไม่ดับ, ต่อกลับ OK, ไม่มี process ค้าง); 
 - Ethernet disconnect (ผู้ใช้ถอดสายเอง) ผ่านบนตัวติดตั้ง: Offline ใน ~13s, Wi-Fi ไม่กระทบ, เสียบกลับแล้ว OK, ไม่มี process ค้าง (scripts/verify-m7-ethernet-drop.mjs ใหม่ ยังไม่ commit); 
 - DNS failure ผ่านบนตัวติดตั้ง (บล็อก port 53 เฉพาะ Agent ผ่าน Firewall rule ชั่วคราว, UAC กดโดยผู้ใช้): DNS ไม่ตอบ/Internet Timeout ไม่ใช่ Offline, ปลดแล้วกลับ OK, rule เหลือ 0; scripts/verify-m7-dns-block.mjs ใหม่ (ยังไม่ commit); 
-- Uninstall ผ่าน (/S, exit 0, ลบ dir+registry+shortcut, ไม่มี process ค้าง; เหลือ %APPDATA%\twinether กับ Local\twinether-updater ตั้งใจไม่ลบ); ตอนนี้แอปไม่ได้ติดตั้งแล้ว; ค้าง: ผู้ใช้ตัดสินปิด M7 + commit/PR, uninstall, VM สะอาด (ไม่ทำ)
+- Uninstall ผ่าน (/S, exit 0, ลบ dir+registry+shortcut, ไม่มี process ค้าง; เหลือ %APPDATA%\twinether กับ Local\twinether-updater ตั้งใจไม่ลบ); ตอนนี้แอปไม่ได้ติดตั้งแล้ว; 
+- commit d165865 push develop และเปิด PR #8 (https://github.com/iE4rthDEV/twinether/pull/8) และ merge เข้า main แล้ว (218be71); develop sync ตรง main; checklist M7 ใน brief อัปเดตแล้ว (VM สะอาด + Portal expiry จริงยังไม่ติ๊ก), uninstall, VM สะอาด (ไม่ทำ)
 - 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ใช้งานครบ (ปิด M3/Release 1); overnight soak ตัดทิ้งเพราะต้องปิดคอม ไม่นับเป็นข้อค้าง; docs/README/brief อัปเดตแล้ว; PR #7 merge เข้า main (56a303a) แล้ว; develop sync จาก main และ push แล้ว ตรง origin พร้อมเริ่มงานถัดไป
 
 ## ไฟล์ที่แตะ

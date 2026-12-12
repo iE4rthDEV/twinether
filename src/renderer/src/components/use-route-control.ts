@@ -1,0 +1,67 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RouteResult, RouteStatus } from '../../../shared/backend'
+import { routeMessage, type RouteMessage } from '../lib/route-control'
+
+const REFRESH_MS = 15_000
+
+export interface RouteControlState {
+  status: RouteStatus | null
+  busy: boolean
+  message: RouteMessage | null
+  setPrimary: (id: string) => Promise<void>
+  restore: () => Promise<void>
+  dismiss: () => void
+}
+
+/** Reads the live route state on mount and every 15s; actions always re-read it afterwards. */
+export function useRouteControl(): RouteControlState {
+  const [status, setStatus] = useState<RouteStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<RouteMessage | null>(null)
+  const busyRef = useRef(false)
+
+  const refresh = useCallback(async () => {
+    try {
+      const next = await window.backend.getRouteStatus()
+      if (!busyRef.current) setStatus(next)
+    } catch {
+      if (!busyRef.current) setStatus(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    // Deferred so the first read is a callback, not a synchronous setState inside the effect.
+    const first = setTimeout(() => void refresh(), 0)
+    const timer = setInterval(() => void refresh(), REFRESH_MS)
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
+  }, [refresh])
+
+  const act = useCallback(async (run: () => Promise<RouteResult>) => {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    setMessage(null)
+    try {
+      const result = await run()
+      if (result.status) setStatus(result.status)
+      setMessage(routeMessage(result))
+    } catch {
+      setMessage(routeMessage({ code: 'FAILED' }))
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+  }, [])
+
+  return {
+    status,
+    busy,
+    message,
+    setPrimary: (id) => act(() => window.backend.setPrimaryRoute(id)),
+    restore: () => act(() => window.backend.restoreRoute()),
+    dismiss: () => setMessage(null)
+  }
+}

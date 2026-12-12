@@ -8,6 +8,10 @@ files:
 extraResources:
   - from: rust/network-agent/target/release/network-agent.exe
     to: network-agent.exe
+  - from: rust/metric-helper/target/release/metric-helper.exe
+    to: metric-helper.exe
+  - from: rust/metric-helper/target/release/metric-helper.exe.sha256
+    to: metric-helper.exe.sha256
 win:
   target:
     - target: nsis

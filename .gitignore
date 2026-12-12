@@ -11,6 +11,7 @@ pnpm-debug.log*
 
 # Rust
 target/
+target-crash/
 **/*.rs.bk
 
 # Env and local-only files

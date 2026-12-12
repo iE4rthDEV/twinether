@@ -41,7 +41,7 @@ pub struct NetworkInterface {
     #[serde(rename = "type")]
     kind: &'static str,
     #[serde(rename = "isPhysical")]
-    is_physical: bool,
+    pub is_physical: bool,
     pub status: &'static str,
     pub ipv4: Option<String>,
     pub gateway: Option<String>,

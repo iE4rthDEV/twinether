@@ -33,6 +33,9 @@ const backend: BackendApi = {
   getInterfaceDetails: (id) => ipcRenderer.invoke(backendChannels.interfaceDetails, id),
   getSavedSelection: () => ipcRenderer.invoke(backendChannels.savedSelection),
   saveSelection: (ids) => ipcRenderer.invoke(backendChannels.saveSelection, ids),
+  getRouteStatus: () => ipcRenderer.invoke(backendChannels.routeStatus),
+  setPrimaryRoute: (id) => ipcRenderer.invoke(backendChannels.routeSetPrimary, id),
+  restoreRoute: () => ipcRenderer.invoke(backendChannels.routeRestore),
   getBackendStatus: () => ipcRenderer.invoke(backendChannels.status),
   restartBackend: () => ipcRenderer.invoke(backendChannels.restart),
   onBackendStatusChanged(listener) {

@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { electronApp, is } from '@electron-toolkit/utils'
 import { Agent } from './agent'
+import { RouteControl } from './route-control'
 import { loadSelection, saveSelection, normalizeInterfaceId } from './selection'
 import { backendChannels } from '../shared/backend'
 
@@ -9,6 +10,14 @@ const executable = app.isPackaged
   ? join(process.resourcesPath, 'network-agent.exe')
   : join(app.getAppPath(), 'rust/network-agent/target/release/network-agent.exe')
 const agent = new Agent(executable)
+const helperPath = app.isPackaged
+  ? join(process.resourcesPath, 'metric-helper.exe')
+  : join(app.getAppPath(), 'rust/metric-helper/target/release/metric-helper.exe')
+const routes = new RouteControl({
+  helperPath,
+  hashPath: helperPath + '.sha256',
+  requireHash: app.isPackaged
+})
 let window: BrowserWindow | undefined
 let restart: Promise<void> | undefined
 let quitting = false
@@ -85,6 +94,9 @@ app.whenReady().then(() => {
   ipcMain.handle(backendChannels.captivePortal, (_event, session: unknown, id: unknown) =>
     agent.request('get_captive_portal', 18000, monitoringPayload(session, [id]))
   )
+  ipcMain.handle(backendChannels.routeStatus, () => routes.status())
+  ipcMain.handle(backendChannels.routeSetPrimary, (_event, id: unknown) => routes.setPrimary(id))
+  ipcMain.handle(backendChannels.routeRestore, () => routes.restore())
   ipcMain.handle(backendChannels.stopMonitoring, async () => {
     await agent.request('stop_monitoring')
   })

@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-12 09:45 ICT
+Updated: 2026-12-12 11:00 ICT
 
 Branch: develop
 
@@ -27,10 +27,10 @@ Branch: develop
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
 ## เป้าหมาย
-M6/M7 ปิดครบไม่มีข้อค้าง; M8 อยู่ช่วงออกแบบ: Spike + design doc merge เข้า main แล้ว (PR #11, 6f3e290) ยังไม่มี Helper/UI/IPC จริง
+M6/M7 ปิดครบไม่มีข้อค้าง; M8 อยู่ช่วงออกแบบ: Spike + design doc + การตัดสินประเด็นเปิด merge เข้า main แล้ว (PR #11 6f3e290, PR #12 d23dcb1; develop ff ตรง main) Helper exe สร้างแล้ว (rust/metric-helper, protocol = arg + last-result.json) ผ่านเทส Admin จริง ยังไม่ commit; ต่อกับแอปแล้ว (main route-control.ts + IPC + UI หน้าการ์ดเครือข่าย, เทส mock ผ่าน) E2E จริงผ่าน 2026-12-12 (RouteControl ตัวจริง→PowerShell RunAs→Helper: switch/ปฏิเสธซ้ำขณะค้าง/restore คืนค่าเดิมครบ) build:win ผ่าน+ติดตั้งแล้ว (แอปค้างติดตั้งใน %LOCALAPPDATA%\Programs\twinether) และคลิกจริงผ่านแอปที่ติดตั้งผ่าน (scripts/verify-m8-app-click.mjs accept: ตั้ง→ป้ายย้าย→คืนค่า→กลับ 20/100); "ปฏิเสธ UAC" จริงผ่านแล้วหลังแก้บั๊ก (triage แล้ว: Start-Process ซ่อนรหัส Win32 → เปลี่ยนเป็น Process.Start + เดิน exception chain, เพิ่ม UAC_TIMEOUT, เทสรวม 19 ข้อ/npm test 76); ติดตั้งตัวที่แก้แล้วใน %LOCALAPPDATA%\Programs\twinether; รัน `accept` ซ้ำหลังแก้แล้วผ่าน (exit code ผ่าน Process.Start ถูกต้อง, ตั้ง→คืนค่ากลับ 20/100)
 
 ## ขั้นต่อไป
-1. M8: ผู้ใช้ให้พี่ตัดสินประเด็นเปิดแล้ว (ดู docs/m8-design-th.md "ประเด็นที่ตัดสินแล้ว", ยังไม่ commit): ยกเฉพาะเส้นที่ไม่ได้เลือกให้ห่าง ≥50 ไม่ลด/ไม่แตะเส้นที่เลือก, เฉพาะ Physical+default route+Connected, ไม่ทำ nonce รอบแรก แต่ state ใน %ProgramData% ACL Admin-only และรับ GUID อย่างเดียว, ยอมรับความเสี่ยง Helper ใน per-user install; ต่อไปคือเลือก protocol แอป↔Helper (เสนอ arg + ไฟล์ผล) แล้วเริ่มสร้าง Helper จริง
+1. M8: ตัดสินประเด็นเปิดแล้วโดยพี่ตามที่ผู้ใช้มอบ (docs/m8-design-th.md "ประเด็นที่ตัดสินแล้ว", merge แล้ว): ยกเฉพาะเส้นที่ไม่ได้เลือกให้ห่าง ≥50 ไม่ลด/ไม่แตะเส้นที่เลือก, เฉพาะ Physical+default route+Connected, ไม่ทำ nonce รอบแรก แต่ state ใน %ProgramData% ACL Admin-only และรับ GUID อย่างเดียว, ยอมรับความเสี่ยง Helper ใน per-user install; Helper ทำแล้ว (`npm run test:helper` 22 ผ่าน; Admin จริงผ่านทั้ง squat/junction/switch/restore/ฆ่ากลางทาง/state เสีย); ต่อแอปแล้ว (รายละเอียด docs/m8-design-th.md "การต่อเข้ากับแอป"): `src/main/route-control.ts` (status ไม่ยกสิทธิ์, set-primary/restore ผ่าน PowerShell RunAs, อ่านสถานะจริงซ้ำเสมอ, ตรวจ SHA-256), IPC 3 ช่อง, UI ปุ่ม+แผงยืนยัน+กู้ state ค้าง; เทส `npm test` 72 ผ่าน (รวม route-control 15), `node scripts/verify-m8-ui.mjs` (`npm run test:route-ui`) ผ่าน, verify-m6-ui ผ่านเหมือนเดิม; ต่อไป: commit/PR (ทดสอบที่ค้างทั้งหมดของ M8 ที่ทำได้บนเครื่องนี้ผ่านแล้ว ยกเว้นถอดสายจริงและหลาย Interface พร้อมกัน)
 2. ข้อควรทำใน design/UX: ข้อความ Confirm ต้องบอกว่า Connection เดิมอยู่เส้นเดิม ย้ายเฉพาะ Connection ใหม่; แอปอ่าน Metric จริงตอนเปิดและเป็นระยะ (ค่า runtime ถูก Adapter reset ล้างได้); ถอดสายจริงยังไม่ได้ทดสอบ; Spike Admin ครั้งต่อไปต้องขออนุญาตใหม่ทุกครั้ง
 
 ## สถานะ

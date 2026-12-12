@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-12 01:35 ICT
+Updated: 2026-12-12 09:08 ICT
 
 Branch: develop
 
@@ -7,6 +7,7 @@ Branch: develop
 วางแผนและพัฒนา TwinEther (เดิม Dual WAN Manager): เอกสาร, roadmap M0–M10 และตัวแอป ไม่รวมโปรเจกต์อื่นใน workspace
 
 ## การตัดสินใจ
+- M8 scope (ผู้ใช้ตัดสิน 2026-12-12): Helper Admin แยก ขอ UAC ตอนสั่งเปลี่ยน (แอปหลักไม่ใช้ Admin); Rollback = บันทึก metric เดิมลงไฟล์ก่อนแก้ + กู้ตอนเปิดแอปครั้งต่อไป + ปุ่มคืนค่าในแอป (ไม่ใช้ Windows Service); รอบแรกสลับเส้นหลักด้วยมือ + confirm + ตรวจจาก Routing Table จริง + Rollback ไม่รวม M9 Auto Failover/M10
 - ปิดรอบส่งมอบ M7 ตามผู้ใช้ 2026-12-12: ยอมรับว่าไม่ทดสอบบน VM/เครื่องสะอาด (ใช้ติดตั้งเครื่องนี้+ตัด PATH แทน เพราะใช้คนเดียว); ข้อค้างเดียวยังเป็น Portal expiry จริง; ติ๊กใน brief เฉพาะ 3 ข้อที่ทำจริง
 - ปิดรอบส่งมอบ M6 ตามผู้ใช้ 2026-12-11; ข้อค้างจริงเหลือข้อเดียว: natural Wi-Fi Portal expiry (ผู้ใช้จะแจ้งทันทีเมื่อ session หมดอายุ) ตาม docs/m6-acceptance-th.md
 - M6 Packet Loss: Gateway ICMP window120s/min10/cap24, stale>15s Unknown; IPC/local error ไม่ใช่ failed packet; reset ตาม Session/Source/Gateway/Traffic Offline แม้ Discovery ยังเก่า
@@ -26,13 +27,15 @@ Branch: develop
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
 ## เป้าหมาย
-M7 ปิดแล้ว; ข้อค้างเดียวคือ natural Portal expiry (ข้อค้างเดิมของ M6) ที่รอเหตุการณ์
+M7 ปิดแล้ว; natural Portal expiry เก็บหลักฐานแล้ว 2026-12-12 (Wi-Fi HTTP 302 Login Required) รอ commit
 
 ## ขั้นต่อไป
-1. ผู้ใช้เลือกงานถัดไป: M8 Manual Switch (ช่วงที่ 2 เริ่มได้แล้วหลังปิด M7; ต้องใช้ Admin ต่างจากช่วงที่ 1 จึงควรคุย scope/ความเสี่ยงก่อน) 
-2. เมื่อผู้ใช้แจ้งว่า Wi-Fi หอหมดอายุ ให้เก็บหลักฐาน Redirect→Login Required ลง docs/m6-acceptance-th.md แล้วปิดข้อ Pending
+1. M8: ออกแบบรายละเอียดก่อนเขียนโค้ด (protocol แอป↔Helper, ที่เก็บ state rollback, เกณฑ์ auto-rollback, Safety จำกัดสิทธิ์ Helper ต่อ GUID) แล้วทำ Spike ว่า SetIpInterfaceEntry จาก Helper ได้ผลจริง
+2. commit หลักฐาน Portal expiry + recovery แล้ว PR develop → main
 
 ## สถานะ
+- 2026-12-12 ผู้ใช้ Login Portal ใหม่ รันสคริปต์ซ้ำ: ทั้งสองการ์ด not_detected + Internet OK = recovery จริงผ่าน; ภาพก่อน/หลังใน docs/screenshots (m6-portal-expiry-live-before.png / m6-portal-expiry-live.png); ข้อค้าง M6 ปิดครบ (ยังไม่ commit)
+- 2026-12-12 Portal expiry จริงผ่าน: Wi-Fi=HTTP 302 Login Required, Ethernet=HTTP 200 ไม่พบ; docs/m6-acceptance-th.md เปลี่ยนเป็น Closed + สคริปต์ read-only scripts/verify-m6-portal-expiry.mjs + ภาพ docs/screenshots/m6-portal-expiry-live.png (ยังไม่ commit); verify-m6-live.mjs fail ตอนนี้เพราะคาดว่าทุกการ์ด not_detected ซึ่งเป็นผลจาก Wi-Fi หมดอายุ ไม่ใช่บั๊ก
 - 2026-12-11 23:47 npm run build:win ผ่าน: dist/twinether-0.1.0-setup.exe (NSIS x64, ~124MB, ไม่ sign) และ network-agent.exe อยู่ใน resources; config electron-builder/Path Resolution (process.resourcesPath) มีอยู่แล้ว; 
 - 2026-12-11 23:55 ติดตั้ง silent (/S, per-user ไม่ใช้ Admin) ที่ %LOCALAPPDATA%\Programs\twinether แล้ว; รันด้วย PATH ตัด Node/Rust (หาไม่เจอ) Agent ถูกเรียกจาก resources\network-agent.exe และไม่มี process ค้างหลังปิดหน้าต่าง; 
 - verify-m6-live.mjs ชี้ตัวติดตั้งผ่าน (2 การ์ด Internet OK/Portal ไม่พบ/Loss 0/10, ไม่มี page error); เขียน docs/m7-acceptance-th.md (ยังไม่ commit); 

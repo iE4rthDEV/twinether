@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-12 09:17 ICT
+Updated: 2026-12-12 09:45 ICT
 
 Branch: develop
 
@@ -27,11 +27,11 @@ Branch: develop
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
 ## เป้าหมาย
-M6/M7 ปิดครบไม่มีข้อค้าง (Portal expiry จริง + recovery ผ่าน 2026-12-12, PR #10 merge แล้ว b16b517); งานถัดไป M8
+M6/M7 ปิดครบไม่มีข้อค้าง; M8 อยู่ช่วงออกแบบ: Spike + design doc merge เข้า main แล้ว (PR #11, 6f3e290) ยังไม่มี Helper/UI/IPC จริง
 
 ## ขั้นต่อไป
 1. M8: ตัดสินประเด็นเปิดใน docs/m8-design-th.md กับผู้ใช้ (gap เส้นรอง, ขอบเขต Interface, ป้องกัน Helper) แล้วออกแบบ protocol แอป↔Helper; Spike Admin ครั้งต่อไปต้องขออนุญาตใหม่ทุกครั้ง
-2. (ว่าง; M6/M7 ไม่มีข้อค้างแล้ว)
+2. ข้อควรทำใน design: ข้อความ Confirm ต้องบอกว่า Connection เดิมอยู่เส้นเดิม ย้ายเฉพาะ Connection ใหม่; แอปอ่าน Metric จริงตอนเปิดและเป็นระยะ (ค่า runtime ถูก Adapter reset ล้างได้); ถอดสายจริงยังไม่ได้ทดสอบ
 
 ## สถานะ
 - 2026-12-12 M8 Spike ครบ (ผู้ใช้กด UAC 2 รอบ, คืนค่าเดิมครบ): docs/m8-design-th.md (ร่าง) + rust/metric-spike (list/set/set-auto/restore/best; `node scripts/rust-runner.mjs metric-spike test` 3 ผ่าน). เครื่องนี้: Wi-Fi ifIndex2 `{0664F5DE}` metric 10/10 = เส้นหลัก (effective 20), Ethernet ifIndex15 `{CA2D5470}` 50/50 (effective 100) ทั้งคู่ manual; เคยเขียน label สลับกันแล้วแก้ (ต้องแมปชื่อจาก Discovery ห้ามเดา). พิสูจน์แล้ว: SitePrefixLength=0 ไม่จำเป็น, GetBestRoute2 ชี้ 2→15→2 ตามสลับ/คืน, restore automatic=true ถูก, Socket เดิมยังใช้ได้หลังสลับ, ping สะดุด ~1s ต่อช่วง (413 ping/4 timeout). รอบเพิ่มผ่านครบ: โหลดหนัก 215MB ไม่สะดุด (Connection เดิมอยู่เส้นเดิม ย้ายเฉพาะ Connection ใหม่), Disable Adapter ระหว่างสลับ, ฆ่ากระบวนการกลางทางแล้วกู้ด้วย --pending/--restore, state เสียถูกปฏิเสธ; เจอ+แก้บั๊ก restore เติม default/ทับ state ค้าง (triage แล้ว, test 5 ผ่าน); พบ Metric เป็น runtime (ไม่อยู่ Registry, Disable/Enable ทำให้ manual 50 เป็น auto 25) ต้องอ่านค่าจริงเสมอ รายละเอียดใน docs/m8-design-th.md (ยังไม่ commit)
@@ -63,6 +63,7 @@ M6/M7 ปิดครบไม่มีข้อค้าง (Portal expiry จ�
 - เอกสาร UX/UI: docs/ux-refresh-th.md; ภาพล่าสุด docs/screenshots/theme-switch-light.png และ theme-switch-dark.png
 
 ## งานที่เสร็จแล้ว
+- 2026-12-12 M8 Spike + design doc: พิสูจน์สลับเส้น/Rollback/กู้หลังถูกฆ่า/โหลดหนักบนเครื่องจริง และแก้บั๊ก rollback state; PR #11 merge เข้า main แล้ว (6f3e290)
 - 2026-12-12 ปิดข้อค้างสุดท้ายของ M6: Portal expiry จริง (Wi-Fi 302 Login Required) + recovery หลัง Login ผ่าน; PR #10 merge เข้า main แล้ว
 - 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ครบ; ตัด overnight soak: ปิด M3/Release 1 ในเอกสาร; PR #7 (https://github.com/iE4rthDEV/twinether/pull/7) merge แล้ว พร้อม CLAUDE.md (ไม่ใส่ Generated with Claude Code ใน PR, ไม่ใส่ Co-Authored-By ใน commit)
 - 2026-12-11 ปิดรอบ M6: Packet Loss/Captive Portal/Event Log ส่งขึ้น develop และ PR #6 merge เข้า main แล้ว (https://github.com/iE4rthDEV/twinether/pull/6); Node57/Rust30, lint/typecheck/build/package, controlled TCP/UI/axe และ Ethernet+Wi-Fi live ผ่าน; ข้อค้างจริงอยู่ใน การตัดสินใจ

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const crate = process.argv[2]
-if (!['binding-spike', 'network-agent', 'network-probe'].includes(crate))
+if (!['binding-spike', 'metric-spike', 'network-agent', 'network-probe'].includes(crate))
   throw new Error('Unknown Rust crate')
 const mode = process.argv[3]
 if (!['run', 'test', 'build'].includes(mode)) throw new Error('Use run, test or build')

@@ -146,7 +146,13 @@ mod tests {
                     .set_read_timeout(Some(Duration::from_secs(2)))
                     .unwrap();
                 let mut request = [0u8; 2048];
-                let count = stream.read(&mut request).unwrap();
+                let mut count = 0;
+                while !request[..count].windows(4).any(|w| w == b"\r\n\r\n") {
+                    assert!(count < request.len(), "fixture request too large");
+                    let read = stream.read(&mut request[count..]).unwrap();
+                    assert!(read > 0, "request ended before headers");
+                    count += read;
+                }
                 assert!(
                     std::str::from_utf8(&request[..count])
                         .unwrap()

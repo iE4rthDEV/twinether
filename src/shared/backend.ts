@@ -64,6 +64,8 @@ export interface DnsHealth {
 }
 
 export interface InternetSample {
+  classification?: 'success' | 'network_failure' | 'local_error' | 'unknown' | 'unsupported'
+  sourceIp?: string | null
   interfaceId: string
   status: 'ok' | 'unknown' | 'timeout' | 'probe_failed' | 'disconnected' | 'unsupported'
   reason: string
@@ -85,6 +87,7 @@ export type InternetHealth = InternetSample &
   Pick<InternetUpdate, 'endpoint' | 'scope' | 'routeEpoch'>
 
 export interface CaptivePortalSample {
+  sourceIp?: string | null
   interfaceId: string
   status: 'not_detected' | 'login_required' | 'unknown' | 'disconnected' | 'unsupported'
   reason: string
@@ -116,6 +119,7 @@ export interface RoutePending {
   target?: string
 }
 export interface RouteStatus {
+  autoPending?: { present: boolean; valid?: boolean }
   available: boolean
   reason?: 'HELPER_MISSING' | 'HELPER_UNVERIFIED' | 'STATUS_FAILED'
   /** Interface Windows currently picks for new connections, from the live routing table. */
@@ -125,6 +129,7 @@ export interface RouteStatus {
   lastResult: { command: string; code: string; ok: boolean; time: number } | null
 }
 export type RouteResultCode =
+  | 'AUTO_SESSION_ACTIVE'
   | 'SWITCHED'
   | 'ALREADY_PRIMARY'
   | 'RESTORED'
@@ -154,7 +159,24 @@ export interface RouteResult {
 
 export type BackendStatus = 'starting' | 'ready' | 'unavailable'
 
+export interface AutoFailoverStatus {
+  phase:
+    'off' | 'arming' | 'preferred' | 'backup' | 'switching' | 'paused' | 'stopping' | 'recovery'
+  reason: string
+  preferredId: string | null
+  backupId: string | null
+  targetId: string | null
+  winnerId: string | null
+  cooldownRemainingMs: number
+  events: { id: number; time: number; message: string }[]
+}
+
 export const backendChannels = {
+  autoStart: 'backend:auto-start',
+  autoStop: 'backend:auto-stop',
+  autoStatus: 'backend:auto-status',
+  autoChanged: 'backend:auto-changed',
+  autoRecover: 'backend:auto-recover',
   status: 'backend:status',
   changed: 'backend:changed',
   restart: 'backend:restart',
@@ -176,6 +198,11 @@ export const backendChannels = {
 } as const
 
 export interface BackendApi {
+  startAutoFailover(pair: { preferredId: string; backupId: string }): Promise<AutoFailoverStatus>
+  stopAutoFailover(): Promise<AutoFailoverStatus>
+  getAutoFailoverStatus(): Promise<AutoFailoverStatus>
+  recoverAutoFailover(): Promise<RouteResult>
+  onAutoFailoverChanged(listener: (status: AutoFailoverStatus) => void): () => void
   getCaptivePortal(sessionId: string, interfaceId: string): Promise<CaptivePortalUpdate>
   getInternetHealth(sessionId: string, interfaceId: string): Promise<InternetUpdate>
   onInternetRouteChanged(listener: (update: InternetRouteChanged) => void): () => void

@@ -20,6 +20,7 @@ struct Sample {
     reason: &'static str,
     http_status: Option<u16>,
     checked_at: i64,
+    source_ip: Option<String>,
 }
 
 fn classify(
@@ -68,6 +69,7 @@ pub fn probe(input: &StartMonitoring, watching: bool, current: impl Fn() -> bool
             reason,
             http_status,
             checked_at: (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64,
+            source_ip: result.source_ip,
         }],
     }
 }
@@ -83,6 +85,8 @@ mod tests {
                 reason: "endpoint_dns_failed",
                 value: None,
                 route_epoch: 0,
+                classification: "unknown",
+                source_ip: None,
             };
             assert_eq!(classify(&result).0, "unknown");
             assert_eq!(classify(&result).2, None);
@@ -93,6 +97,8 @@ mod tests {
                 reason: "adapter_offline",
                 value: None,
                 route_epoch: 0,
+                classification: "unknown",
+                source_ip: None,
             };
             assert_eq!(classify(&result).0, status);
         }
@@ -105,6 +111,8 @@ mod tests {
                 http_status: 302,
             }),
             route_epoch: 1,
+            classification: "unknown",
+            source_ip: None,
         };
         assert_eq!(
             classify(&result),

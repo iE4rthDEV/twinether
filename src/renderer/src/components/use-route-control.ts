@@ -33,9 +33,11 @@ export function useRouteControl(): RouteControlState {
     // Deferred so the first read is a callback, not a synchronous setState inside the effect.
     const first = setTimeout(() => void refresh(), 0)
     const timer = setInterval(() => void refresh(), REFRESH_MS)
+    const unsubscribe = window.backend.onAutoFailoverChanged?.(() => void refresh())
     return () => {
       clearTimeout(first)
       clearInterval(timer)
+      unsubscribe?.()
     }
   }, [refresh])
 

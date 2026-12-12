@@ -200,7 +200,17 @@ export function parseStatus(text: string): RouteStatus | null {
     num(last.time) !== null
       ? { command: last.command, code: last.code, ok: last.ok, time: last.time as number }
       : null
-  return { available: true, winnerId, interfaces, pending, lastResult }
+  const autoPending = isRecord(doc.autoPending)
+    ? { present: doc.autoPending.present === true, valid: doc.autoPending.valid === true }
+    : undefined
+  return {
+    available: true,
+    winnerId,
+    interfaces,
+    pending,
+    lastResult,
+    ...(autoPending ? { autoPending } : {})
+  }
 }
 
 export class RouteControl {
@@ -268,6 +278,15 @@ export class RouteControl {
 
   restore(): Promise<RouteResult> {
     return this.serial(() => this.elevated('restore', ['restore'], 'RESTORED', null))
+  }
+
+  restoreAuto(): Promise<RouteResult> {
+    return this.serial(() => this.elevated('auto-restore', ['auto-restore'], 'RESTORED', null))
+  }
+
+  async verifyHelper(): Promise<void> {
+    const problem = await this.verify()
+    if (problem) throw Error(problem)
   }
 
   private async elevated(

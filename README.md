@@ -4,7 +4,7 @@
 
 TwinEther is a personal Windows 11 desktop app for running Wi-Fi and Ethernet side by side. It starts by showing the real health of each link (adapter, gateway, DNS, internet, traffic), then grows into Speedify-style route control within what is possible without an external server.
 
-**Status:** M6 diagnostics are implemented: Gateway Packet Loss, per-interface Captive Portal detection, and a session Event Log capped at 500 entries. Automated/controlled tests and dual-interface live baseline pass; natural Wi-Fi portal-session expiry acceptance remains pending (waiting for a real expiry event). M7 (Windows installer) is closed: the NSIS installer builds, installs and uninstalls per-user without Administrator, and Wi-Fi/Ethernet disconnect and DNS failure scenarios pass on the installed build ([evidence](docs/m7-acceptance-th.md)). It was not tested on a clean VM without Node.js or Rust, and the natural portal-expiry check above is still pending. M3 one-week real-world validation is confirmed complete; a literal overnight soak is not planned.
+**Status:** M6 diagnostics (including real portal expiry/recovery), M7 installer, and [M8 manual switching](docs/m8-design-th.md) are delivered. [M9 Auto Failover](docs/m9-design-th.md) passes installed Admin switching, real per-interface Firewall-driven failover/failback, heartbeat/owner-loss watchdogs, and baseline restoration. Physical disconnect, sleep/resume and further negative acceptance remain pending. It adds a session-scoped elevated Helper, bounded failover/failback policy, and recovery. The M9 installer installs per-machine into Program Files with Administrator approval; the main app still runs as a normal user. M7 was not tested on a clean VM; M3 one-week validation is complete and a literal overnight soak is not planned.
 
 ## Stack
 
@@ -39,6 +39,7 @@ twinether/
 
 - [Project brief v2 (Thai)](docs/project-brief-th-v2.md)
 - [UX/UI refresh and validation (Thai)](docs/ux-refresh-th.md)
+- [M9 Auto Failover design and validation (Thai)](docs/m9-design-th.md)
 
 ## Development
 

@@ -20,6 +20,8 @@ struct Sample {
     reason: &'static str,
     https_latency_ms: Option<u32>,
     checked_at: i64,
+    classification: &'static str,
+    source_ip: Option<String>,
 }
 
 pub fn probe(
@@ -64,6 +66,12 @@ pub fn probe(
             reason,
             https_latency_ms: result.value,
             checked_at: (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64,
+            classification: if client.is_none() {
+                "local_error"
+            } else {
+                result.classification
+            },
+            source_ip: result.source_ip,
         }],
     }
 }

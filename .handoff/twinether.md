@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-12 10:40 ICT
+Updated: 2026-12-12 23:58 ICT
 
 Branch: develop
 
@@ -7,6 +7,9 @@ Branch: develop
 วางแผนและพัฒนา TwinEther (เดิม Dual WAN Manager): เอกสาร, roadmap M0–M10 และตัวแอป ไม่รวมโปรเจกต์อื่นใน workspace
 
 ## การตัดสินใจ
+- สำคัญ UAC (ผู้ใช้สั่ง 2026-12-12): ก่อนเปิดทุกหน้าต่างต้องถาม "พร้อมกดไหม" บอกขั้นตอน/YesหรือNo/เวลารอให้ชัด และรอคำตอบว่าพร้อมก่อนเปิด รวม installer และ fixture; ไม่เปิดต่อจาก progress update ทันที; บันทึกถาวรใน CLAUDE.md แล้ว
+- M9 รอบ Firewall/Metric 2026-12-12 ผู้ใช้อนุญาต failover/failback/watchdog พร้อมคืนครบ: ทำครบแล้วด้วยกฎ scoped เฉพาะ Agent HTTPS บน Wi-Fi; ถ้าทดสอบเปลี่ยนจริงเพิ่มต้องขอรอบใหม่
+- M9 ผู้ใช้อนุมัติครบ 3 ข้อและสั่งทำ (2026-12-12): Helper ถือ Admin เฉพาะ Auto session/UAC ตอนเปิด; protected install path (เลือก NSIS per-machine ทั้งชุดใน Program Files); stop/owner หายคืน baseline ยกเว้น external conflict ไม่ทับ; ไม่ใช่อนุญาตทดสอบ Metric/Firewall รายรอบ
 - M8 scope (ผู้ใช้ตัดสิน 2026-12-12): Helper Admin แยก ขอ UAC ตอนสั่งเปลี่ยน (แอปหลักไม่ใช้ Admin); Rollback = บันทึก metric เดิมลงไฟล์ก่อนแก้ + กู้ตอนเปิดแอปครั้งต่อไป + ปุ่มคืนค่าในแอป (ไม่ใช้ Windows Service); รอบแรกสลับเส้นหลักด้วยมือ + confirm + ตรวจจาก Routing Table จริง + Rollback ไม่รวม M9 Auto Failover/M10
 - ปิดรอบส่งมอบ M7 ตามผู้ใช้ 2026-12-12: ยอมรับว่าไม่ทดสอบบน VM/เครื่องสะอาด (ใช้ติดตั้งเครื่องนี้+ตัด PATH แทน เพราะใช้คนเดียว); ข้อค้างเดียวยังเป็น Portal expiry จริง; ติ๊กใน brief เฉพาะ 3 ข้อที่ทำจริง
 - ปิดรอบส่งมอบ M6 ตามผู้ใช้ 2026-12-11; ข้อค้างจริงเหลือข้อเดียว: natural Wi-Fi Portal expiry (ผู้ใช้จะแจ้งทันทีเมื่อ session หมดอายุ) ตาม docs/m6-acceptance-th.md
@@ -27,25 +30,48 @@ Branch: develop
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
 ## เป้าหมาย
-M6/M7 ปิดครบ; M8 Manual Switch ส่งมอบแล้ว: Spike + design + Helper (rust/metric-helper) + ต่อแอป (route-control.ts, IPC, UI หน้าการ์ดเครือข่าย) merge เข้า main แล้ว (PR #11 6f3e290, #12 d23dcb1, #13 0db4c9d; develop ff ตรง main); ทดสอบจริงผ่านครบ ทั้ง Admin จริง, แอปที่ติดตั้ง (คลิกจริง กด Yes/No) และ npm test 76 / helper test 22; ข้อจำกัดที่ยังเหลือ: ถอดสายจริง, หลาย Interface พร้อมกัน (เครื่องนี้มี 2)
+M9 ยังไม่ปิด: ผ่าน failover/failback, watchdog, UAC negative, Sleep/Resume และ kill Elevated Helper แล้วกู้ผ่านแอปจริงแล้ว; ยังเหลือ security/lifecycle และ regression
 
 ## ขั้นต่อไป
-1. M9 Auto Failover (brief section M9): ใช้ Health ช่วงที่ 1 เป็นเงื่อนไข + กลไกสลับของ M8; ต้องมี Hysteresis กันสลับไปมา; ข้อจำกัดที่พิสูจน์แล้วใน M8: Metric ย้ายเฉพาะ Connection ใหม่ (Connection เดิมไม่ย้ายเส้น) และค่า Metric เป็น runtime ที่ Adapter reset ล้างได้ → ต้องอ่านค่าจริงเสมอ; auto-rollback ตาม Internet probe ต้องวัดจากฝั่งแอป (เสี่ยง UAC ซ้ำ ต้องออกแบบก่อน)
-2. แอปติดตั้งค้างอยู่ที่ %LOCALAPPDATA%\Programs\twinether (ถอด: `Uninstall TwinEther.exe /S`); ทดสอบ Metric/Admin ครั้งต่อไปต้องขออนุญาตใหม่ทุกครั้ง; สคริปต์คลิกจริง `node scripts/verify-m8-app-click.mjs <dir> decline|accept`
+1. เลือกรอบ M9 ที่เหลือจาก checklist ใน docs/m9-design-th.md; รอบ kill Elevated Helper และกู้ผ่านแอปเสร็จแล้ว
+2. เหลือ adversarial IPC จริง, Stop/Quit/Sleep ระหว่าง Switching, ถอดสาย/ISP ดับจริง, regression/checklist และ code signing ก่อนแจกจ่าย; TLS failure ที่แยกสาเหตุไม่ได้ยัง local_error ไม่สลับ
+3. ก่อน UAC ทุกหน้าต่างถามพร้อมและรอคำตอบ บอก Yes/No/เวลารอ; ไม่มีคำตอบพร้อมค้างจากก่อนพัก; ยังไม่ commit M9
 
 ## สถานะ
-- 2026-12-12 10:39 main = 0db4c9d (PR #13 merge); develop ff ตรง main ที่ 0db4c9d (ahead origin/develop 3 commit ที่ merge ไปแล้ว ยังไม่ push; มีแต่ lore ที่แก้ในเครื่อง ยังไม่ commit)
+- รอบ kill 23:55–23:58 ICT ผ่าน: สลับไป Ethernet, terminate เฉพาะ Elevated Helper หลังตรวจ path/PID/session, bridge แจ้ง HELPER_CLOSED และ journal ยัง valid. เปิดแอปใหม่เห็นปุ่มกู้และ Auto Off. กู้ผ่าน UI/UAC แล้วตรวจ Windows แยกว่า Wi-Fi45/Ethernet25 Automatic, route10/50, winner Wi-Fi, pending M8/M9=false และไม่มี TwinEther/Helper/UAC ค้าง
+- Preflight 23:51 ICT แบบอ่านอย่างเดียว: Wi-Fi 45 / Ethernet 25 เปิด Automatic Metric ทั้งคู่ ต่างจาก manual 10/50 รอบ Sleep; route metric 10/50, winner Wi-Fi, pending M8/M9=false, ไม่มี TwinEther/Helper/consent ค้าง, hash Helper ที่ติดตั้งตรงไฟล์กำกับ และ Auto planner tests ผ่าน 2 เคส ยังไม่เริ่มรอบจริง
+- Sleep รอบ 12:52–12:53 ผ่าน: หลับจริง 32.6s, suspend/resume ครบ, Auto paused 10s ไม่สลับ, cleanup ปิดแอปเอง exit 0, native fixture ok; ตรวจอิสระ Metric Wi-Fi 10/Ethernet 50, pending=false และไม่มี TwinEther/Helper ค้าง
+- Fixture cleanup ใช้ Electron main quit พร้อม forced exit 5s และ timeout 10s; read-only และ Sleep จริงรอบล่าสุดผ่าน
+- Sleep จริงรอบ 12:47–12:48 ผ่านการตรวจ Auto paused ค้าง 10s ไม่สลับ, suspend/resume ครบ, หลับ 32.05s; Wi-Fi 10/Ethernet 50 และ pending=false คืนครบ; fixture รายงาน ok แต่ app.close ค้างหลัง Sleep ต้องปิด PID owner เอง จึงแก้ cleanup แล้วและทดสอบซ้ำผ่าน 12:53; เหตุ page handle หลุดยังไม่ยืนยัน
+- Fixture Sleep ใช้ Electron main เรียก backend ผ่าน webContents ของ window เดิมแทน Playwright page handle และบันทึก renderer-gone/destroyed/window-closed; read-only installed app เปรียบเทียบ API ทั้งสองได้ phase off ตรงกัน, eslint/syntax ผ่าน; ยังไม่ยืนยันหลัง Sleep จริง และสาเหตุ page หลุดยังไม่ยืนยัน
+- รอบ Sleep 12:41: หลับจริง 35.5s, powerMonitor suspend/resume ครบ แต่ Playwright page ปิดหลังตื่น ขณะที่ Electron main ยังอยู่ จึงยังตรวจ Auto ไม่ได้; Metric Wi-Fi 10/Ethernet 50 กลับครบ pending=false และปิด owner PID ของ fixture แล้ว; ต้องหาสาเหตุ page หลุดและปรับ fixture ก่อนลองซ้ำ โดยถามพร้อมก่อน UAC ทุกครั้ง
+- Lifecycle: แก้ startup onLost แย่ง cleanup/เปลี่ยน generation ทำให้กดNoค้างPaused; auto-service ให้ startจัดการเอง + auto-helper กัน callback childเก่า; Node98/typecheck/lint/buildผ่าน ติดตั้งใหม่ในProgramFilesแล้ว; กดNoจริง1540ms→Off, production timeout120080ms→Off, native late approval136818ms→UAC_TIMEOUT/exit14+grace15sไม่มีstate/Metricเปลี่ยน ผ่านครบ
+- Sleep รอบแรก 12:29 ไม่ผ่านจาก event/NIC timing; แก้ fixture แล้วรอบ 12:53 ผ่าน ดูรายงาน docs/m9-lifecycle-sleep.local.json
+- ตรวจล่าสุดก่อนพัก 12:34:15: Wi-Fi10/manual, Ethernet50/manual, route10/50, winnerWi-Fi, pending/autoPending=false; ไม่มี consent/Helper/TwinEther test process หรือ test Firewall rule ค้าง ค่าเดิมครบ; power planไม่ได้แก้
+- 2026-12-12 11:30: develop HEAD=852ad00 ตรง origin/develop; local main=fc685ee ตาม branch -vv (behind origin/main 39); ยังไม่ fetch ยืนยัน remote ล่าสุด; M9 source/docs/tests/package config ยังไม่ commit
+- M9: main-owned scheduler/controller + typed Health + UI/IPC + session Helper/สอง pipe/ACL/owner/heartbeat + baseline planner/journal/recovery ทำแล้ว; shared state.json v2 กัน Helper M8 เก่าเข้ามาทับ; Node98/Helper31/Probe17/Agent10, scoped ESLint/typecheck/build:win, UI mock M9/M8/M6+axe ผ่าน; live read-only Probe ทั้งสองเส้น success/source bound ผ่าน
+- Packaged M9 read-only live ผ่าน: Internet/Portal สองเส้น, packet loss warmup, Start/Stop, navigation/theme/session/event continuity ไม่มี page error; Auto ปิดตลอด ไม่เปลี่ยน Metric/Firewall
+- 2026-12-12 11:32 Admin จริงรอบที่ผู้ใช้อนุญาตผ่าน: installer exit0 ลง Program Files, hash/owner/ACL ผ่าน, session/UAC หนึ่งครั้ง backup Ethernet (Wi-Fi 10→140/effective150, Ethernet50/effective100) → preferred Wi-Fi (10/effective20) → stop; fresh bound HTTPS ผ่านทั้งสองครั้ง; ตรวจซ้ำ metric/automatic/route metric กลับ baselineครบ, winner Wi-Fi, pending/autoPending=false, stateหาย, Helper0; ไม่แก้ Firewall
+- 2026-12-12 11:43–11:47 รอบที่ผู้ใช้อนุญาตผ่านครบ: installed app main/controller เวลาจริง auto failover Ethernet 42,375ms, auto failback Wi-Fi 142,089ms หลังปลดกฎ (รวม recovery120s+verify), heartbeat watchdog 14,562ms โดย owner ยังมีชีวิต, kill owner bridge แล้วคืนใน571ms โดยไม่ส่ง restore
+- ปิดรอบตรวจอิสระ 11:47:40: Wi-Fi10/manual, Ethernet50/manual, route10/50, winnerWi-Fi, pending/autoPending=false, stateไม่มี, Helper0, ruleทดสอบ0; Firewall PersistentStore597 รายการ fingerprint+profile settings ก่อน/หลังตรงเดิม; รายงาน docs/m9-failover-result.local.json (ignored)
+- พบ/แก้ connect-denied classification: WSAEACCES10013 เฉพาะ TCP connect หลัง bind สำเร็จเป็น network_failure/reason connect_denied; error เดียวกันที่ setup/bind ยังlocal_error; calibrationจริงก่อน/หลัง+regressionผ่าน และติดตั้ง Agent รุ่นแก้ใน Program Files แล้ว
+- M9 ยังไม่ยืนยัน: adversarial IPC จริง, recovery หลังไฟดับ, Sleep/Stop/Quit ระหว่าง Switching, ถอดสาย/ISPดับจริง, signing; TLS failure ที่ native-tls แยกสาเหตุไม่ได้ยัง local_error ไม่สลับ
 - M6: Portal expiry จริง (Wi-Fi 302 Login Required) + recovery ผ่าน ปิดแล้ว; M7: ตัวติดตั้ง/ถอน/ตัด PATH/ถอดสาย/DNS block ผ่านแล้ว (ยอมรับว่าไม่ทดสอบ VM สะอาด)
 - M8: Helper + แอป + แพ็กใน installer ผ่านครบ; npm test 76 / helper test 22 / UI mock M8+M6 ผ่าน; แอปที่ติดตั้งคลิกจริง Yes/No ผ่าน; Metric เครื่องนี้กลับค่าเดิม (Wi-Fi ifIndex2 10/10, Ethernet ifIndex15 50/50, manual ทั้งคู่)
 - ค้างอยู่: ถอดสายจริง, สลับหลาย Interface พร้อมกัน (เครื่องนี้มี 2); lint มี error 15 รายการเดิมใน .claude/worktrees/lore-twinether-12034c (นอกโค้ดโปรเจกต์)
 
 ## ไฟล์ที่แตะ
+- Lifecycle: src/main/{auto-helper,auto-service}.ts + tests/auto-helper.test.mjs/auto-service.test.mjs แก้ UAC startup/stale child; scripts/verify-m9-lifecycle.mjs + verify-m9-sleep.ps1 ผ่าน S3/wake และ cleanup; CLAUDE.md กติกา UAC; docs/m9-design-th.md ยังต้องอัปเดตผลล่าสุด
+- รอบ acceptance: scripts/verify-m9-failover.mjs + verify-m9-firewall.ps1 (finally cleanup/owner heartbeat/deadline/fingerprint), rust/network-probe/src/{failure,binding}.rs + network-agent/interface_probe.rs แยก connect_denied, docs/m9-design-th.md และ README หลักฐาน/ข้อค้าง
+- M9: src/main/{auto-failover,auto-helper,auto-service,probe-scheduler}.ts + index.ts/route-control.ts, shared/preload, renderer Auto panel/hooks/CSS, rust/metric-helper/src/auto_*.rs + network-probe failure.rs/agent typed outcomes, electron-builder.yml, tests/auto-*.test.mjs+probe-scheduler, scripts/verify-m9-{ui,session}.mjs
+- docs/m9-design-th.md: ร่าง scope/policy/state machine/session Helper/สอง Metric plans/recovery/UX/test gates; docs/project-brief-th-v2.md: ลิงก์แบบและแก้คำอธิบาย Connection เดิม
 - rust/metric-helper/: Helper Admin (plan/state/win/main), rust/metric-spike/: Spike อ้างอิง
 - src/main/route-control.ts, src/shared/backend.ts, src/preload/index.ts, src/main/index.ts: IPC เรียก Helper
 - src/renderer/src/{components/route-panel.tsx,use-route-control.ts,lib/route-control.ts}: UI + ข้อความไทย
 - docs/m8-design-th.md: ออกแบบ/ข้อค้นพบ/หลักฐานทดสอบ M8; tests/route-control.test.mjs, scripts/verify-m8-*.mjs
 
 ## คำสั่งที่ใช้บ่อย
+- M9: npm run test:auto-ui; node --test tests/auto-failover.test.mjs tests/auto-service.test.mjs tests/probe-scheduler.test.mjs; scripts/verify-m9-session.mjs เปลี่ยน Metric จริงต้องขออนุญาตก่อนทุกครั้ง
 - npm run spike:binding -- --list / --all --repeat 3 / --interface <GUID>: M5 CLI; CLI flag ยัง pending แบบ hardcoded; ผลตรวจ Gate จริงดู docs/m3-m5-acceptance-th.md
 - npm run test:binding / test:probe / test:agent: CLI 5 / Shared Core 15 / Agent 10 tests; npm runner จัด GNU Toolchain adapter ให้อัตโนมัติ
 - npm run test:ui: build + Edge mock UI/lifecycle/axe; npm run test:live: ตรวจ package M6 สองการ์ดจริง/configแยก
@@ -53,7 +79,7 @@ M6/M7 ปิดครบ; M8 Manual Switch ส่งมอบแล้ว: Spike
 - npm run dev: เปิดแอประหว่างพัฒนา
 - npm run lint / npm test: ตรวจโค้ดและ Node tests
 - npm run build:unpack: build Agent + typecheck + renderer + Windows x64 unpacked; npm runner หา Cargo ให้
-- ตัวแอปล่าสุด: dist/m6-diagnostics/win-unpacked/TwinEther.exe
+- ตัวแอปล่าสุด: dist/win-unpacked/TwinEther.exe; installer M9: dist/twinether-0.1.0-setup.exe (per-machine)
 - หลักฐาน M6: docs/m6-acceptance-th.md; ภาพ local docs/screenshots/m6-diagnostics-*.png
 - เอกสาร UX/UI: docs/ux-refresh-th.md; ภาพล่าสุด docs/screenshots/theme-switch-light.png และ theme-switch-dark.png
 

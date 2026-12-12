@@ -11,6 +11,10 @@ export interface RouteMessage {
 }
 
 const MESSAGES: Record<RouteResultCode, RouteMessage> = {
+  AUTO_SESSION_ACTIVE: {
+    tone: 'info',
+    text: 'Auto Failover กำลังควบคุมเส้นทางอยู่ หยุด Auto และคืนค่าเดิมก่อน'
+  },
   SWITCHED: {
     tone: 'success',
     text: 'ตั้งเป็นเส้นหลักแล้ว Connection ใหม่จะใช้เส้นนี้ ส่วน Connection ที่เปิดอยู่ยังใช้เส้นเดิมจนกว่าจะปิด'
@@ -114,5 +118,7 @@ export function adapterRoute(
     }
   if (status.pending.present)
     return { isPrimary: false, canSwitch: false, hint: 'คืนค่าเดิมก่อนจึงเปลี่ยนเส้นใหม่ได้' }
+  if (status.autoPending?.present)
+    return { isPrimary: false, canSwitch: false, hint: 'หยุด Auto หรือกู้ค่า Auto เดิมก่อน' }
   return { isPrimary: false, canSwitch: !busy, hint: null }
 }

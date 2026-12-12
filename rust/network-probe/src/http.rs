@@ -7,7 +7,7 @@ const MAX_RESPONSE: usize = 16 * 1024;
 const MAX_BODY: usize = 64;
 
 fn invalid(message: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message)
+    crate::failure::remote(io::Error::new(io::ErrorKind::InvalidData, message))
 }
 
 fn public_ip(body: &[u8]) -> io::Result<Ipv4Addr> {
@@ -187,7 +187,9 @@ pub fn read_response(stream: &mut impl Read, body_limit: usize) -> io::Result<Re
     loop {
         let read = stream.read(&mut buffer)?;
         bytes.extend_from_slice(&buffer[..read]);
-        if let Some(response) = parse_response(&bytes, read == 0, body_limit)? {
+        if let Some(response) =
+            parse_response(&bytes, read == 0, body_limit).map_err(crate::failure::remote)?
+        {
             return Ok(response);
         }
     }
@@ -209,7 +211,7 @@ pub fn read_public_ip(stream: &mut impl Read) -> io::Result<Ipv4Addr> {
     if response.code != 200 {
         return Err(invalid("HTTPS endpoint did not return HTTP 200"));
     }
-    public_ip(&response.body)
+    public_ip(&response.body).map_err(crate::failure::remote)
 }
 
 #[cfg(test)]

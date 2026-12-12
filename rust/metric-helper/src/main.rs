@@ -7,6 +7,9 @@
 //!
 //! Elevated commands also write `<ProgramData>\TwinEther\last-result.json` because an
 //! elevated child launched through UAC cannot be piped back to the app.
+mod auto_native;
+mod auto_plan;
+mod auto_session;
 mod plan;
 mod state;
 mod win;
@@ -347,6 +350,13 @@ fn status() -> Outcome {
         let pending = match std::fs::read_to_string(&state_path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => json!({"present": false}),
             Err(e) => json!({"present": true, "valid": false, "error": e.to_string()}),
+            Ok(text)
+                if serde_json::from_str::<Value>(&text)
+                    .ok()
+                    .is_some_and(|v| v["version"] == 2) =>
+            {
+                json!({"present":false})
+            }
             Ok(text) => match state::parse(&text) {
                 Err(e) => json!({"present": true, "valid": false, "error": e.to_string()}),
                 Ok(s) => {
@@ -372,6 +382,7 @@ fn status() -> Outcome {
             .and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|t| serde_json::from_str::<Value>(&t).ok());
         Ok(json!({
+            "autoPending": auto_session::pending(),
             "lastResult": last_result,
             "pending": pending,
             "winnerGuid": live.iter().find(|l| Some(l.index) == winner).map(|l| l.iface.guid.clone()),
@@ -416,7 +427,58 @@ fn main() -> ExitCode {
         }
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    // Every elevated writer, including legacy M8, shares the same machine-wide lock.
+    let _route_lock =
+        if matches!(args.first(), Some(&"set-primary") | Some(&"restore")) && win::is_elevated() {
+            match auto_native::RouteLock::acquire() {
+                Ok(lock) => Some(lock),
+                Err(e) => {
+                    return finish(
+                        None,
+                        "locked",
+                        out(PENDING, "AUTO_SESSION_ACTIVE", e.to_string(), json!({})),
+                    );
+                }
+            }
+        } else {
+            None
+        };
     match args.as_slice() {
+        ["auto-bridge", session, preferred, backup] => {
+            match auto_session::bridge(session, preferred, backup) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    println!("{}", json!({"event":"error","error":e.to_string()}));
+                    ExitCode::from(INTERNAL)
+                }
+            }
+        }
+        ["auto-server", owner, session, preferred, backup] => {
+            match owner
+                .parse::<u32>()
+                .map_err(io::Error::other)
+                .and_then(|pid| auto_session::serve(pid, session, preferred, backup))
+            {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => finish(
+                    None,
+                    "auto-server",
+                    out(INTERNAL, "AUTO_FAILED", e.to_string(), json!({})),
+                ),
+            }
+        }
+        ["auto-restore"] => match auto_session::recover() {
+            Ok(()) => finish(
+                None,
+                "auto-restore",
+                out(OK, "RESTORED", "original metrics restored", json!({})),
+            ),
+            Err(e) => finish(
+                None,
+                "auto-restore",
+                out(RESTORE_PARTIAL, "RESTORE_PARTIAL", e.to_string(), json!({})),
+            ),
+        },
         ["status"] => finish(None, "status", status()),
         ["set-primary", guid] => {
             let (dir, o) = set_primary(guid);

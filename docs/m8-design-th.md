@@ -1,0 +1,76 @@
+# M8 Manual Switch — Design (ร่าง)
+
+สถานะ: ร่างก่อนเขียนโค้ดจริง; Spike อยู่ที่ `rust/metric-spike` (`npm`-style: `node scripts/rust-runner.mjs metric-spike run --list`).
+
+## Scope (ผู้ใช้ตัดสิน 2026-12-12)
+
+- Helper Admin แยก ขอ UAC ตอนสั่งเปลี่ยนเท่านั้น; แอปหลักไม่ใช้ Admin
+- Rollback = บันทึกค่าเดิมลงไฟล์ก่อนแก้ + กู้ตอนเปิดแอปครั้งต่อไป + ปุ่มคืนค่าในแอป (ไม่ใช้ Windows Service)
+- รอบแรก: สลับเส้นหลักด้วยมือ + confirm + ตรวจจาก Routing Table จริง + Rollback; ไม่รวม Auto Failover (M9) และ Per-app (M10)
+
+## ข้อเท็จจริงจาก Spike (read-only, เครื่องนี้)
+
+- อ่านได้ด้วย `GetIpInterfaceTable` + `GetIpForwardTable2`; เครื่องนี้ทั้งสอง Interface ตั้ง Metric แบบ manual (`automatic=false`): **Wi-Fi** (ifIndex 2, `{0664F5DE…}`) interface 10 / route 10 → effective 20 = เส้นหลักปัจจุบัน, **Ethernet** (ifIndex 15, `{CA2D5470…}`) 50 / 50 → effective 100 (แก้ label ที่เคยเขียนสลับกัน 2026-12-12 หลังเทียบกับ Get-NetAdapter; Spike/Helper ต้องแมปชื่อจาก Discovery ห้ามเดาจากลำดับ)
+- Windows เลือก default route จาก `route.Metric + interface.Metric` ต่ำสุด ดังนั้น "เส้นหลัก" ที่ UI ตรวจต้องเทียบ effective ไม่ใช่ interface metric อย่างเดียว
+- ค่าที่ต้องเก็บเพื่อ Rollback ต่อ Interface: `guid`, `metric`, `automatic` (ต้องคืน `UseAutomaticMetric` ด้วย ไม่ใช่แค่เลข)
+- IPv4 quirk ที่ต้องทำก่อน `SetIpInterfaceEntry`: ตั้ง `SitePrefixLength = 0` (อยู่ใน Spike แล้ว; ยังไม่ได้พิสูจน์บนเครื่องจริง)
+
+## Elevation Model
+
+- แอปหลักส่งคำขอให้ Helper (exe แยก `metric-helper`) ผ่าน UAC (`runas`) ครั้งเดียวต่อการสั่ง; Helper ทำงานแล้วจบ ไม่ค้าง process
+- Helper ทำได้แค่ 2 คำสั่ง: `set-primary` และ `restore` — ไม่รับคำสั่ง/Path/Command Line อิสระ
+- Input ที่ Helper รับ: GUID ของ Interface เป้าหมาย + path ไฟล์ state; ต้องตรวจก่อนทำว่า GUID อยู่ในรายการ Interface จริงของเครื่อง (ไม่ใช่ loopback/virtual ที่ไม่รู้จัก) และ metric อยู่ช่วง 1..9999
+- Helper คำนวณค่าใหม่เอง (ไม่เชื่อตัวเลขจากแอป): เส้นหลัก = ค่าต่ำสุดที่กำหนด, เส้นรอง = เส้นหลัก + ช่องว่างคงที่; แอปส่งแค่ "ใครเป็นเส้นหลัก"
+- ต้องออกแบบเพิ่ม: ป้องกันการแทน exe Helper ก่อน UAC (ตั้งไว้ใน Install Dir ที่ผู้ใช้ทั่วไปเขียนไม่ได้ / ตรวจ path ใต้ resources)
+
+## Rollback
+
+- ก่อนแก้: เขียน state (`guid`, `metric`, `automatic`, เวลา, id ของการสั่ง) ลงไฟล์แบบ atomic (เขียน temp → rename) แล้วค่อยเรียก Set; ถ้าเขียน state ไม่ได้ ห้ามแก้
+- ย้อนกลับได้ 3 ทาง: ปุ่มคืนค่าในแอป, auto-rollback เมื่อตรวจหลังแก้แล้วไม่ผ่าน, กู้ตอนเปิดแอปครั้งต่อไปถ้ามี state ค้าง (แอปปิดผิดปกติ) พร้อมถามก่อนและแจ้งผลเสมอ
+- Auto-rollback เกณฑ์ (ต้องปรับตามผลทดสอบ): หลังแก้ ภายใน N วินาที (เริ่มที่ 10) ถ้า Route ที่เลือกไม่ตรงที่ตั้งใจ หรือ Internet probe ของเส้นใหม่ล้มเหลวต่อเนื่อง → คืนค่าเดิมทันที
+- state ไฟล์ลบเมื่อกู้สำเร็จและตรวจแล้วตรงค่าเดิม
+
+## การตรวจผลหลังเปลี่ยน
+
+- ห้ามเชื่อว่า Set สำเร็จ: อ่าน `GetBestRoute2`/Forward Table ซ้ำ แล้วยืนยันว่า default route ที่ชนะเป็น Interface ที่ผู้ใช้เลือก และ effective metric ตรงที่คำนวณ
+- แจ้งผู้ใช้ก่อน Confirm ว่า Connection ที่เปิดอยู่อาจหลุด (TCP เดิมบน Interface เก่า)
+
+## UX รอบแรก
+
+- ปุ่ม "ตั้งเป็นเส้นหลัก" บนการ์ด → Dialog ยืนยัน (แสดงค่าปัจจุบัน→ค่าใหม่, ผลกระทบ, UAC จะเด้ง) → ผลหลังเปลี่ยนจาก Routing Table จริง → ปุ่มคืนค่าเดิมค้างอยู่จนกว่าจะยืนยันหรือกู้
+
+## เปิดประเด็น / ยังต้องตัดสิน
+
+1. ช่องว่าง metric เส้นรอง (เสนอ +50) และจะแก้เฉพาะ 2 Interface ที่ผู้ใช้ติดตามหรือทุก Interface ที่มี default route
+2. กรณี Interface ตั้ง automatic อยู่ (เครื่องอื่น): คืนค่าเป็น automatic ให้ตรงเดิม
+3. เพื่อป้องกัน Helper ถูกเรียกโดยโปรแกรมอื่นในเครื่อง: ต้องมี nonce/ไฟล์ที่ผู้ใช้เท่านั้นเขียนได้หรือไม่ (ผู้ใช้เครื่องเดียว แต่ควรประเมิน)
+4. ทดสอบ Spike จริง (ต้อง Admin) ต้องขออนุญาตผู้ใช้ทุกครั้งและคืนค่าทุกครั้ง
+
+## หลักฐาน Spike
+
+- [x] อ่าน Metric/Route จริง (read-only) ผ่าน
+- [x] `--set` จริง ด้วย Admin (UAC กดโดยผู้ใช้ 2026-12-12): **Wi-Fi** (ifIndex 2) interface metric 10→200 สำเร็จ rc=0, effective 20→210 ทำให้ Ethernet (100) เป็นเส้นหลักตามคาด (ตรวจจาก Forward Table: interface+route metric)
+- [x] `--restore` จริง: กลับ 10/manual, effective 20 ตรงเดิมทุกค่า; state ไฟล์ถูกเขียนก่อน Set
+- [x] รอบพิสูจน์ที่เหลือ (2026-12-12 09:25, Admin อีกรอบ, คืนค่าเดิมครบ `FINAL: interface 10, manual, effective 20`):
+  - `SitePrefixLength = 0` **ไม่จำเป็นบนเครื่องนี้**: `--no-prefix-fix --set` และ `--restore` ผ่าน rc=0 (ไม่ใส่ก็ได้; คงไว้ใน Helper เพราะไม่เสียหายและเอกสาร API ระบุเป็น quirk ของ IPv4 — ถือเป็น defensive, ไม่ใช่ข้อบังคับที่พิสูจน์แล้ว)
+  - `GetBestRoute2` ยืนยันเส้นจริง: ก่อน index 2 (Wi-Fi) → หลัง Set index 15 (Ethernet) → หลัง Restore index 2 อีกครั้ง; Socket ใหม่หลังสลับใช้ source `192.168.1.100` (Ethernet) แทน `192.168.100.171` (Wi-Fi)
+  - Restore เคส `automatic=true`: `--set-auto` ได้ automatic=True (metric 45 / effective 55) → `--set 200` → `--restore` กลับ automatic=True metric 45 ตรงเดิม → restore ต้นฉบับกลับ manual 10
+  - ผลต่อ Connection: Socket TCP เดิมที่เปิดก่อนสลับ **ยังส่ง/รับได้** (HTTP 200) และ Socket ใหม่ก็ใช้ได้
+  - ดู "รอบทดสอบเพิ่ม" ด้านล่างสำหรับ Connection ยาว/โหลดหนัก
+  - Internet สะดุด: Ping 1.1.1.1 ทุก 200ms รวม 413 ครั้งตลอดการทดสอบ (set/restore รวม 8 ครั้ง) มี Timeout 4 ครั้ง (timeout 800ms) กระจุกที่ช่วงสลับ = สะดุดไม่เกินราว 1 วินาทีต่อช่วง; ไม่มีเน็ตหายต่อเนื่อง (วัดจากเครื่องเดียว ช่วงไม่มีโหลด)
+
+### รอบทดสอบเพิ่ม (2026-12-12 09:34–09:50, Admin, คืนค่าเดิมครบทุกรอบ: `idx2 10 manual / idx15 50 manual`)
+
+- [x] **โหลดหนักตอนสลับ**: ดาวน์โหลด 215 MB (HTTPS, ~8–13 MB/s) ผ่าน Wi-Fi; ตั้ง Wi-Fi metric 10→200 ที่วินาทีที่ 8 และคืนที่ 20 → ดาวน์โหลด **ไม่สะดุด ไม่ error** และตัวนับ byte ของ Wi-Fi ยังไหลต่อเนื่อง (Ethernet ~0) = Connection ที่เปิดอยู่ **ยังออกเส้นเดิมจนจบ** ไม่ย้ายตามเส้นหลักใหม่ (ความเร็วลดนิดหน่อยช่วงสลับ ~10→7.5 MB/s แล้วกลับ). ผลคือ Metric ย้ายเฉพาะ Connection **ใหม่**
+- [x] **ถอดสาย/Adapter หายระหว่างสลับ** (จำลองด้วย `Disable-NetAdapter` Ethernet ขณะตั้ง Wi-Fi metric 200): Route ตกกลับไปเส้นที่เหลือและ ping สำเร็จ; `--set` กับ Adapter ที่ถูก Disable ได้ error สะอาด "Interface GUID not found" rc=1 และ **ไม่เขียน state**; เปิด Adapter กลับขึ้นภายใน ~3 วินาที
+- [x] **Helper ถูกฆ่ากลางทาง** (`TWINETHER_CRASH_AT`, exit 99): (a) ฆ่าหลังบันทึก state ก่อน Set → `--pending` ได้ `differsFromCurrent=false`, `--restore` ผ่านและลบ state (b) ฆ่าหลัง Set → Interface ค้างที่ 200, `--pending` ได้ `differsFromCurrent=true`, `--restore` กลับ 10/manual และลบ state = กู้ตอนเปิดแอปครั้งต่อไปทำงานได้
+- [x] **State เสียต้องปฏิเสธ**: ไฟล์ขาดฟิลด์/JSON ถูกตัด → `--restore` rc=1 และ Interface ไม่เปลี่ยน; `--set` รอบสองด้วย state file เดิมที่ยังค้างถูกปฏิเสธและ state ไม่ถูกเขียนทับ (บั๊กที่ triage พบแล้วแก้: strict parse, เขียนแบบ temp+rename, ห้ามทับ state ค้าง, restore ตรวจผลก่อนลบ state)
+- Ping 1.1.1.1 ทุก 250ms รวม 554 ครั้ง Timeout 9 ครั้ง กระจายตามจุดสลับ/Disable/Enable ไม่มีช่วงหายต่อเนื่อง
+
+### ข้อค้นพบที่กระทบการออกแบบ
+
+1. **Connection เดิมไม่ย้ายเส้น**: ข้อความ Confirm ต้องบอกว่า "Connection ที่เปิดอยู่ (เช่น ดาวน์โหลดยาว, เกม, Session เดิม) จะยังใช้เส้นเดิมจนปิด เฉพาะ Connection ใหม่เท่านั้นที่ใช้เส้นที่เลือก" ไม่ใช่ "Connection จะหลุด". การสลับด้วย Metric จึงไม่ใช่ failover ทันที ถ้าเส้นเดิมตาย Connection เก่าจะค้างจนหมดเวลา (เกี่ยวกับ M9)
+2. **ค่า Metric เป็น runtime ไม่ถาวร**: ไม่มี `InterfaceMetric` ใน Registry ของทั้งสอง Interface และหลัง Disable/Enable Adapter ค่า manual 50 ของ Ethernet กลายเป็น automatic 25 เอง (คืนได้ด้วย snapshot) → แอปต้องอ่านค่าจริงจาก Windows ตอนเปิดและเป็นระยะ ห้ามเชื่อว่าสิ่งที่ตั้งไว้ยังอยู่ (Adapter รีเซ็ต/Driver reload/Sleep อาจล้าง) และต้องแสดงว่า "เส้นหลักตอนนี้" จากข้อมูลจริง
+3. **Snapshot ต้นฉบับอาจเป็นค่า runtime** ที่ไม่มีใน Registry: Rollback คือคืน "ค่าที่เห็นก่อนแก้" ไม่ใช่ "ค่าที่ผู้ใช้ตั้งถาวร"
+4. กฎ Helper ที่พิสูจน์แล้วใน Spike และต้องยกไปใช้: Parse state แบบเข้มงวด, เขียน state แบบ atomic, ปฏิเสธเมื่อมี state ค้าง, ตรวจผลหลัง restore ก่อนลบ state, `--pending` เป็นจุดตัดสินใจ "ต้องกู้ไหม" ตอนเปิดแอป
+5. จำลองการถอดสายด้วย Disable ไม่เหมือนถอดสายจริงเสียทีเดียว (Disable ทำให้ Interface ถูกสร้างใหม่; ถอดสายจริงอาจคง Interface ไว้) — ข้อ 2 จึงเป็นขอบเขตเลวร้ายสุด

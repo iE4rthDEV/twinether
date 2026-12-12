@@ -30,10 +30,11 @@ Branch: develop
 M6/M7 ปิดครบไม่มีข้อค้าง (Portal expiry จริง + recovery ผ่าน 2026-12-12, PR #10 merge แล้ว b16b517); งานถัดไป M8
 
 ## ขั้นต่อไป
-1. M8: ออกแบบรายละเอียดก่อนเขียนโค้ด (protocol แอป↔Helper, ที่เก็บ state rollback, เกณฑ์ auto-rollback, Safety จำกัดสิทธิ์ Helper ต่อ GUID) แล้วทำ Spike ว่า SetIpInterfaceEntry จาก Helper ได้ผลจริง
+1. M8: ตัดสินประเด็นเปิดใน docs/m8-design-th.md กับผู้ใช้ (gap เส้นรอง, ขอบเขต Interface, ป้องกัน Helper) แล้วออกแบบ protocol แอป↔Helper; Spike Admin ครั้งต่อไปต้องขออนุญาตใหม่ทุกครั้ง
 2. (ว่าง; M6/M7 ไม่มีข้อค้างแล้ว)
 
 ## สถานะ
+- 2026-12-12 M8 Spike ครบ (ผู้ใช้กด UAC 2 รอบ, คืนค่าเดิมครบ): docs/m8-design-th.md (ร่าง) + rust/metric-spike (list/set/set-auto/restore/best; `node scripts/rust-runner.mjs metric-spike test` 3 ผ่าน). เครื่องนี้: Wi-Fi ifIndex2 `{0664F5DE}` metric 10/10 = เส้นหลัก (effective 20), Ethernet ifIndex15 `{CA2D5470}` 50/50 (effective 100) ทั้งคู่ manual; เคยเขียน label สลับกันแล้วแก้ (ต้องแมปชื่อจาก Discovery ห้ามเดา). พิสูจน์แล้ว: SitePrefixLength=0 ไม่จำเป็น, GetBestRoute2 ชี้ 2→15→2 ตามสลับ/คืน, restore automatic=true ถูก, Socket เดิมยังใช้ได้หลังสลับ, ping สะดุด ~1s ต่อช่วง (413 ping/4 timeout). รอบเพิ่มผ่านครบ: โหลดหนัก 215MB ไม่สะดุด (Connection เดิมอยู่เส้นเดิม ย้ายเฉพาะ Connection ใหม่), Disable Adapter ระหว่างสลับ, ฆ่ากระบวนการกลางทางแล้วกู้ด้วย --pending/--restore, state เสียถูกปฏิเสธ; เจอ+แก้บั๊ก restore เติม default/ทับ state ค้าง (triage แล้ว, test 5 ผ่าน); พบ Metric เป็น runtime (ไม่อยู่ Registry, Disable/Enable ทำให้ manual 50 เป็น auto 25) ต้องอ่านค่าจริงเสมอ รายละเอียดใน docs/m8-design-th.md (ยังไม่ commit)
 - 2026-12-12 ผู้ใช้ Login Portal ใหม่ รันสคริปต์ซ้ำ: ทั้งสองการ์ด not_detected + Internet OK = recovery จริงผ่าน; ภาพก่อน/หลังใน docs/screenshots (m6-portal-expiry-live-before.png / m6-portal-expiry-live.png); ข้อค้าง M6 ปิดครบ; commit d1f2740 และ PR #10 (https://github.com/iE4rthDEV/twinether/pull/10) merge เข้า main แล้ว (b16b517); develop ff ตรง main
 - 2026-12-12 Portal expiry จริงผ่าน: Wi-Fi=HTTP 302 Login Required, Ethernet=HTTP 200 ไม่พบ; docs/m6-acceptance-th.md เปลี่ยนเป็น Closed + สคริปต์ read-only scripts/verify-m6-portal-expiry.mjs + ภาพ docs/screenshots/m6-portal-expiry-live.png (ยังไม่ commit); verify-m6-live.mjs fail ตอนนี้เพราะคาดว่าทุกการ์ด not_detected ซึ่งเป็นผลจาก Wi-Fi หมดอายุ ไม่ใช่บั๊ก
 - 2026-12-11 23:47 npm run build:win ผ่าน: dist/twinether-0.1.0-setup.exe (NSIS x64, ~124MB, ไม่ sign) และ network-agent.exe อยู่ใน resources; config electron-builder/Path Resolution (process.resourcesPath) มีอยู่แล้ว; 

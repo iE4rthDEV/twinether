@@ -54,9 +54,44 @@
 
 ## ยังไม่ตัดสิน (ไว้ตอนทำ Helper จริง)
 
-- รูปแบบ protocol แอป↔Helper (arg บรรทัดคำสั่งแล้วอ่านผลจากไฟล์ผล vs named pipe); เสนอไฟล์ผลใน `%ProgramData%\TwinEther\` เพราะ Helper จบทุกครั้งและไม่ต้องมีช่อง IPC ค้าง
+- (ตัดสินแล้ว 2026-12-12 ตอนเริ่ม Helper; ผู้ใช้ค้านเปลี่ยนได้) **protocol แอป↔Helper = arg บรรทัดคำสั่ง + ไฟล์ผล**: Helper รันครั้งเดียวแล้วจบ ไม่มี named pipe/IPC ค้าง; คำสั่ง `status` (ไม่ต้อง Admin, JSON ทาง stdout), `set-primary <guid>` และ `restore` (ต้อง Admin, ผลเขียนลง `%ProgramData%\TwinEther\last-result.json` เพราะ process ที่ยกสิทธิ์ผ่าน UAC ต่อ pipe กลับไม่ได้)
 - เกณฑ์ auto-rollback (N วินาที, จำนวน probe ล้มเหลว) ต้องปรับจากข้อมูลทดสอบจริงของเส้นที่สลับ
 - ทดสอบถอดสายจริง (ตอนนี้จำลองด้วย Disable Adapter)
+
+## Helper (`rust/metric-helper`, สร้างแล้ว 2026-12-12)
+
+- โครง: `plan.rs` (planner บริสุทธิ์), `state.rs` (state เข้มงวด/atomic), `win.rs` (Win32: ตรวจ Admin, โฟลเดอร์ ProgramData ที่เชื่อถือได้, อ่าน/ตั้ง Metric, `GetBestRoute2`), `main.rs` (คำสั่ง `status` / `set-primary <guid>` / `restore`); Physical/Connected มาจาก `network-agent/discovery.rs` ตัวเดียวกับแอป
+- exit code: 0 ok, 2 อาร์กิวเมนต์ผิด, 3 ไม่ใช่ Admin, 4 โฟลเดอร์ไม่น่าเชื่อถือ, 5 มี state ค้าง, 6 Interface ไม่เข้าเกณฑ์, 7 Metric เกินเพดาน, 8 ตั้งค่าไม่สำเร็จ (rollback แล้ว), 9 ตรวจผลไม่ผ่าน (rollback แล้ว), 10 restore ไม่ครบ (เก็บ state), 11 มี Interface อื่นชนะ, 12 เขียน state ไม่ได้, 13 state เสีย
+- ค่าที่ตั้งให้เส้นอื่น: `เป้า effective = effective(เส้นที่เลือก) + 50` และ metric ที่ตั้ง = เป้า − route metric (ใช้ default route metric ต่ำสุดของ Interface นั้น)
+- crash hook (`--crash-at`) อยู่หลัง cargo feature `crash-test` ที่ตัว build:helper ไม่เปิด (build แยก `--features crash-test --target-dir rust/metric-helper/target-crash`)
+- Spike `rust/metric-spike` ถูกแทนที่โดย Helper แล้ว เก็บไว้เป็นหลักฐาน/เครื่องมือ read-only
+
+### หลักฐาน Helper (Admin จริง, ผู้ใช้อนุญาต, คืนค่าเดิมครบ `idx2 10/20, idx15 50/100`)
+
+- Unit test 22 ข้อผ่าน (planner 9, state 5, discovery 3, อื่น ๆ 5)
+- **Squatting**: โฟลเดอร์ที่ผู้ใช้ปกติสร้างไว้ก่อน → `UNTRUSTED_DIR` (owner ไม่ใช่ Administrators/SYSTEM) และไม่แก้ Metric; Junction ที่ชี้โฟลเดอร์อื่น → `UNTRUSTED_DIR` และไม่มีไฟล์ถูกเขียนผ่าน junction
+- **โฟลเดอร์ที่ Helper สร้างเอง**: owner = `BUILTIN\Administrators`, ACL = Administrators/SYSTEM Full, Users Read & Execute; ผู้ใช้ปกติเขียนไฟล์ลงไปไม่ได้ (Access denied)
+- `set-primary` Ethernet → `SWITCHED`: ยก Wi-Fi 10→140 (effective 20→150 เทียบ Ethernet 100 = ห่าง 50), Ethernet ไม่ถูกแตะ, `status` เห็น winner=Ethernet, pending=true
+- `set-primary` ซ้ำขณะมี state → `PENDING_STATE` (rc 5) state ไม่ถูกแตะ; `restore` → `RESTORED` กลับ 10/manual และลบ state; `set-primary` เส้นที่ชนะอยู่แล้ว → `ALREADY_PRIMARY` ไม่สร้าง state
+- GUID ว่าง/ไม่ใช่ GUID/`..\..\Windows` → rc 6/2/2 ก่อนทำงานอะไร
+- ฆ่ากลางทาง: หลังบันทึก state ก่อน Set → `status` pending=true differs=false, restore ผ่าน; หลัง Set → pending=true differs=true winner=Ethernet, restore ผ่าน กลับค่าเดิม
+- state เสีย (ขาดฟิลด์ / ไม่ใช่ JSON): `restore` → `STATE_INVALID` (rc 13) ไม่แตะ Interface, `set-primary` ถูกปฏิเสธเพราะ state ค้าง, `status` รายงาน `valid=false`
+- รันไม่ใช่ Admin: `NOT_ELEVATED` (rc 3) — ตรวจจากเชลล์ปกติของผู้ใช้ก่อนรอบ Admin
+- Ping 454 ครั้ง Timeout 1
+- ข้อจำกัดของรอบทดสอบนี้ (บอกตรง ๆ): (ก) สคริปต์ข้อ 9 เขียนอาเรย์ผิดจึงได้เคส state เสียแบบ "ขาด target" และ "ไม่ใช่ JSON" เท่านั้น ส่วน "แถวขาด automatic/metric" ยืนยันด้วย unit test ไม่ใช่ Admin (ข) `runas /trustlevel` ใช้ไม่ได้บนเครื่องนี้ จึงยืนยัน NOT_ELEVATED จากเชลล์ปกติแทน (ค) ยังไม่ได้ทดสอบสลับหลาย Interface พร้อมกัน (เครื่องนี้มีแค่ 2) และเคส Interface ตั้ง automatic ผ่านตัว Helper (ครอบคลุมใน unit test ของ planner + restore automatic ใน Spike)
+
+## การต่อเข้ากับแอป (2026-12-12)
+
+- `src/main/route-control.ts` (ไม่ import Electron จึงเทสด้วย `node --test` ได้): `status()` เรียก Helper แบบไม่ยกสิทธิ์และ parse เข้มงวด (ผิดรูปแบบ = ทิ้ง ไม่เดา); `setPrimary(id)`/`restore()` ยกสิทธิ์ผ่าน PowerShell `Start-Process -Verb RunAs -Wait` แล้ว **อ่านสถานะจริงซ้ำเสมอ** (exit code อย่างเดียวไม่ใช่หลักฐาน; exit 0 แต่ผู้ชนะไม่ใช่การ์ดที่เลือก = `OTHER_INTERFACE_WINS`); ปฏิเสธ GUID ผิดรูปก่อนเปิด process ใด ๆ; ทำทีละงาน (serialize); ผู้ใช้กด UAC ปฏิเสธ = `UAC_CANCELLED`
+- ตรวจ SHA-256 ของ Helper กับไฟล์ `metric-helper.exe.sha256` (สร้างโดย `build:helper`) ก่อนเรียกทุกครั้ง; build แบบ packaged บังคับให้มี hash; dev ยอมให้ไม่มีไฟล์ hash แต่ถ้ามีแล้วไม่ตรงจะปฏิเสธ — **ไม่ใช่ลายเซ็น**: ผู้ที่สลับ exe ได้มักสลับไฟล์ hash ได้ด้วย และมีช่อง TOCTOU (ความเสี่ยงที่ยอมรับไว้แล้ว)
+- IPC: `getRouteStatus` / `setPrimaryRoute(id)` / `restoreRoute` (ผ่าน preload + `shared/backend.ts`); `status` ของ Helper เพิ่มฟิลด์ `lastResult` ให้แอปไม่ต้องรู้ path ของ ProgramData
+- UI (หน้า "การ์ดเครือข่าย"): ป้าย "เส้นหลักตอนนี้" (จาก Routing Table จริง), ปุ่ม "ตั้งเป็นเส้นหลัก" เฉพาะการ์ด Physical ที่เชื่อมต่ออยู่, แผงยืนยันก่อนขอ UAC (บอกเส้นหลักปัจจุบัน, Metric ที่จะปรับ, UAC, Connection เดิมอยู่เส้นเดิม, rollback อัตโนมัติ), แถบ "การเปลี่ยนเส้นที่ค้างอยู่" + ปุ่มคืนค่าเดิม (state เสียไม่มีปุ่ม ไม่เดาค่า); อ่านสถานะตอนเปิดหน้าและทุก 15 วินาที
+- ทดสอบ: `tests/route-control.test.mjs` 15 ข้อ (parse, hash, GUID, UAC cancel, exit code→ผล, serialize, ผู้ชนะไม่ตรง) และ `scripts/verify-m8-ui.mjs` (Edge + mock: ยกเลิก/ยืนยัน/คืนค่า, UAC cancel, verify fail, pending ตอนเปิด 3 แบบ, Helper หาย/ไม่ตรง hash, axe WCAG ผ่านทั้งแผงยืนยันและหลังสลับ)
+- **E2E จริง (2026-12-12, ผู้ใช้กด UAC 3 ครั้ง, คืนค่าเดิมครบ)**: `RouteControl` ตัวจริง (ไม่ mock) จาก Node ปกติ → PowerShell `RunAs` → Helper: `setPrimary(Ethernet)` = `SWITCHED`, winner Wi-Fi→Ethernet (effective Wi-Fi 20→150, Ethernet 100), pending=true; `setPrimary(Wi-Fi)` ขณะค้าง = `PENDING_STATE`; `restore` = `RESTORED`, กลับ winner Wi-Fi, effective 20/100, pending=false
+- **ตัวติดตั้งจริง + คลิกจริง (2026-12-12)**: `npm run build:win` ผ่าน (Helper + `.sha256` อยู่ใน `resources`, hash ตรง); ติดตั้ง silent per-user แล้วขับหน้าต่างแอปที่ติดตั้งด้วย `scripts/verify-m8-app-click.mjs <dir> accept` (Playwright `_electron`, คลิกจริง, UAC จริง): ป้ายเส้นหลักตรงกับ Routing Table จริง → คลิก "ตั้ง Ethernet เป็นเส้นหลัก" → ยืนยัน → ป้ายย้ายเป็น Ethernet, winner จริงเปลี่ยน + state ค้าง, ข้อความสำเร็จ + ปุ่มคืนค่าแสดง → คลิก "คืนค่าเดิม" → กลับ Wi-Fi, state หาย, effective กลับ 20/100 ตรงเดิม (ผ่านทั้งหมด)
+- **กดปฏิเสธ UAC จริง (ผ่านแล้ว หลังแก้บั๊ก)**: สองรอบแรกมีการกด Yes ภายใน ~3–4 วินาที (สลับเส้นจริง พี่คืนค่าด้วย `restore`) ส่วนรอบที่สามน้องกด No แต่แอปไม่ขึ้นข้อความยกเลิก → พบบั๊ก: `defaultRunElevated` ใช้ `Start-Process` แล้วเช็ก `$_.Exception.NativeErrorCode -eq 1223` แต่ `Start-Process` ห่อ error เป็น `InvalidOperationException` ที่ `NativeErrorCode` ว่างและ `InnerException` เป็น null จึงไม่มีทางอ่านรหัสจริง (พิสูจน์ด้วยไฟล์ที่ไม่มีอยู่) ทำให้การปฏิเสธถูกรายงานเป็น `FAILED` ทั่วไป; **แก้**: เปลี่ยนเป็น `Process.Start` กับ `ProcessStartInfo{Verb='runas'}` และเดินไล่ chain ของ exception หา `Win32Exception` (พิสูจน์ว่ามีที่ระดับ 1 ของ `MethodInvocationException`); เพิ่ม `UAC_TIMEOUT` เมื่อไม่ตอบ UAC ภายใน 120 วินาที (prompt อาจยังเปิดอยู่ ถ้าอนุมัติทีหลังการเปลี่ยนจะโผล่ในสถานะ/แถบค้าง); เพิ่มเทส 4 ข้อ (รัน PowerShell จริงกับ exception chain 1223/5/2/ไม่มี Win32, สคริปต์ยกสิทธิ์กับไฟล์ที่ไม่มีอยู่, การ quote, timeout) — หลังแก้และติดตั้งใหม่ ผู้ใช้กด No ใน `decline`: ข้อความยกเลิกขึ้นใน 2 วินาที, ไม่มีอะไรเปลี่ยน, Metric เดิมครบ (ผ่าน)
+- ข้อสังเกต (ถึงผู้พัฒนา): เทสเดิมไม่เจอบั๊กนี้เพราะ inject `runElevated` ปลอม ไม่เคยรันสคริปต์ PowerShell จริง; ควรทดสอบ "ชั้นที่ไม่ผ่าน mock" ด้วยคนกด UAC จริงเสมอเมื่อแตะ path ยกสิทธิ์
+- แอปติดตั้งค้างไว้ที่ `%LOCALAPPDATA%\Programs\twinether` (ถอดได้ด้วย `Uninstall TwinEther.exe /S`)
 
 ## หลักฐาน Spike
 

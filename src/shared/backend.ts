@@ -101,6 +101,57 @@ export interface CaptivePortalUpdate {
 export type CaptivePortalHealth = CaptivePortalSample &
   Pick<CaptivePortalUpdate, 'endpoint' | 'scope' | 'routeEpoch'>
 
+export interface RouteInterface {
+  id: string
+  index: number
+  metric: number
+  automatic: boolean
+  routeMetric: number
+  effective: number
+}
+export interface RoutePending {
+  present: boolean
+  valid?: boolean
+  differsFromCurrent?: boolean
+  target?: string
+}
+export interface RouteStatus {
+  available: boolean
+  reason?: 'HELPER_MISSING' | 'HELPER_UNVERIFIED' | 'STATUS_FAILED'
+  /** Interface Windows currently picks for new connections, from the live routing table. */
+  winnerId: string | null
+  interfaces: RouteInterface[]
+  pending: RoutePending
+  lastResult: { command: string; code: string; ok: boolean; time: number } | null
+}
+export type RouteResultCode =
+  | 'SWITCHED'
+  | 'ALREADY_PRIMARY'
+  | 'RESTORED'
+  | 'NOTHING_TO_RESTORE'
+  | 'UAC_CANCELLED'
+  | 'UAC_TIMEOUT'
+  | 'NOT_ELEVATED'
+  | 'UNTRUSTED_DIR'
+  | 'PENDING_STATE'
+  | 'NOT_ELIGIBLE'
+  | 'METRIC_TOO_LARGE'
+  | 'APPLY_FAILED'
+  | 'VERIFY_FAILED'
+  | 'RESTORE_PARTIAL'
+  | 'OTHER_INTERFACE_WINS'
+  | 'STATE_INVALID'
+  | 'STATE_WRITE_FAILED'
+  | 'HELPER_MISSING'
+  | 'HELPER_UNVERIFIED'
+  | 'FAILED'
+export interface RouteResult {
+  ok: boolean
+  code: RouteResultCode
+  /** Fresh authoritative status read after the attempt (null if it could not be read). */
+  status: RouteStatus | null
+}
+
 export type BackendStatus = 'starting' | 'ready' | 'unavailable'
 
 export const backendChannels = {
@@ -118,7 +169,10 @@ export const backendChannels = {
   saveSelection: 'backend:save-selection',
   startMonitoring: 'backend:start-monitoring',
   stopMonitoring: 'backend:stop-monitoring',
-  monitoringUpdate: 'backend:monitoring-update'
+  monitoringUpdate: 'backend:monitoring-update',
+  routeStatus: 'backend:route-status',
+  routeSetPrimary: 'backend:route-set-primary',
+  routeRestore: 'backend:route-restore'
 } as const
 
 export interface BackendApi {
@@ -134,6 +188,9 @@ export interface BackendApi {
   getInterfaceDetails(interfaceId: string): Promise<NetworkInterface>
   getSavedSelection(): Promise<string[]>
   saveSelection(interfaceIds: string[]): Promise<void>
+  getRouteStatus(): Promise<RouteStatus>
+  setPrimaryRoute(interfaceId: string): Promise<RouteResult>
+  restoreRoute(): Promise<RouteResult>
   getBackendStatus(): Promise<BackendStatus>
   restartBackend(): Promise<void>
   onBackendStatusChanged(listener: (status: BackendStatus) => void): () => void

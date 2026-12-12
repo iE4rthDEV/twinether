@@ -1182,6 +1182,74 @@ h1 {
   color: var(--destructive);
   margin-top: 10px;
 }
+.route-panel {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.route-panel .info-banner,
+.route-panel .error-banner {
+  margin-bottom: 0;
+}
+.route-dismiss {
+  margin-left: auto;
+}
+.route-pending {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 9px;
+  padding: 12px 14px;
+  font-size: 14px;
+  color: var(--ink-2);
+  background: var(--tint);
+  border: 1px solid var(--line);
+}
+.route-pending svg {
+  width: 18px;
+  flex: none;
+}
+.route-pending p {
+  flex: 1;
+  margin: 0;
+}
+.route-confirm {
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+}
+.route-confirm h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  outline: none;
+}
+.route-confirm h3 svg {
+  width: 18px;
+}
+.route-confirm ul {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.route-confirm-actions {
+  display: flex;
+  gap: 10px;
+}
+.route-row {
+  display: flex;
+  align-items: center;
+  margin-top: 12px;
+  min-height: 34px;
+}
+.route-badge svg,
+.route-button svg {
+  width: 14px;
+}
 .loading-panel {
   display: flex;
   align-items: center;

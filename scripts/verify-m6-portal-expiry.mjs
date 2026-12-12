@@ -36,7 +36,9 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url))
     await page.waitForTimeout(40000)
     const portal = await page
       .locator('.captive-portal-health')
-      .evaluateAll((els) => els.map((e) => ({ cls: e.className, text: e.innerText.replace(/\s+/g, ' ') })))
+      .evaluateAll((els) =>
+        els.map((e) => ({ cls: e.className, text: e.innerText.replace(/\s+/g, ' ') }))
+      )
     const internet = await page.locator('.internet-health').allTextContents()
     await page.screenshot({
       path: path.join(scriptDir, '../docs/screenshots/m6-portal-expiry-live.png'),

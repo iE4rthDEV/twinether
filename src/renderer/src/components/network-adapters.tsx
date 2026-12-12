@@ -13,6 +13,7 @@ import {
   Play,
   RefreshCw,
   Pause,
+  Route,
   Wifi
 } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
@@ -37,6 +38,9 @@ import { useNetworkEvents } from './use-network-events'
 import { EventLog } from './event-log'
 import { useCaptivePortal } from './use-captive-portal'
 import { DiagnosticsStatus } from './diagnostics-status'
+import { RoutePanel } from './route-panel'
+import { useRouteControl } from './use-route-control'
+import { adapterRoute } from '../lib/route-control'
 
 const types = { wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Other' }
 export type WorkspaceSection = 'overview' | 'adapters' | 'events'
@@ -52,6 +56,8 @@ export function NetworkAdapters({
   const internetHealth = useInternetHealth(monitor.monitoredIds, monitor.sessionId)
   const captivePortal = useCaptivePortal(monitor.monitoredIds, monitor.sessionId)
   const reducedMotion = useReducedMotion()
+  const route = useRouteControl()
+  const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const monitoring = monitor.monitoredIds.length > 0
   const [result, setResult] = useState<{ round: number; adapters: NetworkInterface[] | null }>()
   const [selection, setSelection] = useState<string[] | null>(null)
@@ -364,6 +370,12 @@ export function NetworkAdapters({
               {selectionError}
             </p>
           )}
+          <RoutePanel
+            route={route}
+            adapters={adapters}
+            confirmingId={confirmingId}
+            onCancel={() => setConfirmingId(null)}
+          />
           {loading && (
             <div className="loading-panel" role="status">
               <LoaderCircle className="spin" aria-hidden />
@@ -388,6 +400,7 @@ export function NetworkAdapters({
                 const showAddresses = expandedAddresses.has(adapter.id)
                 const selected = selection?.includes(adapter.id) ?? false
                 const Icon = adapter.type === 'wifi' ? Wifi : Cable
+                const primary = adapterRoute(adapter, route.status, route.busy)
                 return (
                   <Card
                     key={adapter.id}
@@ -419,6 +432,26 @@ export function NetworkAdapters({
                       packetLoss={packetLoss[adapter.id]}
                       captivePortal={captivePortal[adapter.id]}
                     />
+                    {route.status?.available && (
+                      <div className="route-row">
+                        {primary.isPrimary ? (
+                          <Badge className="route-badge">
+                            <Route aria-hidden /> เส้นหลักตอนนี้
+                          </Badge>
+                        ) : primary.canSwitch ? (
+                          <Button
+                            variant="secondary"
+                            className="route-button"
+                            aria-label={'ตั้ง ' + adapter.name + ' เป็นเส้นหลัก'}
+                            onClick={() => setConfirmingId(adapter.id)}
+                          >
+                            <Route aria-hidden /> ตั้งเป็นเส้นหลัก
+                          </Button>
+                        ) : (
+                          <span className="muted small">{primary.hint}</span>
+                        )}
+                      </div>
+                    )}
                     <div className="adapter-card-actions">
                       <label htmlFor={adapter.id} className="selection-label">
                         <Checkbox

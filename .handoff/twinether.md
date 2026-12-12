@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-12 09:08 ICT
+Updated: 2026-12-12 09:17 ICT
 
 Branch: develop
 
@@ -27,14 +27,14 @@ Branch: develop
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
 ## เป้าหมาย
-M7 ปิดแล้ว; natural Portal expiry เก็บหลักฐานแล้ว 2026-12-12 (Wi-Fi HTTP 302 Login Required) รอ commit
+M6/M7 ปิดครบไม่มีข้อค้าง (Portal expiry จริง + recovery ผ่าน 2026-12-12, PR #10 merge แล้ว b16b517); งานถัดไป M8
 
 ## ขั้นต่อไป
 1. M8: ออกแบบรายละเอียดก่อนเขียนโค้ด (protocol แอป↔Helper, ที่เก็บ state rollback, เกณฑ์ auto-rollback, Safety จำกัดสิทธิ์ Helper ต่อ GUID) แล้วทำ Spike ว่า SetIpInterfaceEntry จาก Helper ได้ผลจริง
-2. commit หลักฐาน Portal expiry + recovery แล้ว PR develop → main
+2. (ว่าง; M6/M7 ไม่มีข้อค้างแล้ว)
 
 ## สถานะ
-- 2026-12-12 ผู้ใช้ Login Portal ใหม่ รันสคริปต์ซ้ำ: ทั้งสองการ์ด not_detected + Internet OK = recovery จริงผ่าน; ภาพก่อน/หลังใน docs/screenshots (m6-portal-expiry-live-before.png / m6-portal-expiry-live.png); ข้อค้าง M6 ปิดครบ (ยังไม่ commit)
+- 2026-12-12 ผู้ใช้ Login Portal ใหม่ รันสคริปต์ซ้ำ: ทั้งสองการ์ด not_detected + Internet OK = recovery จริงผ่าน; ภาพก่อน/หลังใน docs/screenshots (m6-portal-expiry-live-before.png / m6-portal-expiry-live.png); ข้อค้าง M6 ปิดครบ; commit d1f2740 และ PR #10 (https://github.com/iE4rthDEV/twinether/pull/10) merge เข้า main แล้ว (b16b517); develop ff ตรง main
 - 2026-12-12 Portal expiry จริงผ่าน: Wi-Fi=HTTP 302 Login Required, Ethernet=HTTP 200 ไม่พบ; docs/m6-acceptance-th.md เปลี่ยนเป็น Closed + สคริปต์ read-only scripts/verify-m6-portal-expiry.mjs + ภาพ docs/screenshots/m6-portal-expiry-live.png (ยังไม่ commit); verify-m6-live.mjs fail ตอนนี้เพราะคาดว่าทุกการ์ด not_detected ซึ่งเป็นผลจาก Wi-Fi หมดอายุ ไม่ใช่บั๊ก
 - 2026-12-11 23:47 npm run build:win ผ่าน: dist/twinether-0.1.0-setup.exe (NSIS x64, ~124MB, ไม่ sign) และ network-agent.exe อยู่ใน resources; config electron-builder/Path Resolution (process.resourcesPath) มีอยู่แล้ว; 
 - 2026-12-11 23:55 ติดตั้ง silent (/S, per-user ไม่ใช้ Admin) ที่ %LOCALAPPDATA%\Programs\twinether แล้ว; รันด้วย PATH ตัด Node/Rust (หาไม่เจอ) Agent ถูกเรียกจาก resources\network-agent.exe และไม่มี process ค้างหลังปิดหน้าต่าง; 
@@ -62,6 +62,7 @@ M7 ปิดแล้ว; natural Portal expiry เก็บหลักฐา�
 - เอกสาร UX/UI: docs/ux-refresh-th.md; ภาพล่าสุด docs/screenshots/theme-switch-light.png และ theme-switch-dark.png
 
 ## งานที่เสร็จแล้ว
+- 2026-12-12 ปิดข้อค้างสุดท้ายของ M6: Portal expiry จริง (Wi-Fi 302 Login Required) + recovery หลัง Login ผ่าน; PR #10 merge เข้า main แล้ว
 - 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ครบ; ตัด overnight soak: ปิด M3/Release 1 ในเอกสาร; PR #7 (https://github.com/iE4rthDEV/twinether/pull/7) merge แล้ว พร้อม CLAUDE.md (ไม่ใส่ Generated with Claude Code ใน PR, ไม่ใส่ Co-Authored-By ใน commit)
 - 2026-12-11 ปิดรอบ M6: Packet Loss/Captive Portal/Event Log ส่งขึ้น develop และ PR #6 merge เข้า main แล้ว (https://github.com/iE4rthDEV/twinether/pull/6); Node57/Rust30, lint/typecheck/build/package, controlled TCP/UI/axe และ Ethernet+Wi-Fi live ผ่าน; ข้อค้างจริงอยู่ใน การตัดสินใจ
 - 2026-12-08 เขียน docs/m4-walkthrough-th.md และ m5-walkthrough-th.md จากโค้ดจริง + ลิงก์ใน README; commit e6afd2f และ merge เข้า main ผ่าน PR #5 แล้ว

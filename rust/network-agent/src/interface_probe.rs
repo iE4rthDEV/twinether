@@ -10,6 +10,8 @@ pub struct Outcome<T> {
     pub reason: &'static str,
     pub value: Option<T>,
     pub route_epoch: u64,
+    pub classification: &'static str,
+    pub source_ip: Option<String>,
 }
 
 fn classify(
@@ -43,19 +45,26 @@ fn classify(
 fn finish<T>(outcome: &mut Outcome<T>, result: io::Result<T>, stable: bool, current: bool) {
     outcome.value = None;
     if !current {
+        outcome.classification = "unknown";
         outcome.status = "unknown";
         outcome.reason = "session_changed";
     } else if !stable {
+        outcome.classification = "unknown";
         outcome.status = "unknown";
         outcome.reason = "route_changed";
     } else {
         match result {
             Ok(value) => {
+                outcome.classification = "success";
                 outcome.status = "ok";
                 outcome.reason = "interface_bound";
                 outcome.value = Some(value);
             }
             Err(error) => {
+                outcome.classification = network_probe::failure::classification(&error);
+                if let Some(reason) = network_probe::failure::reason(&error) {
+                    outcome.reason = reason;
+                }
                 outcome.status = if matches!(
                     error.kind(),
                     io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
@@ -83,6 +92,8 @@ pub fn run<T>(
         reason: "awaiting_probe",
         value: None,
         route_epoch: routes::epoch(),
+        classification: "unknown",
+        source_ip: None,
     };
     if !current() {
         outcome.reason = "session_changed";
@@ -115,6 +126,7 @@ pub fn run<T>(
         return outcome;
     }
     let source = source.unwrap();
+    outcome.source_ip = Some(source.to_string());
     let index = index.unwrap();
     let server = adapter
         .unwrap()
@@ -149,6 +161,10 @@ pub fn run<T>(
             answer.addresses[0]
         }
         result => {
+            outcome.classification = match &result {
+                Ok(_) => "network_failure",
+                Err(error) => network_probe::failure::classification(error),
+            };
             outcome.status = match result {
                 Err(error)
                     if matches!(
@@ -221,6 +237,8 @@ mod tests {
             reason: "request_failed",
             value: None,
             route_epoch: 0,
+            classification: "unknown",
+            source_ip: None,
         };
         finish(&mut outcome, Ok(20), true, true);
         assert_eq!((outcome.status, outcome.value), ("ok", Some(20)));

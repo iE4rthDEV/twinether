@@ -3,11 +3,22 @@ import {
   backendChannels,
   type BackendApi,
   type BackendStatus,
+  type AutoFailoverStatus,
   type InternetRouteChanged,
   type TrafficUpdate
 } from '../shared/backend'
 
 const backend: BackendApi = {
+  startAutoFailover: (pair) => ipcRenderer.invoke(backendChannels.autoStart, pair),
+  stopAutoFailover: () => ipcRenderer.invoke(backendChannels.autoStop),
+  getAutoFailoverStatus: () => ipcRenderer.invoke(backendChannels.autoStatus),
+  recoverAutoFailover: () => ipcRenderer.invoke(backendChannels.autoRecover),
+  onAutoFailoverChanged(listener) {
+    const receive = (_event: Electron.IpcRendererEvent, status: AutoFailoverStatus): void =>
+      listener(status)
+    ipcRenderer.on(backendChannels.autoChanged, receive)
+    return () => ipcRenderer.removeListener(backendChannels.autoChanged, receive)
+  },
   getCaptivePortal: (sessionId, id) =>
     ipcRenderer.invoke(backendChannels.captivePortal, sessionId, id),
   getInternetHealth: (sessionId, id) =>

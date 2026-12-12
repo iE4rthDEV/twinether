@@ -1,6 +1,7 @@
 pub mod binding;
 pub mod captive;
 pub mod dns;
+pub mod failure;
 pub mod http;
 pub mod routes;
 
@@ -109,11 +110,20 @@ impl Client {
             )
             .map_err(|error| {
                 if Instant::now() >= deadline {
-                    io::Error::new(io::ErrorKind::TimedOut, "TLS deadline expired")
+                    failure::remote(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "TLS deadline expired",
+                    ))
                 } else {
                     match error {
                         native_tls::HandshakeError::Failure(error) => {
-                            io::Error::other(format!("TLS handshake failed: {error}"))
+                            let remote = failure::remote_chain(&error);
+                            let error = io::Error::other(format!("TLS handshake failed: {error}"));
+                            if remote {
+                                failure::remote(error)
+                            } else {
+                                error
+                            }
                         }
                         native_tls::HandshakeError::WouldBlock(_) => {
                             io::Error::new(io::ErrorKind::WouldBlock, "TLS handshake would block")
@@ -125,8 +135,15 @@ impl Client {
             tls,
             "GET / HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\nAccept: text/plain\r\nAccept-Encoding: identity\r\nUser-Agent: TwinEther/0.1\r\n\r\n"
         )?;
-        tls.flush()?;
-        http::read_public_ip(&mut tls)?;
+        tls.flush().map_err(failure::transport)?;
+        http::read_public_ip(&mut tls).map_err(|error| {
+            // Parsing/body rejection is tagged in http.rs; raw transport IO is classified here.
+            if failure::classification(&error) == "network_failure" {
+                error
+            } else {
+                failure::transport(error)
+            }
+        })?;
         Ok(started.elapsed().as_millis() as u32)
     }
 }

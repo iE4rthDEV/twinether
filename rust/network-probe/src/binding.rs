@@ -111,7 +111,9 @@ pub fn connect(
     let socket = Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP))?;
     set_interface(&socket, index)?;
     socket.bind(&SocketAddrV4::new(source, 0).into())?;
-    socket.connect_timeout(&destination.into(), timeout)?;
+    socket
+        .connect_timeout(&destination.into(), timeout)
+        .map_err(crate::failure::connect)?;
     let stream: TcpStream = socket.into();
     if stream.local_addr()?.ip() != source {
         return Err(io::Error::other(
@@ -153,13 +155,13 @@ impl DeadlineStream {
 impl Read for DeadlineStream {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         self.stream.set_read_timeout(Some(self.remaining()?))?;
-        self.stream.read(buffer)
+        self.stream.read(buffer).map_err(crate::failure::transport)
     }
 }
 impl Write for DeadlineStream {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
         self.stream.set_write_timeout(Some(self.remaining()?))?;
-        self.stream.write(buffer)
+        self.stream.write(buffer).map_err(crate::failure::transport)
     }
     fn flush(&mut self) -> io::Result<()> {
         self.stream.flush()

@@ -18,6 +18,9 @@ win:
       arch: [x64]
   executableName: TwinEther
 nsis:
+  perMachine: true
+  oneClick: false
+  allowElevation: true
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}

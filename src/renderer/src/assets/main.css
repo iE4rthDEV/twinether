@@ -1681,6 +1681,38 @@ h1 {
 .app-tooltip-arrow {
   fill: var(--tooltip-bg);
 }
+.auto-panel {
+  margin-bottom: 20px;
+  padding: 20px;
+  display: grid;
+  gap: 12px;
+}
+.auto-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+}
+.auto-controls label {
+  display: grid;
+  gap: 6px;
+}
+.auto-controls select {
+  min-width: 180px;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--solid);
+  color: var(--ink);
+  font: inherit;
+}
+.auto-events {
+  max-height: 240px;
+  overflow: auto;
+  padding-left: 20px;
+  font-size: 13px;
+}
 @container traffic (max-width: 560px) {
   .health-bento {
     grid-template-columns: repeat(2, minmax(0, 1fr));

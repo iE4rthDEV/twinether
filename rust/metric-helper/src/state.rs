@@ -5,7 +5,8 @@ use std::{collections::HashSet, fs, io, path::Path};
 pub const VERSION: u64 = 1;
 const MAX_ROWS: usize = 16;
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Row {
     pub guid: String,
     pub metric: u32,

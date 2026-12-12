@@ -30,13 +30,13 @@ pub fn query(
     let request = question(id, hostname)?;
     let socket = binding::udp_socket(source, index)?;
     socket.set_write_timeout(Some(TIMEOUT))?;
-    socket.connect(server)?;
+    socket.connect(server).map_err(crate::failure::transport)?;
     if binding::route_index(Some(source), index, *server.ip())? != index {
         return Err(io::Error::other(
             "DNS route did not retain the selected interface",
         ));
     }
-    socket.send(&request)?;
+    socket.send(&request).map_err(crate::failure::transport)?;
     let deadline = Instant::now() + TIMEOUT;
     let mut buffer = [0u8; 4096];
     loop {
@@ -45,10 +45,12 @@ pub fn query(
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
+            return Err(crate::failure::remote(io::ErrorKind::TimedOut.into()));
         }
         socket.set_read_timeout(Some(remaining))?;
-        let bytes = socket.recv(&mut buffer)?;
+        let bytes = socket
+            .recv(&mut buffer)
+            .map_err(crate::failure::transport)?;
         if let Some(answer) = response(&buffer[..bytes], id, hostname) {
             return Ok(answer);
         }

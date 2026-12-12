@@ -41,6 +41,8 @@ import { DiagnosticsStatus } from './diagnostics-status'
 import { RoutePanel } from './route-panel'
 import { useRouteControl } from './use-route-control'
 import { adapterRoute } from '../lib/route-control'
+import { useAutoFailover } from './use-auto-failover'
+import { AutoFailoverPanel } from './auto-failover-panel'
 
 const types = { wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Other' }
 export type WorkspaceSection = 'overview' | 'adapters' | 'events'
@@ -56,7 +58,9 @@ export function NetworkAdapters({
   const internetHealth = useInternetHealth(monitor.monitoredIds, monitor.sessionId)
   const captivePortal = useCaptivePortal(monitor.monitoredIds, monitor.sessionId)
   const reducedMotion = useReducedMotion()
-  const route = useRouteControl()
+  const auto = useAutoFailover()
+  const routeState = useRouteControl()
+  const route = { ...routeState, busy: routeState.busy || auto.locked || auto.busy }
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const monitoring = monitor.monitoredIds.length > 0
   const [result, setResult] = useState<{ round: number; adapters: NetworkInterface[] | null }>()
@@ -130,7 +134,7 @@ export function NetworkAdapters({
     },
     monitor.sessionStartedAt
   )
-  const selectionLocked = selection === null || saving || monitor.busy || monitoring
+  const selectionLocked = selection === null || saving || monitor.busy || monitoring || auto.locked
   const monitoringCandidates = [...primaryAdapters, ...systemAdapters]
     .filter((adapter) => selection?.includes(adapter.id))
     .map((adapter) => adapter.id)
@@ -370,6 +374,12 @@ export function NetworkAdapters({
               {selectionError}
             </p>
           )}
+          <AutoFailoverPanel
+            auto={auto}
+            adapters={adapters}
+            route={route.status}
+            monitoredIds={monitor.monitoredIds}
+          />
           <RoutePanel
             route={route}
             adapters={adapters}

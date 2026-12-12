@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-12 11:00 ICT
+Updated: 2026-12-12 10:40 ICT
 
 Branch: develop
 
@@ -27,34 +27,29 @@ Branch: develop
 - Lore นี้ track ใน repo ตามผู้ใช้ ใช้ path สัมพัทธ์; รวม/ตัดข้อซ้ำหรือประวัติเก่าที่ไม่กระทบงานได้; GNU runner ใช้ scripts/dlltool-lld.rs + Rust bundled lld-link (ต้องมี LIBRARY จาก -D) ไม่แก้ PATH/toolchain ถาวร
 
 ## เป้าหมาย
-M6/M7 ปิดครบไม่มีข้อค้าง; M8 อยู่ช่วงออกแบบ: Spike + design doc + การตัดสินประเด็นเปิด merge เข้า main แล้ว (PR #11 6f3e290, PR #12 d23dcb1; develop ff ตรง main) Helper exe สร้างแล้ว (rust/metric-helper, protocol = arg + last-result.json) ผ่านเทส Admin จริง ยังไม่ commit; ต่อกับแอปแล้ว (main route-control.ts + IPC + UI หน้าการ์ดเครือข่าย, เทส mock ผ่าน) E2E จริงผ่าน 2026-12-12 (RouteControl ตัวจริง→PowerShell RunAs→Helper: switch/ปฏิเสธซ้ำขณะค้าง/restore คืนค่าเดิมครบ) build:win ผ่าน+ติดตั้งแล้ว (แอปค้างติดตั้งใน %LOCALAPPDATA%\Programs\twinether) และคลิกจริงผ่านแอปที่ติดตั้งผ่าน (scripts/verify-m8-app-click.mjs accept: ตั้ง→ป้ายย้าย→คืนค่า→กลับ 20/100); "ปฏิเสธ UAC" จริงผ่านแล้วหลังแก้บั๊ก (triage แล้ว: Start-Process ซ่อนรหัส Win32 → เปลี่ยนเป็น Process.Start + เดิน exception chain, เพิ่ม UAC_TIMEOUT, เทสรวม 19 ข้อ/npm test 76); ติดตั้งตัวที่แก้แล้วใน %LOCALAPPDATA%\Programs\twinether; รัน `accept` ซ้ำหลังแก้แล้วผ่าน (exit code ผ่าน Process.Start ถูกต้อง, ตั้ง→คืนค่ากลับ 20/100)
+M6/M7 ปิดครบ; M8 Manual Switch ส่งมอบแล้ว: Spike + design + Helper (rust/metric-helper) + ต่อแอป (route-control.ts, IPC, UI หน้าการ์ดเครือข่าย) merge เข้า main แล้ว (PR #11 6f3e290, #12 d23dcb1, #13 0db4c9d; develop ff ตรง main); ทดสอบจริงผ่านครบ ทั้ง Admin จริง, แอปที่ติดตั้ง (คลิกจริง กด Yes/No) และ npm test 76 / helper test 22; ข้อจำกัดที่ยังเหลือ: ถอดสายจริง, หลาย Interface พร้อมกัน (เครื่องนี้มี 2)
 
 ## ขั้นต่อไป
-1. M8: ตัดสินประเด็นเปิดแล้วโดยพี่ตามที่ผู้ใช้มอบ (docs/m8-design-th.md "ประเด็นที่ตัดสินแล้ว", merge แล้ว): ยกเฉพาะเส้นที่ไม่ได้เลือกให้ห่าง ≥50 ไม่ลด/ไม่แตะเส้นที่เลือก, เฉพาะ Physical+default route+Connected, ไม่ทำ nonce รอบแรก แต่ state ใน %ProgramData% ACL Admin-only และรับ GUID อย่างเดียว, ยอมรับความเสี่ยง Helper ใน per-user install; Helper ทำแล้ว (`npm run test:helper` 22 ผ่าน; Admin จริงผ่านทั้ง squat/junction/switch/restore/ฆ่ากลางทาง/state เสีย); ต่อแอปแล้ว (รายละเอียด docs/m8-design-th.md "การต่อเข้ากับแอป"): `src/main/route-control.ts` (status ไม่ยกสิทธิ์, set-primary/restore ผ่าน PowerShell RunAs, อ่านสถานะจริงซ้ำเสมอ, ตรวจ SHA-256), IPC 3 ช่อง, UI ปุ่ม+แผงยืนยัน+กู้ state ค้าง; เทส `npm test` 72 ผ่าน (รวม route-control 15), `node scripts/verify-m8-ui.mjs` (`npm run test:route-ui`) ผ่าน, verify-m6-ui ผ่านเหมือนเดิม; ต่อไป: commit/PR (ทดสอบที่ค้างทั้งหมดของ M8 ที่ทำได้บนเครื่องนี้ผ่านแล้ว ยกเว้นถอดสายจริงและหลาย Interface พร้อมกัน)
-2. ข้อควรทำใน design/UX: ข้อความ Confirm ต้องบอกว่า Connection เดิมอยู่เส้นเดิม ย้ายเฉพาะ Connection ใหม่; แอปอ่าน Metric จริงตอนเปิดและเป็นระยะ (ค่า runtime ถูก Adapter reset ล้างได้); ถอดสายจริงยังไม่ได้ทดสอบ; Spike Admin ครั้งต่อไปต้องขออนุญาตใหม่ทุกครั้ง
+1. M9 Auto Failover (brief section M9): ใช้ Health ช่วงที่ 1 เป็นเงื่อนไข + กลไกสลับของ M8; ต้องมี Hysteresis กันสลับไปมา; ข้อจำกัดที่พิสูจน์แล้วใน M8: Metric ย้ายเฉพาะ Connection ใหม่ (Connection เดิมไม่ย้ายเส้น) และค่า Metric เป็น runtime ที่ Adapter reset ล้างได้ → ต้องอ่านค่าจริงเสมอ; auto-rollback ตาม Internet probe ต้องวัดจากฝั่งแอป (เสี่ยง UAC ซ้ำ ต้องออกแบบก่อน)
+2. แอปติดตั้งค้างอยู่ที่ %LOCALAPPDATA%\Programs\twinether (ถอด: `Uninstall TwinEther.exe /S`); ทดสอบ Metric/Admin ครั้งต่อไปต้องขออนุญาตใหม่ทุกครั้ง; สคริปต์คลิกจริง `node scripts/verify-m8-app-click.mjs <dir> decline|accept`
 
 ## สถานะ
-- 2026-12-12 M8 Spike ครบ (ผู้ใช้กด UAC 2 รอบ, คืนค่าเดิมครบ): docs/m8-design-th.md (ร่าง) + rust/metric-spike (list/set/set-auto/restore/best; `node scripts/rust-runner.mjs metric-spike test` 3 ผ่าน). เครื่องนี้: Wi-Fi ifIndex2 `{0664F5DE}` metric 10/10 = เส้นหลัก (effective 20), Ethernet ifIndex15 `{CA2D5470}` 50/50 (effective 100) ทั้งคู่ manual; เคยเขียน label สลับกันแล้วแก้ (ต้องแมปชื่อจาก Discovery ห้ามเดา). พิสูจน์แล้ว: SitePrefixLength=0 ไม่จำเป็น, GetBestRoute2 ชี้ 2→15→2 ตามสลับ/คืน, restore automatic=true ถูก, Socket เดิมยังใช้ได้หลังสลับ, ping สะดุด ~1s ต่อช่วง (413 ping/4 timeout). รอบเพิ่มผ่านครบ: โหลดหนัก 215MB ไม่สะดุด (Connection เดิมอยู่เส้นเดิม ย้ายเฉพาะ Connection ใหม่), Disable Adapter ระหว่างสลับ, ฆ่ากระบวนการกลางทางแล้วกู้ด้วย --pending/--restore, state เสียถูกปฏิเสธ; เจอ+แก้บั๊ก restore เติม default/ทับ state ค้าง (triage แล้ว, test 5 ผ่าน); พบ Metric เป็น runtime (ไม่อยู่ Registry, Disable/Enable ทำให้ manual 50 เป็น auto 25) ต้องอ่านค่าจริงเสมอ รายละเอียดใน docs/m8-design-th.md (ยังไม่ commit)
-- 2026-12-12 ผู้ใช้ Login Portal ใหม่ รันสคริปต์ซ้ำ: ทั้งสองการ์ด not_detected + Internet OK = recovery จริงผ่าน; ภาพก่อน/หลังใน docs/screenshots (m6-portal-expiry-live-before.png / m6-portal-expiry-live.png); ข้อค้าง M6 ปิดครบ; commit d1f2740 และ PR #10 (https://github.com/iE4rthDEV/twinether/pull/10) merge เข้า main แล้ว (b16b517); develop ff ตรง main
-- 2026-12-12 Portal expiry จริงผ่าน: Wi-Fi=HTTP 302 Login Required, Ethernet=HTTP 200 ไม่พบ; docs/m6-acceptance-th.md เปลี่ยนเป็น Closed + สคริปต์ read-only scripts/verify-m6-portal-expiry.mjs + ภาพ docs/screenshots/m6-portal-expiry-live.png (ยังไม่ commit); verify-m6-live.mjs fail ตอนนี้เพราะคาดว่าทุกการ์ด not_detected ซึ่งเป็นผลจาก Wi-Fi หมดอายุ ไม่ใช่บั๊ก
-- 2026-12-11 23:47 npm run build:win ผ่าน: dist/twinether-0.1.0-setup.exe (NSIS x64, ~124MB, ไม่ sign) และ network-agent.exe อยู่ใน resources; config electron-builder/Path Resolution (process.resourcesPath) มีอยู่แล้ว; 
-- 2026-12-11 23:55 ติดตั้ง silent (/S, per-user ไม่ใช้ Admin) ที่ %LOCALAPPDATA%\Programs\twinether แล้ว; รันด้วย PATH ตัด Node/Rust (หาไม่เจอ) Agent ถูกเรียกจาก resources\network-agent.exe และไม่มี process ค้างหลังปิดหน้าต่าง; 
-- verify-m6-live.mjs ชี้ตัวติดตั้งผ่าน (2 การ์ด Internet OK/Portal ไม่พบ/Loss 0/10, ไม่มี page error); เขียน docs/m7-acceptance-th.md (ยังไม่ commit); 
-- Wi-Fi disconnect บนตัวติดตั้งผ่าน (scripts/verify-m7-wifi-drop.mjs ใหม่ ยังไม่ commit; Ethernet ไม่ดับ, ต่อกลับ OK, ไม่มี process ค้าง); 
-- Ethernet disconnect (ผู้ใช้ถอดสายเอง) ผ่านบนตัวติดตั้ง: Offline ใน ~13s, Wi-Fi ไม่กระทบ, เสียบกลับแล้ว OK, ไม่มี process ค้าง (scripts/verify-m7-ethernet-drop.mjs ใหม่ ยังไม่ commit); 
-- DNS failure ผ่านบนตัวติดตั้ง (บล็อก port 53 เฉพาะ Agent ผ่าน Firewall rule ชั่วคราว, UAC กดโดยผู้ใช้): DNS ไม่ตอบ/Internet Timeout ไม่ใช่ Offline, ปลดแล้วกลับ OK, rule เหลือ 0; scripts/verify-m7-dns-block.mjs ใหม่ (ยังไม่ commit); 
-- Uninstall ผ่าน (/S, exit 0, ลบ dir+registry+shortcut, ไม่มี process ค้าง; เหลือ %APPDATA%\twinether กับ Local\twinether-updater ตั้งใจไม่ลบ); ตอนนี้แอปไม่ได้ติดตั้งแล้ว; 
-- commit d165865 push develop และเปิด PR #8 (https://github.com/iE4rthDEV/twinether/pull/8) และ merge เข้า main แล้ว (218be71); develop sync ตรง main; PR #9 (ปิด M7 พร้อมข้อจำกัด) merge เข้า main แล้ว (bf93589) และ develop sync ตรง main; checklist M7 ใน brief อัปเดตแล้ว (VM สะอาด + Portal expiry จริงยังไม่ติ๊ก), uninstall, VM สะอาด (ไม่ทำ)
-- 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ใช้งานครบ (ปิด M3/Release 1); overnight soak ตัดทิ้งเพราะต้องปิดคอม ไม่นับเป็นข้อค้าง; docs/README/brief อัปเดตแล้ว; PR #7 merge เข้า main (56a303a) แล้ว; develop sync จาก main และ push แล้ว ตรง origin พร้อมเริ่มงานถัดไป
+- 2026-12-12 10:39 main = 0db4c9d (PR #13 merge); develop ff ตรง main ที่ 0db4c9d (ahead origin/develop 3 commit ที่ merge ไปแล้ว ยังไม่ push; มีแต่ lore ที่แก้ในเครื่อง ยังไม่ commit)
+- M6: Portal expiry จริง (Wi-Fi 302 Login Required) + recovery ผ่าน ปิดแล้ว; M7: ตัวติดตั้ง/ถอน/ตัด PATH/ถอดสาย/DNS block ผ่านแล้ว (ยอมรับว่าไม่ทดสอบ VM สะอาด)
+- M8: Helper + แอป + แพ็กใน installer ผ่านครบ; npm test 76 / helper test 22 / UI mock M8+M6 ผ่าน; แอปที่ติดตั้งคลิกจริง Yes/No ผ่าน; Metric เครื่องนี้กลับค่าเดิม (Wi-Fi ifIndex2 10/10, Ethernet ifIndex15 50/50, manual ทั้งคู่)
+- ค้างอยู่: ถอดสายจริง, สลับหลาย Interface พร้อมกัน (เครื่องนี้มี 2); lint มี error 15 รายการเดิมใน .claude/worktrees/lore-twinether-12034c (นอกโค้ดโปรเจกต์)
 
 ## ไฟล์ที่แตะ
-- docs/m7-acceptance-th.md: หลักฐาน M7 (ใหม่)
-- README.md, docs/m3-m5-acceptance-th.md, docs/m6-acceptance-th.md, docs/project-brief-th-v2.md: สถานะ M3 one-week/overnight soak
+- rust/metric-helper/: Helper Admin (plan/state/win/main), rust/metric-spike/: Spike อ้างอิง
+- src/main/route-control.ts, src/shared/backend.ts, src/preload/index.ts, src/main/index.ts: IPC เรียก Helper
+- src/renderer/src/{components/route-panel.tsx,use-route-control.ts,lib/route-control.ts}: UI + ข้อความไทย
+- docs/m8-design-th.md: ออกแบบ/ข้อค้นพบ/หลักฐานทดสอบ M8; tests/route-control.test.mjs, scripts/verify-m8-*.mjs
 
 ## คำสั่งที่ใช้บ่อย
 - npm run spike:binding -- --list / --all --repeat 3 / --interface <GUID>: M5 CLI; CLI flag ยัง pending แบบ hardcoded; ผลตรวจ Gate จริงดู docs/m3-m5-acceptance-th.md
 - npm run test:binding / test:probe / test:agent: CLI 5 / Shared Core 15 / Agent 10 tests; npm runner จัด GNU Toolchain adapter ให้อัตโนมัติ
 - npm run test:ui: build + Edge mock UI/lifecycle/axe; npm run test:live: ตรวจ package M6 สองการ์ดจริง/configแยก
+- M8: `npm run build:helper` (build + hash), `npm run test:helper` (22), `npm run test:route-ui` (UI mock); คลิกจริง `node scripts/verify-m8-app-click.mjs "C:/Users/iE4rthS/AppData/Local/Programs/twinether" decline|accept` (เปลี่ยน Metric จริง ต้องขออนุญาตก่อนทุกครั้ง); อ่านสถานะ `...\resources\metric-helper.exe status`
 - npm run dev: เปิดแอประหว่างพัฒนา
 - npm run lint / npm test: ตรวจโค้ดและ Node tests
 - npm run build:unpack: build Agent + typecheck + renderer + Windows x64 unpacked; npm runner หา Cargo ให้
@@ -63,6 +58,7 @@ M6/M7 ปิดครบไม่มีข้อค้าง; M8 อยู่ช
 - เอกสาร UX/UI: docs/ux-refresh-th.md; ภาพล่าสุด docs/screenshots/theme-switch-light.png และ theme-switch-dark.png
 
 ## งานที่เสร็จแล้ว
+- 2026-12-12 M8 Manual Switch: Helper + ต่อแอป + ทดสอบ Admin/แอปติดตั้งจริง (กด Yes/No) + แก้บั๊ก UAC cancel; PR #11, #12, #13 merge เข้า main แล้ว (0db4c9d)
 - 2026-12-12 M8 Spike + design doc: พิสูจน์สลับเส้น/Rollback/กู้หลังถูกฆ่า/โหลดหนักบนเครื่องจริง และแก้บั๊ก rollback state; PR #11 merge เข้า main แล้ว (6f3e290)
 - 2026-12-12 ปิดข้อค้างสุดท้ายของ M6: Portal expiry จริง (Wi-Fi 302 Login Required) + recovery หลัง Login ผ่าน; PR #10 merge เข้า main แล้ว
 - 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ครบ; ตัด overnight soak: ปิด M3/Release 1 ในเอกสาร; PR #7 (https://github.com/iE4rthDEV/twinether/pull/7) merge แล้ว พร้อม CLAUDE.md (ไม่ใส่ Generated with Claude Code ใน PR, ไม่ใส่ Co-Authored-By ใน commit)

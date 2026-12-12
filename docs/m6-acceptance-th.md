@@ -42,7 +42,7 @@ M3 one-week ผู้ใช้ยืนยันเมื่อ 2026-12-11 ว�
 
 ## ข้อจำกัดการตรวจรับที่ยังเปิด
 
-- **Pending — natural Portal expiry:** ต้องเห็น Wi-Fi หอหมดอายุจริงแล้ว Redirect และ Login Required; current live network ตอบ expected content จึงใช้ยืนยันเคสนี้ไม่ได้ ห้ามถือว่า controlled server คือหลักฐานเครือข่ายหอจริง
+- **Closed — natural Portal expiry (2026-12-12):** Wi-Fi หอหมดอายุจริง; `scripts/verify-m6-portal-expiry.mjs` (read-only, ไม่ Login/ไม่แตะเครือข่าย) บน `dist/m6-diagnostics/win-unpacked` เห็นการ์ด Wi-Fi = Captive Portal `HTTP 302` → Login Required (Internet Probe Failed, Gateway เข้าถึงไม่ได้, Loss Unknown 8/8) ขณะที่ Ethernet = HTTP 200 ไม่พบ Portal และ Internet OK แยกตาม Interface ถูกต้อง; ภาพ `docs/screenshots/m6-portal-expiry-live.png` (local); หลังผู้ใช้ Login Portal ใหม่ รันสคริปต์ซ้ำ: ทั้งสองการ์ด HTTP 200 ไม่พบ Portal และ Internet OK (recovery จริงผ่าน); ภาพก่อน Login `m6-portal-expiry-live-before.png`, หลัง Login `m6-portal-expiry-live.png` (local)
 - Event Log ข้ามวันผ่านด้วย logical-time stress ไม่ใช่ literal overnight soak; Literal overnight soak ผู้ใช้ตัดสินใจ 2026-12-11 ว่าทำไม่ได้ (ต้องปิดคอมพิวเตอร์) จึงไม่เก็บหลักฐานนี้ และไม่นับเป็นข้อค้าง
 - ไม่ Login/logout Portal หรือเปลี่ยนระบบเครือข่ายเพื่อบังคับ expiry แทนผู้ใช้
 

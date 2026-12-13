@@ -1,6 +1,6 @@
 # M5 — ตรวจ Internet ผ่านแต่ละ interface จริง
 
-เปิด TwinEther เลือก adapter แล้วกด **เริ่มติดตาม** (Start monitoring) การ์ด Internet Health จะตรวจทุกการ์ดที่เลือกและ connected แยกกัน การ์ดละสองขั้น: resolve `api.ipify.org` ผ่าน DNS server ของการ์ดนั้น แล้วเปิด HTTPS ไปที่ endpoint นั้นผ่านการ์ดเดิม ถ้าผ่านจะได้ **Internet OK** พร้อม HTTPS Latency ไม่ต้องใช้สิทธิ์ Admin ผลตรวจรับกับสอง ISP อยู่ที่ [ตรวจรับ M3–M5](m3-m5-acceptance-th.md) หัวข้อ M5 completion
+เปิด TwinEther เลือก adapter แล้วกด **เริ่มติดตาม** (Start monitoring) การ์ด Internet Health จะตรวจทุกการ์ดที่เลือกและ connected แยกกัน การ์ดละสองขั้น: resolve `api.ipify.org` ผ่าน DNS server ของการ์ดนั้น แล้วเปิด HTTPS ไปที่ endpoint นั้นผ่านการ์ดเดิม ถ้าผ่านจะได้ **Internet OK** พร้อม HTTPS Latency ไม่ต้องใช้สิทธิ์ Admin ผลตรวจรับกับสอง ISP อยู่ที่ [ตรวจรับ M3–M5](../acceptance/m3-m5-acceptance-th.md) หัวข้อ M5 completion
 
 ## ปัญหาหลัก: Windows ชอบส่งออกทาง Default Route
 

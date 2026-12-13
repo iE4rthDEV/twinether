@@ -1,16 +1,11 @@
 # CLAUDE.md
 
-## UAC / ขั้นตอนที่ผู้ใช้ต้องกดเอง
+@AGENTS.md
 
-- ก่อนเปิด UAC **ทุกครั้ง** ให้ถามผู้ใช้ก่อนว่า "พร้อมกดไหม" และรอคำตอบว่าพร้อมแล้วจึงเปิด ห้ามเปิดต่อทันทีจากการแจ้งขั้นตอน (ผู้ใช้สั่ง 2026-12-12)
-- ในคำถามต้องระบุให้ชัดว่าเป็นขั้นตอนไหน ต้องกด Yes หรือ No และถ้าเป็นเคสตอบช้าต้องรอกี่นาทีก่อนกด เพื่อไม่ให้สับสนกับรอบก่อน
-- การอนุญาตทดสอบ Metric/Firewall ไม่เท่ากับความพร้อมกด UAC ในขณะนั้น ต้องเช็คความพร้อมแยกทุกหน้าต่าง รวมการติดตั้งและสคริปต์ทดสอบ
+## Pull Requests
 
-## Pull Request
+- Do not add `🤖 Generated with [Claude Code](https://claude.com/claude-code)` to the end of a PR body (user instruction from 2026-12-11).
 
-- ห้ามใส่บรรทัด `🤖 Generated with [Claude Code](https://claude.com/claude-code)` ท้าย PR body (ผู้ใช้สั่งเมื่อ 2026-12-11)
-- Title อังกฤษแบบ Conventional Commit; body ไทย/ศัพท์เทคนิคอังกฤษ: สรุปสั้น + Changes/Validation/Remaining validation ตามขนาดงาน
+## Commits
 
-## Commit
-
-- ห้ามใส่บรรทัด `Co-Authored-By` ท้าย commit message (ผู้ใช้สั่งเมื่อ 2026-12-11)
+- Do not add `Co-Authored-By` to the end of a commit message (user instruction from 2026-12-11).

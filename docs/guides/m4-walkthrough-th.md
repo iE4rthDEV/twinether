@@ -1,6 +1,6 @@
 # M4 — ตรวจ Gateway และ DNS ต่อ adapter
 
-เปิด TwinEther เลือก adapter แล้วกด **เริ่มติดตาม** (Start monitoring) การ์ด Local Health จะแสดงสองบรรทัดต่อ adapter: Gateway ตอบ ping หรือไม่และใช้เวลาเท่าไร กับ DNS server ของการ์ดนั้นตอบชื่อ `example.com` ได้หรือไม่ ทั้งสองเริ่มและหยุดตาม Monitoring และตรวจเฉพาะการ์ดที่เลือก ไม่ต้องใช้สิทธิ์ Admin ผลตรวจรับจริงอยู่ที่ [ตรวจรับ M3–M5](m3-m5-acceptance-th.md)
+เปิด TwinEther เลือก adapter แล้วกด **เริ่มติดตาม** (Start monitoring) การ์ด Local Health จะแสดงสองบรรทัดต่อ adapter: Gateway ตอบ ping หรือไม่และใช้เวลาเท่าไร กับ DNS server ของการ์ดนั้นตอบชื่อ `example.com` ได้หรือไม่ ทั้งสองเริ่มและหยุดตาม Monitoring และตรวจเฉพาะการ์ดที่เลือก ไม่ต้องใช้สิทธิ์ Admin ผลตรวจรับจริงอยู่ที่ [ตรวจรับ M3–M5](../acceptance/m3-m5-acceptance-th.md)
 
 ## Gateway: ping จาก IP ของการ์ดนั้นเอง
 

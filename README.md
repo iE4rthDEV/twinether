@@ -4,7 +4,7 @@
 
 TwinEther is a personal Windows 11 desktop app for running Wi-Fi and Ethernet side by side. It starts by showing the real health of each link (adapter, gateway, DNS, internet, traffic), then grows into Speedify-style route control within what is possible without an external server.
 
-**Status:** M6 diagnostics (including real portal expiry/recovery), M7 installer, and [M8 manual switching](docs/m8-design-th.md) are delivered. [M9 Auto Failover](docs/m9-design-th.md) passes installed Admin switching, real per-interface Firewall-driven failover/failback, heartbeat/owner-loss watchdogs, and baseline restoration. Physical disconnect, sleep/resume and further negative acceptance remain pending. It adds a session-scoped elevated Helper, bounded failover/failback policy, and recovery. The M9 installer installs per-machine into Program Files with Administrator approval; the main app still runs as a normal user. M7 was not tested on a clean VM; M3 one-week validation is complete and a literal overnight soak is not planned.
+**Status:** M6 diagnostics (including real portal expiry/recovery), M7 installer, and [M8 manual switching](docs/design/m8-design-th.md) are delivered. [M9 Auto Failover](docs/design/m9-design-th.md) passes installed Admin switching, real per-interface Firewall-driven failover/failback, heartbeat/owner-loss watchdogs, and baseline restoration. Physical disconnect, sleep/resume and further negative acceptance remain pending. It adds a session-scoped elevated Helper, bounded failover/failback policy, and recovery. The M9 installer installs per-machine into Program Files with Administrator approval; the main app still runs as a normal user. M7 was not tested on a clean VM; M3 one-week validation is complete and a literal overnight soak is not planned.
 
 ## Stack
 
@@ -37,9 +37,10 @@ twinether/
 
 ## Docs
 
+- [Documentation index](docs/README.md)
 - [Project brief v2 (Thai)](docs/project-brief-th-v2.md)
-- [UX/UI refresh and validation (Thai)](docs/ux-refresh-th.md)
-- [M9 Auto Failover design and validation (Thai)](docs/m9-design-th.md)
+- [UX/UI refresh and validation (Thai)](docs/design/ux-refresh-th.md)
+- [M9 Auto Failover design and validation (Thai)](docs/design/m9-design-th.md)
 
 ## Development
 
@@ -61,8 +62,8 @@ The lockfile pins the build chain. npm overrides constrain patched versions of
 until upstream releases adopt compatible fixes. Recheck Windows packaging when
 changing these overrides.
 
-See the Thai walkthroughs for [M1](docs/m1-walkthrough-th.md), [M2](docs/m2-walkthrough-th.md),
-[M3](docs/m3-walkthrough-th.md), [M4](docs/m4-walkthrough-th.md), and [M5](docs/m5-walkthrough-th.md).
+See the Thai walkthroughs for [M1](docs/guides/m1-walkthrough-th.md), [M2](docs/guides/m2-walkthrough-th.md),
+[M3](docs/guides/m3-walkthrough-th.md), [M4](docs/guides/m4-walkthrough-th.md), and [M5](docs/guides/m5-walkthrough-th.md).
 
 ## Internet Health in the app
 
@@ -97,7 +98,7 @@ Timeouts, unexpected bodies, endpoint errors, and stale results mean Unknown.
 It never follows redirects, logs in, exposes the redirect URL, or retries unbound.
 Two bounded portal workers are separate from HTTPS/local probes and traffic.
 
-See [M6 acceptance and remaining external validation](docs/m6-acceptance-th.md).
+See [M6 acceptance and remaining external validation](docs/acceptance/m6-acceptance-th.md).
 After building the Agent, run `npm test`, `npm run test:agent`, `npm run test:probe`,
 and `npm run test:binding`. `npm run test:ui` builds the renderer and runs mock UI,
 lifecycle and accessibility checks using installed Microsoft Edge. `npm run test:live`

@@ -1179,7 +1179,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 **งานและตรวจรับ**
 
-- [x] Binding Spike สอง ISP/Public IP ต่างกัน, Source/Socket/Route checks และ Counter ประกอบ ผ่าน 18/18; Default Route LAN → Wi-Fi → LAN ผ่านเมื่อ 2026-12-05 (docs/m3-m5-acceptance-th.md)
+- [x] Binding Spike สอง ISP/Public IP ต่างกัน, Source/Socket/Route checks และ Counter ประกอบ ผ่าน 18/18; Default Route LAN → Wi-Fi → LAN ผ่านเมื่อ 2026-12-05 (docs/acceptance/m3-m5-acceptance-th.md)
 - [x] ทบทวน Runtime แล้วคง std::thread/คิวจำกัด; ไม่เพิ่ม Tokio
 - [x] Implement per-interface DNS/HTTPS, worker และ UI แยกผลตามการ์ด
 - [x] ตรวจรับ automated และ packaged สอง ISP ของ implementation ใหม่ผ่าน: Node36/36, Rust26/26, lint/typecheck/build/package และ Light/Dark
@@ -1193,7 +1193,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ### M6 — Diagnostics
 
-**สถานะ 2026-12-11:** Implement M6 ครบทั้ง Gateway Packet Loss, Captive Portal และ Event Log; automated/controlled/UI และ live สองการ์ดผ่าน ผลตรวจดู docs/m6-acceptance-th.md; ยังไม่ประกาศผ่าน DoD เครือข่ายจริงทั้งหมด เพราะยังไม่มีหลักฐาน Wi-Fi หอหมดอายุจริงแล้ว Redirect
+**สถานะ 2026-12-11:** Implement M6 ครบทั้ง Gateway Packet Loss, Captive Portal และ Event Log; automated/controlled/UI และ live สองการ์ดผ่าน ผลตรวจดู docs/acceptance/m6-acceptance-th.md; ยังไม่ประกาศผ่าน DoD เครือข่ายจริงทั้งหมด เพราะยังไม่มีหลักฐาน Wi-Fi หอหมดอายุจริงแล้ว Redirect
 
 **เป้าหมาย:** เพิ่มข้อมูลช่วยวิเคราะห์ปัญหา
 
@@ -1239,7 +1239,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ### M7 — Package (Release 2 — MVP ครบ)
 
-**สถานะ 2026-12-12:** ผู้ใช้ปิดรอบส่งมอบ M7 แล้ว: สร้างและติดตั้ง/ถอด Installer บนเครื่องพัฒนาได้ และทดสอบ Failure Scenarios ที่ทำได้บนตัวติดตั้งแล้ว ผลดู docs/m7-acceptance-th.md; **ข้อจำกัดที่ยอมรับ:** ไม่ได้ทดสอบบน VM/Windows ที่ไม่มี Node.js หรือ Rust จริง (ใช้ติดตั้งบนเครื่องพัฒนาแล้วรันด้วย PATH ที่ตัด Node/Rust แทน เพราะผู้ใช้ใช้คนเดียว); **ข้อค้างเดียว:** Captive Portal หมดอายุจริง (ข้อค้างเดิมของ M6 รอเหตุการณ์)
+**สถานะ 2026-12-12:** ผู้ใช้ปิดรอบส่งมอบ M7 แล้ว: สร้างและติดตั้ง/ถอด Installer บนเครื่องพัฒนาได้ และทดสอบ Failure Scenarios ที่ทำได้บนตัวติดตั้งแล้ว ผลดู docs/acceptance/m7-acceptance-th.md; **ข้อจำกัดที่ยอมรับ:** ไม่ได้ทดสอบบน VM/Windows ที่ไม่มี Node.js หรือ Rust จริง (ใช้ติดตั้งบนเครื่องพัฒนาแล้วรันด้วย PATH ที่ตัด Node/Rust แทน เพราะผู้ใช้ใช้คนเดียว); **ข้อค้างเดียว:** Captive Portal หมดอายุจริง (ข้อค้างเดิมของ M6 รอเหตุการณ์)
 
 **เป้าหมาย:** ติดตั้งบน Windows 11 x64 ได้โดยไม่ต้องมี Development Tool
 
@@ -1273,7 +1273,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 - **ผู้ใช้ได้:** เส้นหลักเสียแล้วสลับไปเส้นสำรองอัตโนมัติ และกลับเมื่อเส้นหลักฟื้น
 - **กลไก:** ใช้ Health จากช่วงที่ 1 เป็นเงื่อนไข และสลับด้วยกลไกของ M8
 - **ต้องออกแบบ:** Hysteresis (ต้องเสียหรือฟื้นต่อเนื่องระยะหนึ่งก่อนสลับ) เพื่อกันการสลับไปมา และแจ้งผู้ใช้ว่า Connection เดิมไม่ย้ายเส้น หากเส้นเดิมเสียต้องรอแอปเจ้าของ Connection เชื่อมต่อใหม่
-- **แบบเสนอ:** [M9 Auto Failover design](m9-design-th.md) — session Helper, Health policy, Metric สองแผน, rollback และเกณฑ์ตรวจรับ; ยังไม่ใช่ implementation หรืออนุญาตทดสอบ Admin
+- **แบบเสนอ:** [M9 Auto Failover design](design/m9-design-th.md) — session Helper, Health policy, Metric สองแผน, rollback และเกณฑ์ตรวจรับ; ยังไม่ใช่ implementation หรืออนุญาตทดสอบ Admin
 
 #### M10 — Per-app Routing
 

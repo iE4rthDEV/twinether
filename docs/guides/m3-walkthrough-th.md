@@ -1,6 +1,6 @@
 # M3 — ดู Download และ Upload ต่อ adapter
 
-เปิด TwinEther เลือก adapter แล้วกด **เริ่มติดตาม** (Start monitoring) กราฟแสดง Download และ Upload ย้อนหลังสูงสุด 5 นาที กด **หยุดติดตาม** (Stop monitoring) ก่อนเปลี่ยน adapter ที่เลือก ดูรายละเอียดหน้าตาใหม่ใน [UX/UI refresh](ux-refresh-th.md)
+เปิด TwinEther เลือก adapter แล้วกด **เริ่มติดตาม** (Start monitoring) กราฟแสดง Download และ Upload ย้อนหลังสูงสุด 5 นาที กด **หยุดติดตาม** (Stop monitoring) ก่อนเปลี่ยน adapter ที่เลือก ดูรายละเอียดหน้าตาใหม่ใน [UX/UI refresh](../design/ux-refresh-th.md)
 
 ## Windows ให้ byte แล้ว Mbps มาจากไหน
 

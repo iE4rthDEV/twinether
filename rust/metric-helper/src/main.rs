@@ -448,6 +448,8 @@ fn main() -> ExitCode {
     match args.as_slice() {
         [
             command @ ("portal-configure"
+            | "portal-delete"
+            | "portal-enable"
             | "portal-disable"
             | "portal-watch"
             | "portal-status"

@@ -60,12 +60,12 @@ function Test-BrokenObservation {
 }
 $helper = 'Test-BrokenObservation'
 $statusPath = Join-Path $Root 'status.json'
-Update-Rule ([pscustomobject]@{
+$phase = Update-Rule ([pscustomobject]@{
     enabled = $true; interfaceId = 'wifi'; hostname = 'portal.example'
     ssid = 'Guest'; accessPoint = '12:34:56:78:9a:bc'; dnsServer = '192.0.2.1'
 })
 if ($global:FixturePortalRule -or [IO.File]::Exists($journalPath)) { throw 'Confirmed rule was not cleaned up' }
-if ((Read-Document $statusPath).phase -ne 'network-not-eligible') { throw 'Broken observation was not reported' }
+if ($phase -ne 'network-not-eligible') { throw 'Broken observation was not reported' }
 Write-Document $journalPath $active
 Remove-OwnedRule
 if ([IO.File]::Exists($journalPath)) { throw 'Already-absent rule blocked recovery' }
@@ -82,3 +82,94 @@ if ($definition.Triggers.Count -ne 3 -or
 $null = $scheduler.GetFolder('\').RegisterTask('TwinEther XML validation', $xml, 1,
     'SYSTEM', $null, 5, 'D:P(A;;GA;;;SY)(A;;GA;;;BA)')
 'PORTAL_RECOVERY_OK'
+
+# Exercise the production reconciler with two interfaces and fake Windows rule cmdlets.
+Remove-Module DnsClient
+$global:FixtureRules = @{}
+$global:FixtureNetwork = @{}
+$multi = New-Module -Name DnsClient -ScriptBlock {
+    function Get-DnsClientNrptRule { $global:FixtureRules.Values }
+    function Get-DnsClientNrptPolicy {
+        param([switch]$Effective)
+        $global:FixtureRules.Values
+    }
+    function Add-DnsClientNrptRule {
+        param($Namespace, $NameServers, $Comment, $DisplayName, [switch]$PassThru)
+        $name = "{$([Guid]::NewGuid())}"
+        $rule = [pscustomobject]@{
+            Name = $name; Namespace = @($Namespace); NameServers = $NameServers
+            Comment = $Comment; DisplayName = $DisplayName
+            CimInstanceProperties = @(
+                [pscustomobject]@{ Name = 'Name'; Value = $name }
+                [pscustomobject]@{ Name = 'NameServers'; Value = $NameServers }
+            )
+        }
+        $global:FixtureRules[$name] = $rule
+        return $rule
+    }
+    function Remove-DnsClientNrptRule {
+        [CmdletBinding(SupportsShouldProcess)]
+        param($Name, [switch]$Force)
+        $global:FixtureRules.Remove($Name)
+    }
+    Export-ModuleMember -Function *-DnsClientNrpt*
+}
+Import-Module $multi -Force
+function Test-ObserveNetwork($command, $interfaceId, $dns) {
+    if ($command -ne 'portal-network') { throw 'Unexpected helper command' }
+    $global:LASTEXITCODE = 0
+    ConvertTo-Json $global:FixtureNetwork[$interfaceId] -Compress
+}
+$root = $Root
+$profilePath = Join-Path $Root 'profile.json'
+$helper = 'Test-ObserveNetwork'
+$first = [pscustomobject]@{ interfaceId = 'wifi-a'; ssid = 'Dorm'; hostname = 'portal.example'; dnsServer = '192.0.2.1'
+    accessPoints = @('12:34:56:78:9a:bc','12:34:56:78:9a:bd') }
+$second = [pscustomobject]@{ interfaceId = 'wifi-b'; ssid = 'Office'; hostname = 'login.example'; dnsServer = '192.0.2.2'
+    accessPoints = @('12:34:56:78:9a:be') }
+foreach ($profile in @($first,$second)) {
+    $global:FixtureNetwork[$profile.interfaceId] = @{
+        ok = $true; interfaceId = $profile.interfaceId; ssid = $profile.ssid
+        accessPoint = $profile.accessPoints[0]; dhcpDnsServers = @($profile.dnsServer); dnsRouteVerified = $true
+    }
+}
+Write-Document $profilePath @{ enabled = $true; interfaceId = $first.interfaceId; ssid = $first.ssid
+    hostname = $first.hostname; dnsServer = $first.dnsServer; accessPoint = $first.accessPoints[0] }
+$legacyConfig = Read-Configuration
+if ($legacyConfig.version -ne 2 -or $legacyConfig.profiles.Count -ne 1 -or
+    $legacyConfig.profiles[0].accessPoints[0] -ne $first.accessPoints[0]) { throw 'Legacy profile was not preserved' }
+$config = [pscustomobject]@{ version = 2; enabled = $true; profiles = @($first,$second) }
+function Check-Phases($one, $two, $count) {
+    if (-not (Update-Profiles $config)) { throw 'Unexpected reconciliation failure' }
+    $current = Read-Document $statusPath
+    if ($current.profiles[0].phase -ne $one -or $current.profiles[1].phase -ne $two -or
+        $global:FixtureRules.Count -ne $count) {
+        throw "Expected $one / $two / $count, got $($current.profiles.phase -join ',') / $($global:FixtureRules.Count)"
+    }
+}
+Check-Phases 'active' 'active' 2
+$global:FixtureNetwork['wifi-a'].accessPoint = $null
+Check-Phases 'network-not-eligible' 'active' 1
+$global:FixtureNetwork['wifi-a'].accessPoint = $first.accessPoints[1]
+Check-Phases 'active' 'active' 2
+$global:FixtureNetwork['wifi-a'].accessPoint = '12:34:56:78:9a:bf'
+Check-Phases 'network-not-eligible' 'active' 1
+$global:FixtureNetwork['wifi-a'].accessPoint = $first.accessPoints[0]
+$global:FixtureNetwork['wifi-b'].dhcpDnsServers = @('192.0.2.99')
+Check-Phases 'active' 'network-not-eligible' 1
+$global:FixtureNetwork['wifi-b'].dhcpDnsServers = @($second.dnsServer)
+$global:FixtureNetwork['wifi-a'].dnsRouteVerified = $false
+Check-Phases 'network-not-eligible' 'active' 1
+$global:FixtureNetwork['wifi-a'].dnsRouteVerified = $true
+$second.hostname = $first.hostname.ToUpperInvariant()
+Check-Phases 'hostname-conflict' 'hostname-conflict' 0
+$second.hostname = 'login.example'
+Check-Phases 'active' 'active' 2
+$config.profiles = @($second)
+if (-not (Update-Profiles $config) -or $global:FixtureRules.Count -ne 1 -or
+    ($global:FixtureRules.Values | Select-Object -First 1).Namespace -ne $second.hostname) {
+    throw 'Deleting a profile did not remove only its rule'
+}
+$config.enabled = $false
+if (-not (Update-Profiles $config) -or $global:FixtureRules.Count -ne 0) { throw 'Disabled profiles left an effective rule' }
+'PORTAL_MULTI_NETWORK_OK'

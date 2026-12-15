@@ -26,11 +26,28 @@ fn invalid() -> io::Error {
     io::Error::other("INVALID_PORTAL_PROFILE")
 }
 
+fn network_identity(interface: &str, ssid_hex: &str) -> io::Result<(String, String)> {
+    let interface = canon_guid(interface).ok_or_else(invalid)?;
+    if ssid_hex.is_empty()
+        || ssid_hex.len() > 64
+        || ssid_hex.len() % 2 != 0
+        || !ssid_hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err(invalid());
+    }
+    let bytes = (0..ssid_hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&ssid_hex[i..i + 2], 16).map_err(|_| invalid()))
+        .collect::<io::Result<Vec<_>>>()?;
+    let ssid = String::from_utf8(bytes).map_err(|_| invalid())?;
+    Ok((interface, ssid))
+}
+
 fn profile(args: &[&str]) -> io::Result<Value> {
-    let [interface, hostname, dns, access_point, ssid_hex] = args else {
+    let [interface, hostname, dns, access_points, ssid_hex] = args else {
         return Err(invalid());
     };
-    let interface = canon_guid(interface).ok_or_else(invalid)?;
+    let (interface, ssid) = network_identity(interface, ssid_hex)?;
     if hostname.len() > 253
         || hostname.parse::<Ipv4Addr>().is_ok()
         || !hostname.split('.').all(|label| {
@@ -49,29 +66,26 @@ fn profile(args: &[&str]) -> io::Result<Value> {
     if dns.is_unspecified() || dns.is_loopback() || dns.is_broadcast() || dns.is_multicast() {
         return Err(invalid());
     }
-    let mac: Vec<_> = access_point.split(':').collect();
-    if mac.len() != 6
-        || !mac
-            .iter()
-            .all(|part| part.len() == 2 && part.bytes().all(|b| b.is_ascii_hexdigit()))
-    {
-        return Err(invalid());
+    let mut addresses = Vec::new();
+    for address in access_points.split(',') {
+        let mac: Vec<_> = address.split(':').collect();
+        if mac.len() != 6
+            || !mac
+                .iter()
+                .all(|part| part.len() == 2 && part.bytes().all(|b| b.is_ascii_hexdigit()))
+            || addresses.len() >= 16
+        {
+            return Err(invalid());
+        }
+        let address = address.to_ascii_lowercase();
+        if addresses.contains(&address) {
+            return Err(invalid());
+        }
+        addresses.push(address);
     }
-    if ssid_hex.is_empty()
-        || ssid_hex.len() > 64
-        || ssid_hex.len() % 2 != 0
-        || !ssid_hex.bytes().all(|b| b.is_ascii_hexdigit())
-    {
-        return Err(invalid());
-    }
-    let bytes = (0..ssid_hex.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&ssid_hex[i..i + 2], 16).map_err(|_| invalid()))
-        .collect::<io::Result<Vec<_>>>()?;
-    let ssid = String::from_utf8(bytes).map_err(|_| invalid())?;
     Ok(json!({
-        "enabled": true, "interfaceId": interface, "hostname": hostname.to_ascii_lowercase(),
-        "dnsServer": dns.to_string(), "accessPoint": access_point.to_ascii_lowercase(), "ssid": ssid
+        "interfaceId": interface, "hostname": hostname.to_ascii_lowercase(),
+        "dnsServer": dns.to_string(), "accessPoints": addresses, "ssid": ssid
     }))
 }
 
@@ -91,7 +105,9 @@ fn execute(command: &str, args: &[&str]) -> io::Result<()> {
                 serde_json::from_str::<Value>(&fs::read_to_string(&path)?)
                     .map_err(io::Error::other)?
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => json!({"phase":"off","profile":null}),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                json!({"phase":"off","profile":null,"profiles":[],"enabled":false})
+            }
             Err(e) => return Err(e),
         };
         println!("{status}");
@@ -99,6 +115,12 @@ fn execute(command: &str, args: &[&str]) -> io::Result<()> {
     }
     let profile = if command == "portal-configure" {
         profile(args)?
+    } else if command == "portal-delete" {
+        let [interface, ssid] = args else {
+            return Err(invalid());
+        };
+        let (interface, ssid) = network_identity(interface, ssid)?;
+        json!({"interfaceId":interface,"ssid":ssid})
     } else {
         if !args.is_empty() {
             return Err(invalid());

@@ -42,6 +42,11 @@ function installBackend(initial) {
   })
   window.calls = { set: [], restore: 0 }
   window.fixture = { current: initial.status ?? status('wifi'), next: null }
+  window.portalFixture = {
+    ssid: 'Dorm',
+    profiles: [],
+    cancelled: false
+  }
   window.makeStatus = status
   window.backend = {
     getBackendStatus: async () => 'ready',
@@ -64,6 +69,31 @@ function installBackend(initial) {
     onMonitoringUpdate: () => () => {},
     onInternetRouteChanged: () => () => {},
     getRouteStatus: async () => window.fixture.current,
+    getPortalDnsStatus: async () => ({
+      enabled: true,
+      phase: 'active',
+      profiles: window.portalFixture.profiles,
+      checkedAt: Date.now()
+    }),
+    observePortalDns: async () => ({
+      ssid: window.portalFixture.ssid,
+      accessPoint: '12:34:56:78:9a:bc',
+      dhcpDnsServers: ['192.0.2.1']
+    }),
+    configurePortalDns: async (profile) => {
+      if (window.portalFixture.cancelled) return 'UAC_CANCELLED'
+      const others = window.portalFixture.profiles.filter(
+        (entry) => entry.interfaceId !== profile.interfaceId || entry.ssid !== profile.ssid
+      )
+      window.portalFixture.profiles = [...others, { ...profile, phase: 'active' }]
+      return 'OK'
+    },
+    deletePortalDns: async (profile) => {
+      window.portalFixture.profiles = window.portalFixture.profiles.filter(
+        (entry) => entry.interfaceId !== profile.interfaceId || entry.ssid !== profile.ssid
+      )
+      return 'OK'
+    },
     setPrimaryRoute: async (id) => {
       window.calls.set.push(id)
       const result = window.fixture.next
@@ -98,6 +128,50 @@ async function open(browser, initial) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const browser = await chromium.launch({ channel: 'msedge', headless: true })
   try {
+    {
+      const { page, errors, context } = await open(browser, {})
+      for (const [ssid, hostname] of [
+        ['Dorm', 'portal.example'],
+        ['Office', 'login.example']
+      ]) {
+        await page.evaluate((name) => {
+          window.portalFixture.ssid = name
+        }, ssid)
+        await page.getByLabel(/^Wi-Fi/).selectOption('wifi')
+        await page.getByText(`SSID ${ssid} · AP`, { exact: false }).waitFor()
+        await page.getByLabel('ชื่อ Portal', { exact: true }).fill(hostname)
+        await page.getByLabel(/^DNS จาก DHCP/).selectOption('192.0.2.1')
+        await page.getByRole('button', { name: 'เพิ่มเครือข่าย (UAC)' }).click()
+        await page.getByRole('button', { name: `แก้ไข ${ssid}`, exact: true }).waitFor()
+      }
+      await page.getByRole('button', { name: 'แก้ไข Office', exact: true }).click()
+      const allowlist = page.getByLabel('AP ที่อนุญาต', { exact: false })
+      await allowlist.fill('12:34:56:78:9a:bc\n12:34:56:78:9a:bd')
+      await page.evaluate(() => {
+        window.portalFixture.cancelled = true
+      })
+      await page.getByRole('button', { name: 'บันทึกเครือข่าย (UAC)' }).click()
+      await page.getByText('ยกเลิกการขอสิทธิ์แล้ว').waitFor()
+      assert.equal(
+        await page.evaluate(
+          () => window.portalFixture.profiles.find((p) => p.ssid === 'Office').accessPoints.length
+        ),
+        1
+      )
+      await page.evaluate(() => {
+        window.portalFixture.cancelled = false
+      })
+      await page.getByRole('button', { name: 'บันทึกเครือข่าย (UAC)' }).click()
+      await page.getByText('พบกฎ DNS ของ TwinEther · 2 AP', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'ลบ Dorm', exact: true }).click()
+      await page.getByRole('button', { name: 'ลบเครือข่าย (UAC)' }).click()
+      await page
+        .getByRole('button', { name: 'แก้ไข Dorm', exact: true })
+        .waitFor({ state: 'detached' })
+      await page.getByRole('button', { name: 'แก้ไข Office', exact: true }).waitFor()
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
     // 1. Normal flow: cancel the confirmation, then confirm, then restore.
     {
       const { page, errors, context } = await open(browser, {})

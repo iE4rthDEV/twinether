@@ -2,6 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $helper = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'TwinEther\resources\metric-helper.exe'
 $testHost = 'twinether-verify.test'
+$secondHost = 'twinether-second-verify.test'
 $taskName = 'TwinEther Portal DNS'
 $data = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'TwinEther'
 $keepForBoot = $false
@@ -13,7 +14,9 @@ function Invoke-Helper([string[]]$arguments) {
 }
 
 function Portal-Status { (Invoke-Helper @('portal-status')) | ConvertFrom-Json }
-function Test-Rules { @(Get-DnsClientNrptRule | Where-Object { $_.Namespace -contains $testHost }) }
+function Test-Rules { @(Get-DnsClientNrptRule | Where-Object {
+    $_.Namespace -contains $testHost -or $_.Namespace -contains $secondHost
+}) }
 function Portal-Task { Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue }
 
 if ((Portal-Status).profile -or (Portal-Task) -or @(Test-Rules).Count) { throw 'Fixture requires an unused Portal DNS profile, task and namespace' }
@@ -50,6 +53,35 @@ try {
         throw "Scheduled SYSTEM did not verify the rule: phase=$($status.phase), result=$($info.LastTaskResult)"
     }
     'PASS: scheduled SYSTEM independently verified the rule'
+    if ($env:TE_TEST_PORTAL_MULTI -eq '1') {
+        $secondSsid = 'TwinEther secondary fixture'
+        if ($secondSsid -ceq $network.ssid) { throw 'Secondary fixture SSID is in use' }
+        $secondHex = ([Text.Encoding]::UTF8.GetBytes($secondSsid) | ForEach-Object { $_.ToString('x2') }) -join ''
+        $otherAp = if ($network.accessPoint -eq '02:00:00:00:00:01') { '02:00:00:00:00:02' } else { '02:00:00:00:00:01' }
+        Invoke-Helper @('portal-configure', $guid, $secondHost, $selectedDns, $otherAp, $secondHex)
+        $multi = Portal-Status
+        if ($multi.profiles.Count -ne 2 -or @(Test-Rules).Count -ne 1 -or
+            ($multi.profiles | Where-Object hostname -eq $secondHost).phase -ne 'network-not-eligible') {
+            throw 'Second profile did not coexist without creating its rule'
+        }
+        'PASS: two stored profiles with only the connected Wi-Fi active'
+        Invoke-Helper @('portal-configure', $guid, $testHost, $selectedDns, $otherAp, $ssidHex)
+        if (@(Test-Rules).Count -ne 0 -or (Portal-Status).phase -ne 'network-not-eligible') {
+            throw 'Active rule was not removed when its AP lost approval'
+        }
+        Invoke-Helper @('portal-configure', $guid, $testHost, $selectedDns, "$otherAp,$($network.accessPoint)", $ssidHex)
+        $updated = Portal-Status
+        if (@(Test-Rules).Count -ne 1 -or
+            ($updated.profiles | Where-Object hostname -eq $testHost).accessPoints.Count -ne 2) {
+            throw 'Multi-AP allowlist did not restore the active rule'
+        }
+        Invoke-Helper @('portal-delete', $guid, $secondHex)
+        $remaining = Portal-Status
+        if ($remaining.profiles.Count -ne 1 -or $remaining.profiles[0].hostname -ne $testHost -or @(Test-Rules).Count -ne 1) {
+            throw 'Deleting the other profile changed the active rule'
+        }
+        'PASS: AP removal and re-approval, two allowed APs, and independent profile deletion'
+    }
     if ($env:TE_TEST_PORTAL_BOOT -eq '1') {
         $keepForBoot = $true
         'PASS: canary ready for reboot'

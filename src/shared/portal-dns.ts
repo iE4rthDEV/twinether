@@ -1,8 +1,7 @@
 export interface PortalDnsProfile {
-  enabled: boolean
   interfaceId: string
   ssid: string
-  accessPoint: string
+  accessPoints: string[]
   dnsServer: string
   hostname: string
 }
@@ -15,7 +14,8 @@ export interface PortalDnsObservation {
 
 export interface PortalDnsStatus {
   phase: string
-  profile: PortalDnsProfile | null
+  enabled: boolean
+  profiles: (PortalDnsProfile & { phase: string })[]
   checkedAt?: number
 }
 
@@ -23,12 +23,16 @@ export const portalDnsChannels = {
   status: 'portal-dns:status',
   observe: 'portal-dns:observe',
   configure: 'portal-dns:configure',
+  delete: 'portal-dns:delete',
+  enable: 'portal-dns:enable',
   disable: 'portal-dns:disable'
 } as const
 
 export interface PortalDnsApi {
   getPortalDnsStatus(): Promise<PortalDnsStatus>
   observePortalDns(interfaceId: string): Promise<PortalDnsObservation>
-  configurePortalDns(profile: Omit<PortalDnsProfile, 'enabled'>): Promise<string>
+  configurePortalDns(profile: PortalDnsProfile): Promise<string>
+  deletePortalDns(profile: Pick<PortalDnsProfile, 'interfaceId' | 'ssid'>): Promise<string>
+  enablePortalDns(): Promise<string>
   disablePortalDns(): Promise<string>
 }

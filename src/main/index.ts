@@ -96,6 +96,8 @@ app.whenReady().then(() => {
     portalDns.configure(profile)
   )
   ipcMain.handle(portalDnsChannels.disable, () => portalDns.disable())
+  ipcMain.handle(portalDnsChannels.enable, () => portalDns.enable())
+  ipcMain.handle(portalDnsChannels.delete, (_event, profile: unknown) => portalDns.delete(profile))
   ipcMain.handle(backendChannels.interfaces, () => agent.request('get_network_interfaces'))
   ipcMain.handle(backendChannels.interfaceDetails, (_event, id: unknown) =>
     agent.request('get_interface_details', undefined, { interfaceId: normalizeInterfaceId(id) })

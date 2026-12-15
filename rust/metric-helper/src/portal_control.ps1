@@ -34,11 +34,38 @@ function Write-Document($path, $value) {
     } finally { [IO.File]::Delete($temp) }
 }
 
-function Set-Status($phase, $profile) {
+function Set-Status($phase, $config, $results) {
+    $profiles = @($results)
+    $first = if ($profiles.Count -gt 0) { $profiles[0] }
     Write-Document $statusPath @{
-        phase = $phase; profile = $profile
+        phase = $phase; profile = $first; profiles = $profiles; enabled = [bool]$config.enabled
         checkedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     }
+}
+
+function Read-Configuration {
+    $saved = Read-Document $profilePath
+    if (-not $saved) { return [pscustomobject]@{ version = 2; enabled = $false; profiles = @() } }
+    if ($saved.version -eq 2) {
+        if ($saved.enabled -isnot [bool] -or $saved.profiles -isnot [array] -or
+            $saved.profiles.Count -gt 16) { throw 'STATE_INVALID' }
+        return $saved
+    }
+    if ($saved.version -or -not $saved.accessPoint -or $saved.enabled -isnot [bool]) { throw 'STATE_INVALID' }
+    return [pscustomobject]@{
+        version = 2; enabled = $saved.enabled; profiles = @([pscustomobject]@{
+            interfaceId = $saved.interfaceId; ssid = $saved.ssid; hostname = $saved.hostname
+            dnsServer = $saved.dnsServer; accessPoints = @($saved.accessPoint)
+        })
+    }
+}
+
+function Journal-Path($hostname) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $digest = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($hostname.ToLowerInvariant())) }
+    finally { $sha.Dispose() }
+    $key = [BitConverter]::ToString($digest).Replace('-', '').ToLowerInvariant()
+    return (Join-Path $root "portal-rule-$key.json")
 }
 
 function Rule-Fingerprint($rule) {
@@ -134,10 +161,21 @@ function Verify-EffectiveRule($profile) {
     } catch { $matches = @() }
     if ($matches.Count -ne 1) {
         Remove-OwnedRule
-        Set-Status 'policy-unavailable' $profile
         return $false
     }
     return $true
+}
+
+function Network-Eligible($profile) {
+    $observation = $null
+    try {
+        $raw = & $helper portal-network $profile.interfaceId $profile.dnsServer
+        if ($LASTEXITCODE -eq 0) { $observation = ConvertFrom-Json ($raw -join '') }
+    } catch {} # Incomplete evidence is handled like a disconnect.
+    return ($observation.ok -eq $true -and $observation.ssid -ceq $profile.ssid -and
+        $observation.interfaceId -eq $profile.interfaceId -and
+        $observation.accessPoint -and $profile.accessPoints -contains $observation.accessPoint -and
+        $observation.dhcpDnsServers -contains $profile.dnsServer -and $observation.dnsRouteVerified -eq $true)
 }
 
 function Update-Rule($profile) {
@@ -147,39 +185,26 @@ function Update-Rule($profile) {
         $owned = Marked-Rule $journal
         if ($journal.phase -ne 'active' -or -not $owned) { Remove-OwnedRule; $owned = $null }
     }
-    if (-not $profile -or $profile.enabled -ne $true) {
+    if ($owned -and ($journal.hostname -cne $profile.hostname -or $journal.dnsServer -cne $profile.dnsServer)) {
         Remove-OwnedRule
-        Set-Status 'off' $profile
-        return
+        $owned = $null
     }
-    $observation = $null
-    try {
-        $raw = & $helper portal-network $profile.interfaceId $profile.dnsServer
-        if ($LASTEXITCODE -eq 0) { $observation = ConvertFrom-Json ($raw -join '') }
-    } catch {} # A missing or malformed observation must take the same path as a disconnect.
-    if (-not $observation.ok -or $observation.ssid -cne $profile.ssid -or
-        $observation.interfaceId -ne $profile.interfaceId -or
-        $observation.accessPoint -ne $profile.accessPoint -or
-        $observation.dhcpDnsServers -notcontains $profile.dnsServer -or
-        $observation.dnsRouteVerified -ne $true) {
+    if (-not (Network-Eligible $profile)) {
         Remove-OwnedRule
-        Set-Status 'network-not-eligible' $profile
-        return
+        return 'network-not-eligible'
     }
     try { $conflict = Has-PolicyConflict $profile.hostname $owned }
     catch {
         Remove-OwnedRule
-        Set-Status 'policy-unavailable' $profile
-        return
+        return 'policy-unavailable'
     }
     if ($conflict) {
         Remove-OwnedRule
-        Set-Status 'conflict' $profile
-        return
+        return 'conflict'
     }
     if ($owned) {
-        if (Verify-EffectiveRule $profile) { Set-Status 'active' $profile }
-        return
+        if (Verify-EffectiveRule $profile) { return 'active' }
+        return 'policy-unavailable'
     }
     $journal = @{
         version = 1; phase = 'creating'; marker = "TwinEther Portal DNS $([Guid]::NewGuid())"
@@ -194,7 +219,58 @@ function Update-Rule($profile) {
     $journal.fingerprint = Rule-Fingerprint $rule
     Write-Document $journalPath $journal
     $null = Marked-Rule $journal
-    if (Verify-EffectiveRule $profile) { Set-Status 'active' $profile }
+    if (Verify-EffectiveRule $profile) { return 'active' }
+    return 'policy-unavailable'
+}
+
+function Update-Profiles($config) {
+    # Migrate the legacy journal by clearing only its verified rule before creating per-host rules.
+    $legacy = Join-Path $root 'portal-journal.json'
+    if ([IO.File]::Exists($legacy)) {
+        $journalPath = $legacy
+        Remove-OwnedRule
+    }
+    $rows = @(foreach ($profile in $config.profiles) {
+        $eligible = $config.enabled -and (Network-Eligible $profile)
+        [pscustomobject]@{
+            interfaceId = $profile.interfaceId; ssid = $profile.ssid; hostname = $profile.hostname
+            dnsServer = $profile.dnsServer; accessPoints = @($profile.accessPoints)
+            eligible = $eligible; phase = if ($config.enabled) { 'network-not-eligible' } else { 'off' }
+        }
+    })
+    $desired = @{}
+    foreach ($group in @($rows | Where-Object eligible | Group-Object hostname)) {
+        if ($group.Count -gt 1) {
+            foreach ($row in $group.Group) { $row.phase = 'hostname-conflict' }
+        } else { $desired[(Journal-Path $group.Name)] = $group.Group[0] }
+    }
+
+    $cleanupFailed = $false
+    foreach ($file in Get-ChildItem -LiteralPath $root -Filter 'portal-rule-*.json' -File) {
+        if ($desired.ContainsKey($file.FullName)) { continue }
+        try {
+            $journalPath = $file.FullName
+            Remove-OwnedRule
+        } catch { $cleanupFailed = $true }
+    }
+    foreach ($path in $desired.Keys) {
+        $row = $desired[$path]
+        try {
+            $journalPath = $path
+            $row.phase = Update-Rule $row
+        } catch {
+            $row.phase = if ($_.Exception.Message -eq 'RECOVERY_CONFLICT') { 'recovery-conflict' } else { 'recovery-required' }
+        }
+    }
+    $phase = if ($cleanupFailed -or @($rows | Where-Object { $_.phase -like 'recovery-*' }).Count) { 'recovery-required' }
+        elseif (@($rows | Where-Object phase -eq 'hostname-conflict').Count) { 'hostname-conflict' }
+        elseif (@($rows | Where-Object phase -eq 'active').Count) { 'active' }
+        elseif (@($rows | Where-Object phase -eq 'conflict').Count) { 'conflict' }
+        elseif (@($rows | Where-Object phase -eq 'policy-unavailable').Count) { 'policy-unavailable' }
+        elseif ($config.enabled) { 'network-not-eligible' }
+        else { 'off' }
+    Set-Status $phase $config $rows
+    return ($phase -ne 'recovery-required')
 }
 
 function New-PortalTaskXml {
@@ -224,7 +300,7 @@ function Register-PortalTask {
 }
 
 $lock = $null
-$profile = $null
+$config = $null
 try {
     $lockPath = Join-Path $root 'portal.lock'
     for ($attempt = 0; $attempt -lt 40 -and -not $lock; $attempt++) {
@@ -232,22 +308,42 @@ try {
         catch [IO.IOException] { Start-Sleep -Milliseconds 250 }
     }
     if (-not $lock) { throw 'PORTAL_BUSY' }
-    $profile = Read-Document $profilePath
+    $config = Read-Configuration
     switch ($operation) {
         'portal-configure' {
-            Remove-OwnedRule
             $profile = ConvertFrom-Json $env:TE_PORTAL_PROFILE
+            $others = @($config.profiles | Where-Object {
+                $_.interfaceId -ne $profile.interfaceId -or $_.ssid -cne $profile.ssid
+            })
+            if ($others.Count -ge 16) { throw 'TOO_MANY_PROFILES' }
             Register-PortalTask
-            Write-Document $profilePath $profile
+            if (-not $config.profiles.Count) { $config.enabled = $true }
+            $config.profiles = @($others + $profile)
+            Write-Document $profilePath $config
+        }
+        'portal-delete' {
+            $profile = ConvertFrom-Json $env:TE_PORTAL_PROFILE
+            $config.profiles = @($config.profiles | Where-Object {
+                $_.interfaceId -ne $profile.interfaceId -or $_.ssid -cne $profile.ssid
+            })
+            if (-not $config.profiles.Count) { $config.enabled = $false }
+            Write-Document $profilePath $config
+        }
+        'portal-enable' {
+            if (-not $config.profiles.Count) { throw 'NO_PROFILES' }
+            Register-PortalTask
+            $config.enabled = $true
+            Write-Document $profilePath $config
         }
         { $_ -in 'portal-disable', 'portal-uninstall' } {
-            if ($profile) {
-                $profile.enabled = $false
-                Write-Document $profilePath $profile
-            }
+            $config.enabled = $false
+            Write-Document $profilePath $config
         }
     }
-    Update-Rule $profile
+    if (-not (Update-Profiles $config)) {
+        [Console]::Error.WriteLine('RECOVERY_REQUIRED')
+        exit 1
+    }
     if ($operation -eq 'portal-uninstall') {
         $task = ScheduledTasks\Get-ScheduledTask | Where-Object { $_.TaskName -eq $taskName -and $_.TaskPath -eq '\' }
         if ($task) { ScheduledTasks\Unregister-ScheduledTask -InputObject $task -Confirm:$false }
@@ -258,7 +354,7 @@ try {
             $phase = if ($_.Exception.Message -eq 'RECOVERY_CONFLICT') { 'recovery-conflict' }
                 elseif ([IO.File]::Exists($journalPath)) { 'recovery-required' }
                 else { 'error' }
-            Set-Status $phase $profile
+            Set-Status $phase $config @($config.profiles | Where-Object { $_ })
         } catch {}
     }
     [Console]::Error.WriteLine($_.Exception.Message)

@@ -10,6 +10,17 @@ export interface PortalDnsObservation {
   ssid: string
   accessPoint: string
   dhcpDnsServers: string[] | null
+  dnsRouteVerified?: boolean
+}
+
+export interface PortalDnsEvidence {
+  ssid: string
+  accessPoint: string
+  suggestedHostname: string | null
+  portal: 'login_required' | 'not_detected' | 'unknown'
+  dns: 'resolved' | 'no_ipv4_answer' | 'unknown'
+  checkedHostname: string | null
+  checkedAt: number
 }
 
 export interface PortalDnsStatus {
@@ -45,6 +56,7 @@ export const portalProblemText: Record<string, string> = {
 export const portalDnsChannels = {
   status: 'portal-dns:status',
   observe: 'portal-dns:observe',
+  inspect: 'portal-dns:inspect',
   configure: 'portal-dns:configure',
   delete: 'portal-dns:delete',
   enable: 'portal-dns:enable',
@@ -56,6 +68,7 @@ export const portalDnsChannels = {
 export interface PortalDnsApi {
   getPortalDnsStatus(): Promise<PortalDnsStatus>
   observePortalDns(interfaceId: string): Promise<PortalDnsObservation>
+  inspectPortalDns(interfaceId: string): Promise<PortalDnsEvidence>
   configurePortalDns(profile: PortalDnsProfile): Promise<string>
   deletePortalDns(profile: Pick<PortalDnsProfile, 'interfaceId' | 'ssid'>): Promise<string>
   enablePortalDns(): Promise<string>

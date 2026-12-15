@@ -11,8 +11,10 @@ import type { NetworkInterface } from '../shared/backend'
 import { loadSelection, saveSelection, normalizeInterfaceId } from './selection'
 import { backendChannels } from '../shared/backend'
 import { portalDnsChannels } from '../shared/portal-dns'
+import type { PortalDnsEvidence } from '../shared/portal-dns'
 import { PortalDnsControl } from './portal-dns-control'
 import { needsPortalBackground, portalAlert } from './portal-dns-notifications'
+import { inspectPortal } from './portal-dns-evidence'
 
 const executable = app.isPackaged
   ? join(process.resourcesPath, 'network-agent.exe')
@@ -176,6 +178,13 @@ if (primaryInstance)
     const configFile = join(app.getPath('userData'), 'interface-selection.json')
     ipcMain.handle(portalDnsChannels.status, () => portalDns.status())
     ipcMain.handle(portalDnsChannels.observe, (_event, id: unknown) => portalDns.observe(id))
+    ipcMain.handle(portalDnsChannels.inspect, (_event, id: unknown): Promise<PortalDnsEvidence> =>
+      inspectPortal(normalizeInterfaceId(id), {
+        observe: (guid, dns) => portalDns.observe(guid, dns),
+        saved: async () => (await portalDns.status()).profiles ?? [],
+        request: (command, params) => agent.request(command, 18000, params)
+      })
+    )
     ipcMain.handle(portalDnsChannels.configure, (_event, profile: unknown) =>
       portalDns.configure(profile)
     )

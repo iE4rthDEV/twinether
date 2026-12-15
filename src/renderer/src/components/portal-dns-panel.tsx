@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent, type JSX } from 'react'
-import type { NetworkInterface } from '../../../shared/backend'
+import type { InternetHealth, NetworkInterface } from '../../../shared/backend'
 import type {
   PortalDnsObservation,
+  PortalDnsEvidence,
   PortalDnsProfile,
   PortalDnsStatus
 } from '../../../shared/portal-dns'
@@ -29,7 +30,13 @@ const ACTION_TEXT: Record<string, string> = {
   PORTAL_CHANGE_FAILED: 'เปลี่ยนการตั้งค่า Portal DNS ไม่สำเร็จ ตรวจสถานะด้านบน'
 }
 
-export function PortalDnsPanel({ adapters }: { adapters: NetworkInterface[] }): JSX.Element {
+export function PortalDnsPanel({
+  adapters,
+  internet
+}: {
+  adapters: NetworkInterface[]
+  internet: Record<string, InternetHealth>
+}): JSX.Element {
   const [status, setStatus] = useState<PortalDnsStatus>()
   const [checkedAt, setCheckedAt] = useState(0)
   const [id, setId] = useState('')
@@ -41,6 +48,9 @@ export function PortalDnsPanel({ adapters }: { adapters: NetworkInterface[] }): 
   const [removing, setRemoving] = useState<PortalDnsProfile>()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [evidence, setEvidence] = useState<PortalDnsEvidence>()
+  const [checking, setChecking] = useState(false)
+  const [choiceMade, setChoiceMade] = useState(false)
   const wifi = adapters.filter(
     (item) => item.isPhysical && item.type === 'wifi' && item.status === 'connected'
   )
@@ -86,6 +96,8 @@ export function PortalDnsPanel({ adapters }: { adapters: NetworkInterface[] }): 
     setId(nextId)
     setEditing(profile)
     setObservation(undefined)
+    setEvidence(undefined)
+    setChoiceMade(false)
     setDns(profile?.dnsServer ?? '')
     setHostname(profile?.hostname ?? '')
     setAccessPoints(profile?.accessPoints.join('\n') ?? '')
@@ -142,13 +154,42 @@ export function PortalDnsPanel({ adapters }: { adapters: NetworkInterface[] }): 
     )
   }
 
+  async function checkPortal(): Promise<void> {
+    if (!observation || !id) return
+    setChecking(true)
+    setEvidence(undefined)
+    setChoiceMade(false)
+    try {
+      const next = await window.backend.inspectPortalDns(id)
+      if (next.ssid === observation.ssid && next.accessPoint === observation.accessPoint) {
+        setEvidence(next)
+        setCheckedAt(Date.now())
+      } else {
+        setMessage('Wi-Fi เปลี่ยนระหว่างตรวจ กรุณาเลือกเครือข่ายอีกครั้ง')
+      }
+    } catch {
+      setMessage('ยังยืนยันผลตรวจ Portal DNS ไม่ได้')
+    } finally {
+      setChecking(false)
+    }
+  }
+
   const stale =
     status?.enabled && typeof status.checkedAt === 'number' && checkedAt - status.checkedAt > 150000
+  const current = evidence && checkedAt - evidence.checkedAt <= 60000 ? evidence : undefined
+  const suggestion = choiceMade ? null : current?.suggestedHostname
+  const selectedProfile = status?.profiles?.find(
+    (profile) => profile.interfaceId === id && profile.ssid === ssid
+  )
+  const internetSample = observation ? internet[id] : undefined
+  const recentInternet =
+    internetSample && checkedAt - internetSample.checkedAt <= 25000 ? internetSample : undefined
 
   return (
     <Card className="route-confirm">
       <h3>Portal DNS</h3>
       <p role="status">
+        กฎ DNS:{' '}
         {stale
           ? 'ตัวจัดการยังไม่ส่งสถานะล่าสุด อาจมีกฎค้าง'
           : status
@@ -233,7 +274,7 @@ export function PortalDnsPanel({ adapters }: { adapters: NetworkInterface[] }): 
         </details>
       )}
       <form onSubmit={submit}>
-        <fieldset disabled={busy} className="grid gap-2">
+        <fieldset disabled={busy || checking} className="grid gap-2">
           {editing ? (
             <p>แก้ไข {editing.ssid}</p>
           ) : (
@@ -253,6 +294,74 @@ export function PortalDnsPanel({ adapters }: { adapters: NetworkInterface[] }): 
             <p>
               SSID {observation.ssid} · AP {observation.accessPoint}
             </p>
+          )}
+          <div aria-label="ผลตรวจ Portal DNS">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!observation}
+              onClick={() => void checkPortal()}
+            >
+              {checking ? 'กำลังตรวจ Wi-Fi…' : 'ตรวจ DNS และหน้า Portal'}
+            </Button>
+            <dl>
+              <dt>กฎ DNS สำหรับ Wi-Fi นี้</dt>
+              <dd>
+                {!status || stale
+                  ? 'ยังยืนยันไม่ได้'
+                  : selectedProfile
+                    ? (PHASE_TEXT[selectedProfile.phase] ?? 'ยังยืนยันไม่ได้')
+                    : 'ยังไม่มีโปรไฟล์ที่บันทึกไว้'}
+              </dd>
+              <dt>การ resolve ชื่อผ่าน DNS ของ Wi-Fi</dt>
+              <dd>
+                {current?.dns === 'resolved'
+                  ? `พบ IPv4 ของ ${current.checkedHostname}`
+                  : current?.dns === 'no_ipv4_answer'
+                    ? `ไม่พบ IPv4 ของ ${current.checkedHostname}`
+                    : selectedProfile
+                      ? 'ยังยืนยันไม่ได้'
+                      : 'ยังยืนยันไม่ได้ · ต้องบันทึกชื่อ Portal ก่อนตรวจ DNS ของชื่อนั้น'}
+              </dd>
+              <dt>หน้า Portal</dt>
+              <dd>
+                {current?.portal === 'login_required'
+                  ? 'ตรวจพบสัญญาณว่าต้องล็อกอิน'
+                  : current?.portal === 'not_detected'
+                    ? 'ไม่พบสัญญาณหน้า Portal จากการตรวจครั้งนี้'
+                    : 'ยังยืนยันไม่ได้'}
+              </dd>
+              <dt>Internet ผ่าน Wi-Fi</dt>
+              <dd>
+                {recentInternet?.status === 'ok'
+                  ? 'ปลายทางตรวจ Internet ตอบสำเร็จ'
+                  : recentInternet?.classification === 'network_failure'
+                    ? 'ติดต่อปลายทางตรวจ Internet ไม่สำเร็จ'
+                    : 'ยังยืนยันไม่ได้ · เริ่มติดตาม Wi-Fi เพื่อดูผลตรวจ'}
+              </dd>
+            </dl>
+            <p>
+              ผลตรวจนี้ยังไม่ยืนยันว่าเบราว์เซอร์ใช้ DNS เดียวกัน หากผลต่างกัน ลองตรวจ Secure DNS
+              ในเบราว์เซอร์
+            </p>
+          </div>
+          {suggestion && (
+            <div role="group" aria-label="ชื่อ Portal ที่เสนอ">
+              <p>ชื่อที่พบจากหน้า Portal: {suggestion}</p>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setHostname(suggestion)
+                  setChoiceMade(true)
+                }}
+              >
+                ใช้ชื่อที่เสนอ
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => setChoiceMade(true)}>
+                ไม่ใช้ชื่อที่เสนอ
+              </Button>
+            </div>
           )}
           {ssid && (
             <label>

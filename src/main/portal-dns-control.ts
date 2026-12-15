@@ -76,9 +76,10 @@ export class PortalDnsControl {
     return this.read(['portal-status'])
   }
 
-  observe(id: unknown): Promise<PortalDnsObservation> {
+  observe(id: unknown, dns = '1.1.1.1'): Promise<PortalDnsObservation> {
     // This address is used for a read-only routing-table lookup, not a probe.
-    return this.read(['portal-network', interfaceGuid(id), '1.1.1.1'])
+    if (!isIPv4(dns)) throw Error('INVALID_DNS')
+    return this.read(['portal-network', interfaceGuid(id), dns])
   }
 
   configure(profile: unknown): Promise<string> {

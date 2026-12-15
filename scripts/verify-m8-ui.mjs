@@ -84,6 +84,15 @@ function installBackend(initial) {
       accessPoint: '12:34:56:78:9a:bc',
       dhcpDnsServers: ['192.0.2.1']
     }),
+    inspectPortalDns: async () => ({
+      ssid: window.portalFixture.ssid,
+      accessPoint: '12:34:56:78:9a:bc',
+      suggestedHostname: 'suggestion.example',
+      portal: 'login_required',
+      dns: 'unknown',
+      checkedHostname: null,
+      checkedAt: Date.now()
+    }),
     configurePortalDns: async (profile) => {
       if (window.portalFixture.cancelled) return 'UAC_CANCELLED'
       const others = window.portalFixture.profiles.filter(
@@ -147,6 +156,21 @@ async function open(browser, initial) {
         }, ssid)
         await page.getByLabel(/^Wi-Fi/).selectOption('wifi')
         await page.getByText(`SSID ${ssid} · AP`, { exact: false }).waitFor()
+        if (ssid === 'Dorm') {
+          const check = page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' })
+          await check.click()
+          await page.getByRole('button', { name: 'ไม่ใช้ชื่อที่เสนอ' }).click()
+          assert.equal(await page.getByLabel('ชื่อ Portal', { exact: true }).inputValue(), '')
+          await page.getByText('ตรวจพบสัญญาณว่าต้องล็อกอิน', { exact: true }).waitFor()
+          await page.getByText(/ยังยืนยันไม่ได้ · ต้องบันทึกชื่อ Portal/).waitFor()
+          await check.click()
+          await page.getByRole('button', { name: 'ใช้ชื่อที่เสนอ', exact: true }).click()
+          assert.equal(
+            await page.getByLabel('ชื่อ Portal', { exact: true }).inputValue(),
+            'suggestion.example'
+          )
+          assert.equal(await page.evaluate(() => window.portalFixture.profiles.length), 0)
+        }
         await page.getByLabel('ชื่อ Portal', { exact: true }).fill(hostname)
         await page.getByLabel(/^DNS จาก DHCP/).selectOption('192.0.2.1')
         await page.getByRole('button', { name: 'เพิ่มเครือข่าย (UAC)' }).click()

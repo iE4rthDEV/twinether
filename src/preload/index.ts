@@ -12,6 +12,7 @@ import {
 const backend: BackendApi = {
   getPortalDnsStatus: () => ipcRenderer.invoke(portalDnsChannels.status),
   observePortalDns: (id) => ipcRenderer.invoke(portalDnsChannels.observe, id),
+  inspectPortalDns: (id) => ipcRenderer.invoke(portalDnsChannels.inspect, id),
   configurePortalDns: (profile) => ipcRenderer.invoke(portalDnsChannels.configure, profile),
   disablePortalDns: () => ipcRenderer.invoke(portalDnsChannels.disable),
   enablePortalDns: () => ipcRenderer.invoke(portalDnsChannels.enable),

@@ -70,7 +70,42 @@ fn chunked(mut data: &[u8], limit: usize) -> io::Result<Option<Vec<u8>>> {
 pub struct Response {
     pub code: u16,
     pub redirect_location: bool,
+    pub redirect_hostname: Option<String>,
     pub body: Vec<u8>,
+}
+
+pub fn dns_hostname(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 253
+        && value.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+        && value.parse::<Ipv4Addr>().is_err()
+}
+
+fn redirect_hostname(location: &str) -> Option<String> {
+    let (scheme, target) = location.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
+        return None;
+    }
+    let authority = target.split(['/', '?', '#']).next()?;
+    let host = if let Some((host, port)) = authority.split_once(':') {
+        if !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().ok()? == 0 {
+            return None;
+        }
+        host
+    } else {
+        authority
+    };
+    // Reject userinfo, escaped authority, IP literals and ambiguous names.
+    let host = host.strip_suffix('.').unwrap_or(host);
+    (host.contains('.') && dns_hostname(host)).then(|| host.to_ascii_lowercase())
 }
 
 fn parse_response(bytes: &[u8], eof: bool, limit: usize) -> io::Result<Option<Response>> {
@@ -90,6 +125,7 @@ fn parse_response(bytes: &[u8], eof: bool, limit: usize) -> io::Result<Option<Re
     let mut length = None;
     let mut transfer = None;
     let mut location = None;
+    let mut location_hostname = None;
     for header in response.headers.iter() {
         if header.name.eq_ignore_ascii_case("location") {
             if location.is_some() {
@@ -108,6 +144,9 @@ fn parse_response(bytes: &[u8], eof: bool, limit: usize) -> io::Result<Option<Re
                         || value.to_ascii_lowercase().starts_with("https://")
                         || !value.contains(':')),
             );
+            if matches!(code, 301 | 302 | 303 | 307 | 308) && location == Some(true) {
+                location_hostname = redirect_hostname(value);
+            }
         }
         if header.name.eq_ignore_ascii_case("content-length") {
             if length.is_some() {
@@ -144,6 +183,7 @@ fn parse_response(bytes: &[u8], eof: bool, limit: usize) -> io::Result<Option<Re
         Some(Response {
             code,
             redirect_location: location.unwrap_or(false),
+            redirect_hostname: location_hostname.clone(),
             body,
         })
     };

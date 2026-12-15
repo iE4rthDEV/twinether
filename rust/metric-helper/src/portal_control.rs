@@ -4,7 +4,7 @@ use std::{
     fs, io,
     net::Ipv4Addr,
     os::windows::process::CommandExt,
-    path::PathBuf,
+    path::{Component, PathBuf},
     process::{Command, ExitCode},
 };
 use windows::Win32::System::SystemInformation::{GetSystemDirectoryW, GetWindowsDirectoryW};
@@ -113,11 +113,16 @@ fn execute(command: &str, args: &[&str]) -> io::Result<()> {
     auto_native::audit_path(&dir)?;
     let windows = system_path(GetWindowsDirectoryW)?;
     let system = system_path(GetSystemDirectoryW)?;
+    let Some(Component::Prefix(drive)) = windows.components().next() else {
+        return Err(io::Error::other("Windows drive unavailable"));
+    };
     let powershell = system.join("WindowsPowerShell/v1.0/powershell.exe");
     let module_path = system.join("WindowsPowerShell/v1.0/Modules");
     let output = Command::new(powershell)
         .env_clear()
         .env("SystemRoot", &windows)
+        .env("SystemDrive", drive.as_os_str())
+        .env("ProgramData", win::program_data()?)
         .env("WINDIR", &windows)
         .env("PATH", &system)
         // Windows PowerShell uses PATHEXT even for our absolute executable path.

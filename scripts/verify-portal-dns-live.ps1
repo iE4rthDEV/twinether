@@ -4,6 +4,7 @@ $helper = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'TwinEther\re
 $testHost = 'twinether-verify.test'
 $taskName = 'TwinEther Portal DNS'
 $data = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'TwinEther'
+$keepForBoot = $false
 
 function Invoke-Helper([string[]]$arguments) {
     $output = & $helper @arguments
@@ -49,14 +50,21 @@ try {
         throw "Scheduled SYSTEM did not verify the rule: phase=$($status.phase), result=$($info.LastTaskResult)"
     }
     'PASS: scheduled SYSTEM independently verified the rule'
+    if ($env:TE_TEST_PORTAL_BOOT -eq '1') {
+        $keepForBoot = $true
+        'PASS: canary ready for reboot'
+        return
+    }
     Invoke-Helper @('portal-disable')
     if ((Portal-Status).phase -ne 'off' -or @(Test-Rules).Count -ne 0) { throw 'Disable did not remove the test rule' }
     'PASS: disabled and removed the NRPT rule'
 } finally {
-    Invoke-Helper @('portal-uninstall')
-    if ((Portal-Task) -or @(Test-Rules).Count) { throw 'Fixture cleanup left a task or rule behind' }
-    foreach ($name in @('portal-profile.json','portal-status.json','portal.lock')) {
-        [IO.File]::Delete((Join-Path $data $name))
+    if (-not $keepForBoot) {
+        Invoke-Helper @('portal-uninstall')
+        if ((Portal-Task) -or @(Test-Rules).Count) { throw 'Fixture cleanup left a task or rule behind' }
+        foreach ($name in @('portal-profile.json','portal-status.json','portal.lock')) {
+            [IO.File]::Delete((Join-Path $data $name))
+        }
+        'PASS: fixture cleanup verified'
     }
-    'PASS: fixture cleanup verified'
 }

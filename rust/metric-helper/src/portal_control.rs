@@ -120,6 +120,8 @@ fn execute(command: &str, args: &[&str]) -> io::Result<()> {
         .env("SystemRoot", &windows)
         .env("WINDIR", &windows)
         .env("PATH", &system)
+        // Windows PowerShell uses PATHEXT even for our absolute executable path.
+        .env("PATHEXT", ".EXE")
         .env("PSModulePath", &module_path)
         .env("TE_PORTAL_SYSTEM_MODULES", &module_path)
         .env("TEMP", &dir)

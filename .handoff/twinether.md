@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-13 11:10 ICT
+Updated: 2026-12-15 21:41 ICT
 
 Branch: develop
 
@@ -7,30 +7,21 @@ Branch: develop
 วางแผนและพัฒนา TwinEther (เดิม Dual WAN Manager): เอกสาร, roadmap M0–M10 และตัวแอป ไม่รวมโปรเจกต์อื่นใน workspace
 
 ## เป้าหมาย
-แก้ DNS ของ captive portal เมื่อใช้ Wi-Fi และ Ethernet พร้อมกัน โดยเลือก lifecycle แล้วออกแบบและทดสอบการคืนค่าก่อนใช้งานจริง
+พัฒนา Portal DNS สำหรับ Wi-Fi เครือข่ายแรกตาม spec และตั๋ว implementation โดยตรวจประเด็นจาก map ประกอบ
 
 ## ขั้นต่อไป
-1. ออกแบบและ implement ส่วนเบื้องหลังที่ปลอดภัย ทำงานหลัง boot/ปิดแอป และกู้กฎค้าง; เริ่มจาก `docs/design/portal-dns-design-th.md` และ pure policy ที่เพิ่มไว้
-2. ต่อ UI/การตั้งค่าและทดสอบ recovery; ก่อนเปิด UAC ทุกครั้งถามความพร้อมตาม AGENTS.md
+1. เลือกงาน Portal DNS ถัดไปจาก spec เดิมหรือกลับเข้า Wayfinder; ตั๋ว Wi-Fi แรกปิดแล้ว
 
 ## สถานะ
-- DNS จาก Ethernet ตอบ portal เป็น 10.11.10.10 แต่ DNS ของ Wi-Fi ตอบ gateway; `hosts` ชั่วคราวยังอยู่ใน Windows และ login ได้
-- ทดลอง NRPT เฉพาะ portal แทน hosts พร้อม logout/login จริงผ่าน ทั้งสองเส้นเข้า Internet ได้; ลบกฎทดลองและคืน hosts แล้ว
-- ผู้ใช้เลือกให้ทำงานตลอด แม้ปิด TwinEther และหลัง boot; เพิ่ม pure policy, transaction journal และ reconcile ใน `src/main/portal-dns-*.ts`; mock tests 7 เคส, typecheck:node และ scoped ESLint ผ่าน แต่ยังไม่มี backend หรือ service จริง
-- ยังไม่ implement วิธีถาวร; browser Secure DNS และ recovery หลัง boot/kill ยังไม่ทดสอบ
+- Reboot จริงผ่าน: เมื่อ Wi-Fi ยัง disconnected งาน SYSTEM รันหลัง boot และถอดกฎ; ต่อ Wi-Fi เดิมกลับแล้วสร้าง effective NRPT คืนเองโดย TwinEther ปิดอยู่; cleanup ยืนยันไม่เหลือ rule/task/journal/profile; บันทึกผลและปิดตั๋ว Wi-Fi แรกแล้ว
+- เครื่องจริงผ่าน installer, effective NRPT, scheduled SYSTEM, disable/cleanup และหน้าแอปผ่าน IPC ที่ commit 5da8d9b; build cf18ffa เติม SystemDrive/ProgramData และผ่านทดสอบเครื่องจริงรวม reboot
+- Helper อ่าน Wi-Fi/DHCP/route จริงผ่าน; commit 814add8 ต่อ NRPT/journal, SYSTEM task, IPC/UI และ installer cleanup แล้ว; Node 111, Rust Helper 31, Probe 17, Agent 10, lint/typecheck, UI M6/M8/M9 และ Task Scheduler validate-only ผ่าน
+- สร้าง map และ decision tickets 7 ใบพร้อม sub-issue และ dependency แล้ว; ยังไม่ได้ resolve ตั๋ว
 
 ## การตัดสินใจ
-- Portal DNS hybrid (grill 2026-12-13): รองรับหลาย Wi-Fi, ทำงานแม้ปิด TwinEther/หลัง boot, ผู้ใช้เลือกเปิดเอง; ทำงานเมื่อ Wi-Fi ที่ตั้งไว้ต่อแม้ไม่มี Ethernet; แอปเสนอชื่อ portal ให้ผู้ใช้ยืนยัน; ปิดฟีเจอร์ลบกฎแต่เก็บรายการ; กฎชนให้หยุดและแจ้ง, DNS เปลี่ยนให้ตรวจเส้นทางก่อนปรับเอง, กู้ไม่สำเร็จให้แสดงสถานะและปุ่มลองใหม่; รายละเอียดอื่นยังอยู่ระหว่าง grill ไม่ถือว่าอนุมัติ design ทั้งหมด
-- Portal DNS grill: ขอ UAC ติดตั้ง/ถอนตัวจัดการและเพิ่ม/แก้/ลบรายการ; ถอน TwinEther เก็บกวาด task และกฎ พร้อมให้เลือกเก็บ/ลบ config; เสนอย้าย hosts เฉพาะบรรทัดทดลองเมื่อยืนยัน ownership และคืนค่าถ้าย้ายล้มเหลว
-- Portal DNS grill: จับคู่ SSID/interface พร้อมตรวจ access point ที่อนุญาต (MAC ปลอมได้ ไม่ใช่ authentication); กฎครอบคลุมเฉพาะชื่อ portal; ผู้ใช้เลือก DNS จากรายการที่ Wi-Fi แจก; นโยบายเมื่อ AP/DNS เปลี่ยนยังต้องตัดสินใจ
-- Portal DNS grill: อนุญาตหลาย access point ต่อ Wi-Fi แต่ผู้ใช้เพิ่มเอง; พบ AP ที่ไม่อนุญาตหรือ DNS ที่เลือกหายจาก DHCP ให้หยุดใช้กฎและแจ้ง ไม่เดาเลือกเอง (ปรับ Q8 ตามนี้); ถ้าลบกฎไม่ได้ต้องแจ้งว่าค้าง
-- Portal DNS grill: อ่านข้อมูลเครือข่ายไม่ครบให้ลบกฎและตรวจใหม่ แต่หาวิธีลดสะดุดโดยไม่คงกฎขณะตรวจไม่ผ่าน; ต้องแจ้ง Windows notification แม้ TwinEther ปิด; รอบแรกหนึ่ง Wi-Fi ต่อหนึ่ง portal
-- Portal DNS grill: เปลี่ยน AP แล้วระบุ AP ปัจจุบันไม่ได้ให้ลบกฎก่อนและสร้างกลับเมื่อผ่าน; notification ใช้ตัวช่วยใน user session เริ่มเมื่อ sign in และเก็บสถานะย้อนหลัง; เริ่มตรวจเมื่อเกิด network event และวัดเวลาจริงก่อนกำหนด SLO
-- Portal DNS grill: แสดงสถานะสร้างกฎ/DNS/portal หรือ Internet แยกตามหลักฐาน ไม่ login แทน; หากสอง Wi-Fi พร้อมกันใช้ hostname เดียวกันให้หยุดและแจ้ง; เก็บเฉพาะ hostname ที่ยืนยัน ไม่เก็บ URL เต็มหรือข้อมูล login
-- Portal DNS grill: ถอนแอปให้เลือกเก็บ config (ค่าเริ่มต้นเก็บ) แต่ต้องลบ task/กฎ; หาก cleanup ล้มเหลวให้พยายามหยุดถอนและแจ้ง ต้องตรวจข้อจำกัด installer; acceptance ต้องทดสอบ login, สองเส้น, AP/DNS mismatch, ปิดแอป, reboot, uninstall/recovery บนเครื่องจริง
-- Portal DNS grill: รุ่นแรก DNS server IPv4 เท่านั้น ไม่ปิด IPv6; ใช้ network event ร่วมกับตรวจซ้ำ; ตัวจัดการตายให้พยายามเริ่มใหม่และกู้กฎ อาจมีกฎค้างช่วงหนึ่ง
-- Portal DNS grill: ไม่แก้ Secure DNS ของ browser เอง; ย้าย hosts โดยตรวจ ownership ตั้งกฎ ลบเฉพาะบรรทัดทดลอง ตรวจ DNS/login จริง และคืน hosts หากไม่ผ่าน; รอผู้ใช้ยืนยันสรุปแผนก่อน implementation
-- Portal DNS spec/tickets: ผู้ใช้อนุมัติ breakdown; spec #15 และตั๋ว #16–#21 เผยแพร่พร้อม ready-for-agent และ native blockers; เริ่ม #16 ก่อน; ร่าง local อยู่ docs/portal-dns-spec.local.md (ignored)
+- Metric investigation 2026-12-13: ActiveStore Wi-Fi automatic 45/Ethernet automatic 25 แต่ PersistentStore ของ interfaces เดียวกันรายงาน manual 10/50; M9 log ระบุ automatic 45/25 ตั้งแต่ 12 ธ.ค. 23:55 ก่อนปิดเครื่อง 13 ธ.ค. 01:08 จึงยังระบุผู้เปลี่ยนหรือเวลาหายแน่นอนไม่ได้; M8 เคยพบ Disable/Enable ล้างค่า runtime และ Helper ใช้ SetIpInterfaceEntry; ไม่ได้เปลี่ยน metric ระหว่างตรวจ
+- Portal DNS: ปิดตั๋ว Wi-Fi เครือข่ายแรกแล้ว; spec #15 และงานใบถัดไปยังเปิด; โค้ดต้นแบบกับเทสเดิมยังไม่ commit
+- Wi-Fi หอ: รายการ `hosts` ชั่วคราวสำหรับ portal ยังอยู่; เคยทดลอง NRPT แล้ว login ผ่านพร้อม Ethernet แต่กฎทดลองถูกลบหลังทดสอบ
 - สำคัญ UAC (ผู้ใช้สั่ง 2026-12-12): ก่อนเปิดทุกหน้าต่างต้องถาม "พร้อมกดไหม" บอกขั้นตอน/YesหรือNo/เวลารอให้ชัด และรอคำตอบว่าพร้อมก่อนเปิด รวม installer และ fixture; ไม่เปิดต่อจาก progress update ทันที; กติกาอยู่ใน AGENTS.md โดย CLAUDE.md import ไฟล์นั้น
 - M9 ผู้ใช้อนุมัติครบ 3 ข้อและสั่งทำ (2026-12-12): Helper ถือ Admin เฉพาะ Auto session/UAC ตอนเปิด; protected install path (เลือก NSIS per-machine ทั้งชุดใน Program Files); stop/owner หายคืน baseline ยกเว้น external conflict ไม่ทับ; ไม่ใช่อนุญาตทดสอบ Metric/Firewall รายรอบ
 - M8 scope (ผู้ใช้ตัดสิน 2026-12-12): Helper Admin แยก ขอ UAC ตอนสั่งเปลี่ยน (แอปหลักไม่ใช้ Admin); Rollback = บันทึก metric เดิมลงไฟล์ก่อนแก้ + กู้ตอนเปิดแอปครั้งต่อไป + ปุ่มคืนค่าในแอป (ไม่ใช้ Windows Service); รอบแรกสลับเส้นหลักด้วยมือ + confirm + ตรวจจาก Routing Table จริง + Rollback ไม่รวม M9 Auto Failover/M10
@@ -66,6 +57,7 @@ Branch: develop
 - เอกสาร UX/UI: docs/design/ux-refresh-th.md; ภาพล่าสุด docs/screenshots/theme-switch-light.png และ theme-switch-dark.png
 
 ## งานที่เสร็จแล้ว
+- 2026-12-13 วินิจฉัย Portal DNS และจัดทำ spec #15/tickets #16–#21; จัด docs และ agent instructions รวมใน PR #22 ที่ merge แล้ว; ปรับ GitHub credential เป็น iE4rthDEV
 - 2026-12-13 จัด docs เป็น guides/acceptance/design และเพิ่มสารบัญ; แก้ลิงก์และตรวจ Markdown links ในเครื่องผ่าน 23 รายการ; local reports/screenshots อยู่ตำแหน่งเดิม
 - 2026-12-13 ปรับ AGENTS.md: เพิ่มภาพรวม โครงสร้าง คำสั่งและแนวทางเฉพาะ TwinEther; ตรวจ path/scripts และ Prettier ผ่าน
 - 2026-12-13 M9 Auto Failover: PR #14 merge เข้า main แล้ว (a6a340e); failover/failback, watchdog, UAC, Sleep/Resume และกู้หลัง kill Helper ผ่าน เคสที่ยังไม่ทดสอบอยู่ใน docs/design/m9-design-th.md
@@ -74,7 +66,4 @@ Branch: develop
 - 2026-12-12 ปิดข้อค้างสุดท้ายของ M6: Portal expiry จริง (Wi-Fi 302 Login Required) + recovery หลัง Login ผ่าน; PR #10 merge เข้า main แล้ว
 - 2026-12-11 ผู้ใช้ยืนยัน M3 one-week ครบ; ตัด overnight soak: ปิด M3/Release 1 ในเอกสาร; PR #7 (https://github.com/iE4rthDEV/twinether/pull/7) merge แล้ว พร้อม CLAUDE.md (ไม่ใส่ Generated with Claude Code ใน PR, ไม่ใส่ Co-Authored-By ใน commit)
 - 2026-12-11 ปิดรอบ M6: Packet Loss/Captive Portal/Event Log ส่งขึ้น develop และ PR #6 merge เข้า main แล้ว (https://github.com/iE4rthDEV/twinether/pull/6); Node57/Rust30, lint/typecheck/build/package, controlled TCP/UI/axe และ Ethernet+Wi-Fi live ผ่าน; ข้อค้างจริงอยู่ใน การตัดสินใจ
-- 2026-12-08 เขียน docs/guides/m4-walkthrough-th.md และ m5-walkthrough-th.md จากโค้ดจริง + ลิงก์ใน README; commit e6afd2f และ merge เข้า main ผ่าน PR #5 แล้ว
-- 2026-12-08 ปิดงาน M5 Internet Health แยก Interface: commit 4d83978 merge เข้า main ผ่าน PR #4 แล้ว; M3 one-week ยังเปิดอยู่
-- 2026-12-05 M5 per-interface DNS/HTTPS ส่งมอบครบ: Node36/Rust26, packaged สองISP/failure isolation/route switching/Start-Stop/Light-Dark ผ่าน และย่อการตัดสินใจเหลือ13ข้อ
-- 2026-12-02–05 M0–M5: ตั้งโปรเจกต์, Desktop Monitoring/Health Bento, Binding CLI, UX Summary และตรวจสอง ISP/route switching; PR #1/#3 และหลักฐานใน docs/acceptance/m3-m5-acceptance-th.md กับ docs/design/ux-refresh-th.md
+- 2026-12-02–08 M0–M5: พัฒนา monitoring/health, per-interface probes, walkthrough และตรวจสอง ISP; หลักฐานอยู่ใน docs/acceptance/m3-m5-acceptance-th.md

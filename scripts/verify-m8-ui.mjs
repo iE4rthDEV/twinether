@@ -45,7 +45,10 @@ function installBackend(initial) {
   window.portalFixture = {
     ssid: 'Dorm',
     profiles: [],
-    cancelled: false
+    cancelled: false,
+    phase: 'active',
+    history: [],
+    recoveryCalls: 0
   }
   window.makeStatus = status
   window.backend = {
@@ -71,8 +74,9 @@ function installBackend(initial) {
     getRouteStatus: async () => window.fixture.current,
     getPortalDnsStatus: async () => ({
       enabled: true,
-      phase: 'active',
+      phase: window.portalFixture.phase,
       profiles: window.portalFixture.profiles,
+      history: window.portalFixture.history,
       checkedAt: Date.now()
     }),
     observePortalDns: async () => ({
@@ -93,6 +97,10 @@ function installBackend(initial) {
         (entry) => entry.interfaceId !== profile.interfaceId || entry.ssid !== profile.ssid
       )
       return 'OK'
+    },
+    recoverPortalDns: async () => {
+      window.portalFixture.recoveryCalls++
+      return 'PORTAL_CHANGE_FAILED'
     },
     setPrimaryRoute: async (id) => {
       window.calls.set.push(id)
@@ -169,6 +177,17 @@ async function open(browser, initial) {
         .getByRole('button', { name: 'แก้ไข Dorm', exact: true })
         .waitFor({ state: 'detached' })
       await page.getByRole('button', { name: 'แก้ไข Office', exact: true }).waitFor()
+      await page.evaluate(() => {
+        window.portalFixture.phase = 'recovery-required'
+        window.portalFixture.history = [
+          { ssid: 'Office', code: 'recovery-conflict', at: Date.now() }
+        ]
+      })
+      await page.getByRole('button', { name: 'ลองกู้ Portal DNS (UAC)' }).click()
+      await page.getByText('เปลี่ยนการตั้งค่า Portal DNS ไม่สำเร็จ ตรวจสถานะด้านบน').waitFor()
+      await page.getByText('ประวัติปัญหา Portal DNS').click()
+      await page.getByText('Office: กู้กฎ DNS ไม่ได้ เพราะยืนยันเจ้าของกฎไม่ได้').waitFor()
+      assert.equal(await page.evaluate(() => window.portalFixture.recoveryCalls), 1)
       assert.deepEqual(errors, [])
       await context.close()
     }

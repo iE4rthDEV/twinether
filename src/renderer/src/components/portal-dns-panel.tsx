@@ -6,6 +6,7 @@ import type {
   PortalDnsStatus
 } from '../../../shared/portal-dns'
 import { Button } from './ui/button'
+import { portalProblemText } from '../../../shared/portal-dns'
 import { Card } from './ui/card'
 
 const PHASE_TEXT: Record<string, string> = {
@@ -142,7 +143,7 @@ export function PortalDnsPanel({ adapters }: { adapters: NetworkInterface[] }): 
   }
 
   const stale =
-    status?.enabled && typeof status.checkedAt === 'number' && checkedAt - status.checkedAt > 120000
+    status?.enabled && typeof status.checkedAt === 'number' && checkedAt - status.checkedAt > 150000
 
   return (
     <Card className="route-confirm">
@@ -203,6 +204,33 @@ export function PortalDnsPanel({ adapters }: { adapters: NetworkInterface[] }): 
             ยกเลิก
           </Button>
         </div>
+      )}
+      {(stale || status?.phase.startsWith('recovery') || status?.phase === 'error') && (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={busy}
+          onClick={() => void change(() => window.backend.recoverPortalDns())}
+        >
+          ลองกู้ Portal DNS (UAC)
+        </Button>
+      )}
+      {!!status?.history?.length && (
+        <details>
+          <summary>ประวัติปัญหา Portal DNS</summary>
+          <ul>
+            {[...status.history].reverse().map((entry, index) => (
+              <li key={`${entry.at}:${index}`}>
+                <time dateTime={new Date(entry.at).toISOString()}>
+                  {new Date(entry.at).toLocaleString('th-TH')}
+                </time>
+                {' · '}
+                {entry.ssid ? `${entry.ssid}: ` : ''}
+                {portalProblemText[entry.code] ?? 'พบปัญหา Portal DNS'}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <form onSubmit={submit}>
         <fieldset disabled={busy} className="grid gap-2">

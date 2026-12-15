@@ -154,6 +154,13 @@ $global:FixtureNetwork['wifi-a'].accessPoint = $first.accessPoints[1]
 Check-Phases 'active' 'active' 2
 $global:FixtureNetwork['wifi-a'].accessPoint = '12:34:56:78:9a:bf'
 Check-Phases 'network-not-eligible' 'active' 1
+$incident = (Read-Document $statusPath).problems[0].at
+Check-Phases 'network-not-eligible' 'active' 1
+$recorded = Read-Document $statusPath
+if ($recorded.problems[0].at -ne $incident -or
+    @($recorded.history | Where-Object code -eq 'ap-not-approved').Count -ne 1) {
+    throw 'A repeated poll duplicated a history event'
+}
 $global:FixtureNetwork['wifi-a'].accessPoint = $first.accessPoints[0]
 $global:FixtureNetwork['wifi-b'].dhcpDnsServers = @('192.0.2.99')
 Check-Phases 'active' 'network-not-eligible' 1
@@ -173,3 +180,18 @@ if (-not (Update-Profiles $config) -or $global:FixtureRules.Count -ne 1 -or
 $config.enabled = $false
 if (-not (Update-Profiles $config) -or $global:FixtureRules.Count -ne 0) { throw 'Disabled profiles left an effective rule' }
 'PORTAL_MULTI_NETWORK_OK'
+$snapshot = Read-Document $statusPath
+$snapshot.enabled = $true
+$snapshot.checkedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - 180000
+Write-Document $statusPath $snapshot
+$config.enabled = $true
+if (-not (Update-Profiles $config)) { throw 'Restart did not recover rules' }
+$resumed = Read-Document $statusPath
+if (@($resumed.history | Where-Object code -eq 'watch-gap').Count -ne 1) { throw 'Restart gap was not retained' }
+$owned = $global:FixtureRules.Values | Select-Object -First 1
+$owned.CimInstanceProperties[0].Value = 'edited'
+if ((Update-Profiles $config) -or $global:FixtureRules.Count -ne 1) { throw 'Failed recovery was not preserved safely' }
+$failed = Read-Document $statusPath
+if (-not @($failed.history | Where-Object code -eq 'recovery-conflict').Count) { throw 'Failed recovery was not retained' }
+if ($failed.history.PSObject.Properties.Name -contains 'delivered') { throw 'An unattended event was marked delivered' }
+'PORTAL_HISTORY_OK'

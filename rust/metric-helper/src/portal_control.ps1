@@ -37,9 +37,33 @@ function Write-Document($path, $value) {
 function Set-Status($phase, $config, $results) {
     $profiles = @($results)
     $first = if ($profiles.Count -gt 0) { $profiles[0] }
+    $previous = $null
+    try { $previous = Read-Document $statusPath } catch {} # A damaged display record must not block recovery.
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $history = @($previous.history | Where-Object { $_ })
+    $problems = @(foreach ($row in $profiles) {
+        if ($row.problem) { [pscustomobject]@{ code = $row.problem; ssid = $row.ssid; interfaceId = $row.interfaceId } }
+    })
+    if ($phase -in @('recovery-required', 'recovery-conflict', 'error')) {
+        $problems += [pscustomobject]@{ code = $phase; ssid = $null; interfaceId = $null }
+    }
+    if ($previous.enabled -and $previous.checkedAt -and ($now - [long]$previous.checkedAt) -gt 150000) {
+        $history += [pscustomobject]@{ code = 'watch-gap'; ssid = $null; at = $now }
+    }
+    foreach ($problem in $problems) {
+        $old = @($previous.problems | Where-Object {
+            $_.code -eq $problem.code -and $_.ssid -ceq $problem.ssid -and $_.interfaceId -eq $problem.interfaceId
+        } | Select-Object -First 1)
+        if ($old.Count -and $old[0].at) { $at = $old[0].at }
+        else {
+            $at = $now
+            $history += [pscustomobject]@{ code = $problem.code; ssid = $problem.ssid; at = $at }
+        }
+        $problem | Add-Member -NotePropertyName at -NotePropertyValue $at
+    }
     Write-Document $statusPath @{
         phase = $phase; profile = $first; profiles = $profiles; enabled = [bool]$config.enabled
-        checkedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        checkedAt = $now; problems = $problems; history = @($history | Select-Object -Last 32)
     }
 }
 
@@ -166,16 +190,20 @@ function Verify-EffectiveRule($profile) {
     return $true
 }
 
-function Network-Eligible($profile) {
+function Check-Network($profile) {
     $observation = $null
     try {
         $raw = & $helper portal-network $profile.interfaceId $profile.dnsServer
         if ($LASTEXITCODE -eq 0) { $observation = ConvertFrom-Json ($raw -join '') }
     } catch {} # Incomplete evidence is handled like a disconnect.
-    return ($observation.ok -eq $true -and $observation.ssid -ceq $profile.ssid -and
-        $observation.interfaceId -eq $profile.interfaceId -and
-        $observation.accessPoint -and $profile.accessPoints -contains $observation.accessPoint -and
-        $observation.dhcpDnsServers -contains $profile.dnsServer -and $observation.dnsRouteVerified -eq $true)
+    if ($observation.ok -ne $true -or $observation.ssid -cne $profile.ssid -or
+        $observation.interfaceId -ne $profile.interfaceId -or -not $observation.accessPoint) { return 'not-connected' }
+    if ($profile.accessPoints -notcontains $observation.accessPoint) {
+        return 'ap-not-approved'
+    }
+    if ($observation.dhcpDnsServers -notcontains $profile.dnsServer) { return 'dns-not-offered' }
+    if ($observation.dnsRouteVerified -ne $true) { return 'route-unverified' }
+    return 'eligible'
 }
 
 function Update-Rule($profile) {
@@ -189,7 +217,7 @@ function Update-Rule($profile) {
         Remove-OwnedRule
         $owned = $null
     }
-    if (-not (Network-Eligible $profile)) {
+    if ((Check-Network $profile) -ne 'eligible') {
         Remove-OwnedRule
         return 'network-not-eligible'
     }
@@ -231,17 +259,22 @@ function Update-Profiles($config) {
         Remove-OwnedRule
     }
     $rows = @(foreach ($profile in $config.profiles) {
-        $eligible = $config.enabled -and (Network-Eligible $profile)
+        $condition = if ($config.enabled) { Check-Network $profile } else { 'disabled' }
         [pscustomobject]@{
             interfaceId = $profile.interfaceId; ssid = $profile.ssid; hostname = $profile.hostname
             dnsServer = $profile.dnsServer; accessPoints = @($profile.accessPoints)
-            eligible = $eligible; phase = if ($config.enabled) { 'network-not-eligible' } else { 'off' }
+            eligible = $condition -eq 'eligible'
+            phase = if ($config.enabled) { 'network-not-eligible' } else { 'off' }
+            problem = if ($condition -in @('ap-not-approved','dns-not-offered','route-unverified')) { $condition }
         }
     })
     $desired = @{}
     foreach ($group in @($rows | Where-Object eligible | Group-Object hostname)) {
         if ($group.Count -gt 1) {
-            foreach ($row in $group.Group) { $row.phase = 'hostname-conflict' }
+            foreach ($row in $group.Group) {
+                $row.phase = 'hostname-conflict'
+                $row.problem = 'hostname-conflict'
+            }
         } else { $desired[(Journal-Path $group.Name)] = $group.Group[0] }
     }
 
@@ -260,6 +293,9 @@ function Update-Profiles($config) {
             $row.phase = Update-Rule $row
         } catch {
             $row.phase = if ($_.Exception.Message -eq 'RECOVERY_CONFLICT') { 'recovery-conflict' } else { 'recovery-required' }
+        }
+        if ($row.phase -in @('conflict','policy-unavailable','recovery-conflict','recovery-required')) {
+            $row.problem = $row.phase
         }
     }
     $phase = if ($cleanupFailed -or @($rows | Where-Object { $_.phase -like 'recovery-*' }).Count) { 'recovery-required' }
@@ -284,7 +320,7 @@ function New-PortalTaskXml {
     <EventTrigger><Enabled>true</Enabled><Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="Microsoft-Windows-NetworkProfile/Operational"&gt;&lt;Select Path="Microsoft-Windows-NetworkProfile/Operational"&gt;*[System[(EventID=10000 or EventID=10001)]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription></EventTrigger>
   </Triggers>
   <Principals><Principal id="System"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
-  <Settings><MultipleInstancesPolicy>Queue</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT45S</ExecutionTimeLimit></Settings>
+  <Settings><MultipleInstancesPolicy>Queue</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT45S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure></Settings>
   <Actions Context="System"><Exec><Command>$path</Command><Arguments>portal-watch</Arguments></Exec></Actions>
 </Task>
 "@

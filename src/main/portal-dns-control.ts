@@ -93,6 +93,10 @@ export class PortalDnsControl {
     return this.change(['portal-enable'])
   }
 
+  recover(): Promise<string> {
+    return this.change(['portal-watch'])
+  }
+
   delete(input: unknown): Promise<string> {
     return this.change(['portal-delete', ...profileIdentity(input)])
   }

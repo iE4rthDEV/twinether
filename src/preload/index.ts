@@ -16,6 +16,12 @@ const backend: BackendApi = {
   disablePortalDns: () => ipcRenderer.invoke(portalDnsChannels.disable),
   enablePortalDns: () => ipcRenderer.invoke(portalDnsChannels.enable),
   deletePortalDns: (profile) => ipcRenderer.invoke(portalDnsChannels.delete, profile),
+  recoverPortalDns: () => ipcRenderer.invoke(portalDnsChannels.recover),
+  onPortalDnsFocus(listener) {
+    const receive = (): void => listener()
+    ipcRenderer.on(portalDnsChannels.focus, receive)
+    return () => ipcRenderer.removeListener(portalDnsChannels.focus, receive)
+  },
   startAutoFailover: (pair) => ipcRenderer.invoke(backendChannels.autoStart, pair),
   stopAutoFailover: () => ipcRenderer.invoke(backendChannels.autoStop),
   getAutoFailoverStatus: () => ipcRenderer.invoke(backendChannels.autoStatus),

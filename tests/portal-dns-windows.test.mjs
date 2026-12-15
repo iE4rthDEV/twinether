@@ -5,6 +5,38 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { configureArguments } from '../src/main/portal-dns-control.ts'
+import { needsPortalBackground, portalAlert } from '../src/main/portal-dns-notifications.ts'
+
+test('Portal DNS alerts only for current problems or an overdue background check', () => {
+  const now = 200_000
+  const disconnected = {
+    enabled: true,
+    phase: 'network-not-eligible',
+    profiles: [],
+    checkedAt: now
+  }
+  assert.equal(portalAlert(disconnected, now), null)
+  assert.equal(needsPortalBackground(disconnected), true)
+  assert.equal(needsPortalBackground({ ...disconnected, enabled: false, phase: 'off' }), false)
+  const issue = { code: 'ap-not-approved', ssid: 'Guest', at: now - 500 }
+  const one = portalAlert({ ...disconnected, problems: [issue] }, now)
+  const next = portalAlert(
+    { ...disconnected, checkedAt: now + 60000, problems: [issue] },
+    now + 60000
+  )
+  assert.match(one.body, /Guest/)
+  assert.equal(one.key, next.key)
+  assert.notEqual(
+    portalAlert({ ...disconnected, problems: [{ ...issue, at: now }] }, now).key,
+    one.key
+  )
+  assert.match(portalAlert(disconnected, now + 150001).key, /^stale:/)
+  assert.equal(
+    portalAlert({ ...disconnected, phase: 'recovery-conflict', enabled: false }, now).key,
+    'recovery-conflict'
+  )
+  assert.equal(portalAlert({ ...disconnected, history: [issue] }, now), null)
+})
 
 test('only a validated profile crosses the elevation boundary', () => {
   const profile = {
@@ -55,6 +87,7 @@ test(
       )
       assert.match(output, /PORTAL_RECOVERY_OK/)
       assert.match(output, /PORTAL_MULTI_NETWORK_OK/)
+      assert.match(output, /PORTAL_HISTORY_OK/)
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }

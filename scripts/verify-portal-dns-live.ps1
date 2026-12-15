@@ -18,8 +18,18 @@ function Test-Rules { @(Get-DnsClientNrptRule | Where-Object {
     $_.Namespace -contains $testHost -or $_.Namespace -contains $secondHost
 }) }
 function Portal-Task { Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue }
+function Wait-ForNotificationFixture($name) {
+    $path = Join-Path $env:TE_TEST_PORTAL_NOTIFY_GATE $name
+    $deadline = [DateTime]::UtcNow.AddSeconds(90)
+    while (-not [IO.File]::Exists($path)) {
+        if ([DateTime]::UtcNow -ge $deadline) { throw "Notification fixture timed out: $name" }
+        Start-Sleep -Milliseconds 500
+    }
+}
 
-if ((Portal-Status).profile -or (Portal-Task) -or @(Test-Rules).Count) { throw 'Fixture requires an unused Portal DNS profile, task and namespace' }
+$initialStatus = Portal-Status
+if ($initialStatus.profile.hostname -or @($initialStatus.profiles | Where-Object { $_.ssid }).Count -or
+    (Portal-Task) -or @(Test-Rules).Count) { throw 'Fixture requires an unused Portal DNS profile, task and namespace' }
 $wifi = Get-NetAdapter -Physical | Where-Object { $_.NdisPhysicalMedium -in 1,9 -and $_.Status -eq 'Up' } | Select-Object -First 1
 if (-not $wifi) { throw 'No connected Wi-Fi' }
 $guid = [string]$wifi.InterfaceGuid
@@ -53,6 +63,18 @@ try {
         throw "Scheduled SYSTEM did not verify the rule: phase=$($status.phase), result=$($info.LastTaskResult)"
     }
     'PASS: scheduled SYSTEM independently verified the rule'
+    if ($env:TE_TEST_PORTAL_NOTIFY_GATE) {
+        Wait-ForNotificationFixture 'observing'
+        $otherAp = if ($network.accessPoint -eq '02:00:00:00:00:01') { '02:00:00:00:00:02' } else { '02:00:00:00:00:01' }
+        Invoke-Helper @('portal-configure', $guid, $testHost, $selectedDns, $otherAp, $ssidHex)
+        $problem = Portal-Status
+        if (@($problem.problems | Where-Object code -eq 'ap-not-approved').Count -ne 1 -or
+            @(Test-Rules).Count -ne 0) { throw 'Notification fixture failed to persist the AP problem' }
+        'PASS: background task published a real AP problem and removed its rule'
+        Wait-ForNotificationFixture 'checked'
+        Invoke-Helper @('portal-configure', $guid, $testHost, $selectedDns, $network.accessPoint, $ssidHex)
+        if ((Portal-Status).phase -ne 'active') { throw 'Notification fixture did not recover' }
+    }
     if ($env:TE_TEST_PORTAL_MULTI -eq '1') {
         $secondSsid = 'TwinEther secondary fixture'
         if ($secondSsid -ceq $network.ssid) { throw 'Secondary fixture SSID is in use' }

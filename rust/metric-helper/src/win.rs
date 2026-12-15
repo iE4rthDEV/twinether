@@ -270,6 +270,10 @@ pub fn read_one(luid: NET_LUID_LH) -> io::Result<(u32, bool)> {
 
 /// Interface index Windows picks for traffic to `endpoint`.
 pub fn best_index(endpoint: Ipv4Addr) -> io::Result<u32> {
+    best_ipv4_route(endpoint).map(|(index, _)| index)
+}
+
+pub fn best_ipv4_route(endpoint: Ipv4Addr) -> io::Result<(u32, Option<Ipv4Addr>)> {
     let mut address = SOCKADDR_IN::default();
     address.sin_family = AF_INET;
     address.sin_addr.S_un.S_addr = u32::from_ne_bytes(endpoint.octets());
@@ -287,5 +291,7 @@ pub fn best_index(endpoint: Ipv4Addr) -> io::Result<u32> {
         )
     }
     .map_err(io::Error::other)?;
-    Ok(route.InterfaceIndex)
+    let source = (unsafe { source.si_family } == AF_INET)
+        .then(|| Ipv4Addr::from(unsafe { source.Ipv4.sin_addr.S_un.S_addr }.to_ne_bytes()));
+    Ok((route.InterfaceIndex, source))
 }

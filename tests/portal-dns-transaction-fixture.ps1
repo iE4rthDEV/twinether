@@ -54,8 +54,18 @@ try {
 }
 if (-not $global:FixturePortalRule) { throw 'Changed rule was removed' }
 $global:FixturePortalRule.CimInstanceProperties[0].Value = $false
-Remove-OwnedRule
+function Test-BrokenObservation {
+    $global:LASTEXITCODE = 0
+    '[invalid JSON'
+}
+$helper = 'Test-BrokenObservation'
+$statusPath = Join-Path $Root 'status.json'
+Update-Rule ([pscustomobject]@{
+    enabled = $true; interfaceId = 'wifi'; hostname = 'portal.example'
+    ssid = 'Guest'; accessPoint = '12:34:56:78:9a:bc'; dnsServer = '192.0.2.1'
+})
 if ($global:FixturePortalRule -or [IO.File]::Exists($journalPath)) { throw 'Confirmed rule was not cleaned up' }
+if ((Read-Document $statusPath).phase -ne 'network-not-eligible') { throw 'Broken observation was not reported' }
 Write-Document $journalPath $active
 Remove-OwnedRule
 if ([IO.File]::Exists($journalPath)) { throw 'Already-absent rule blocked recovery' }

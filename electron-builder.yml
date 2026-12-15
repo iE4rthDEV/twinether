@@ -18,6 +18,7 @@ win:
       arch: [x64]
   executableName: TwinEther
 nsis:
+  include: build/installer.nsh
   perMachine: true
   oneClick: false
   allowElevation: true

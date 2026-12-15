@@ -1,0 +1,157 @@
+use crate::{auto_native, state::canon_guid, win};
+use serde_json::{Value, json};
+use std::{
+    fs, io,
+    net::Ipv4Addr,
+    os::windows::process::CommandExt,
+    path::PathBuf,
+    process::{Command, ExitCode},
+};
+use windows::Win32::System::SystemInformation::{GetSystemDirectoryW, GetWindowsDirectoryW};
+
+const SCRIPT: &str = include_str!("portal_control.ps1");
+
+fn system_path(read: unsafe fn(Option<&mut [u16]>) -> u32) -> io::Result<PathBuf> {
+    let mut buffer = [0; 1024];
+    let length = unsafe { read(Some(&mut buffer)) } as usize;
+    if length == 0 || length >= buffer.len() {
+        return Err(io::Error::other("Windows directory unavailable"));
+    }
+    Ok(PathBuf::from(
+        String::from_utf16(&buffer[..length]).map_err(io::Error::other)?,
+    ))
+}
+
+fn invalid() -> io::Error {
+    io::Error::other("INVALID_PORTAL_PROFILE")
+}
+
+fn profile(args: &[&str]) -> io::Result<Value> {
+    let [interface, hostname, dns, access_point, ssid_hex] = args else {
+        return Err(invalid());
+    };
+    let interface = canon_guid(interface).ok_or_else(invalid)?;
+    if hostname.len() > 253
+        || hostname.parse::<Ipv4Addr>().is_ok()
+        || !hostname.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+    {
+        return Err(invalid());
+    }
+    let dns: Ipv4Addr = dns.parse().map_err(|_| invalid())?;
+    if dns.is_unspecified() || dns.is_loopback() || dns.is_broadcast() || dns.is_multicast() {
+        return Err(invalid());
+    }
+    let mac: Vec<_> = access_point.split(':').collect();
+    if mac.len() != 6
+        || !mac
+            .iter()
+            .all(|part| part.len() == 2 && part.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return Err(invalid());
+    }
+    if ssid_hex.is_empty()
+        || ssid_hex.len() > 64
+        || ssid_hex.len() % 2 != 0
+        || !ssid_hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err(invalid());
+    }
+    let bytes = (0..ssid_hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&ssid_hex[i..i + 2], 16).map_err(|_| invalid()))
+        .collect::<io::Result<Vec<_>>>()?;
+    let ssid = String::from_utf8(bytes).map_err(|_| invalid())?;
+    Ok(json!({
+        "enabled": true, "interfaceId": interface, "hostname": hostname.to_ascii_lowercase(),
+        "dnsServer": dns.to_string(), "accessPoint": access_point.to_ascii_lowercase(), "ssid": ssid
+    }))
+}
+
+fn execute(command: &str, args: &[&str]) -> io::Result<()> {
+    if command == "portal-check-install" && args.is_empty() {
+        auto_native::protected_install()?;
+        println!("true");
+        return Ok(());
+    }
+    if command == "portal-status" && args.is_empty() {
+        let dir = win::program_data()?.join("TwinEther");
+        let path = dir.join("portal-status.json");
+        let status = match fs::symlink_metadata(&path) {
+            Ok(_) => {
+                auto_native::audit_path(&dir)?;
+                auto_native::audit_path(&path)?;
+                serde_json::from_str::<Value>(&fs::read_to_string(&path)?)
+                    .map_err(io::Error::other)?
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => json!({"phase":"off","profile":null}),
+            Err(e) => return Err(e),
+        };
+        println!("{status}");
+        return Ok(());
+    }
+    let profile = if command == "portal-configure" {
+        profile(args)?
+    } else {
+        if !args.is_empty() {
+            return Err(invalid());
+        }
+        Value::Null
+    };
+    if !win::is_elevated() {
+        return Err(io::Error::other("NOT_ELEVATED"));
+    }
+    auto_native::protected_install()?;
+    let dir = win::trusted_dir()?;
+    auto_native::audit_path(&dir)?;
+    let windows = system_path(GetWindowsDirectoryW)?;
+    let system = system_path(GetSystemDirectoryW)?;
+    let powershell = system.join("WindowsPowerShell/v1.0/powershell.exe");
+    let module_path = system.join("WindowsPowerShell/v1.0/Modules");
+    let output = Command::new(powershell)
+        .env_clear()
+        .env("SystemRoot", &windows)
+        .env("WINDIR", &windows)
+        .env("PATH", &system)
+        .env("PSModulePath", &module_path)
+        .env("TE_PORTAL_SYSTEM_MODULES", &module_path)
+        .env("TEMP", &dir)
+        .env("TMP", &dir)
+        .env("TE_PORTAL_ROOT", &dir)
+        .env("TE_PORTAL_HELPER", std::env::current_exe()?)
+        .env("TE_PORTAL_COMMAND", command)
+        .env("TE_PORTAL_PROFILE", profile.to_string())
+        .current_dir(&dir)
+        .creation_flags(0x08000000)
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            SCRIPT,
+        ])
+        .output()?;
+    if !output.status.success() {
+        return Err(io::Error::other(
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn run(command: &str, args: &[&str]) -> ExitCode {
+    match execute(command, args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}

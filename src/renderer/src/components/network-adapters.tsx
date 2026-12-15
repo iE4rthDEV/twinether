@@ -39,6 +39,7 @@ import { EventLog } from './event-log'
 import { useCaptivePortal } from './use-captive-portal'
 import { DiagnosticsStatus } from './diagnostics-status'
 import { RoutePanel } from './route-panel'
+import { PortalDnsPanel } from './portal-dns-panel'
 import { useRouteControl } from './use-route-control'
 import { adapterRoute } from '../lib/route-control'
 import { useAutoFailover } from './use-auto-failover'
@@ -386,6 +387,7 @@ export function NetworkAdapters({
             confirmingId={confirmingId}
             onCancel={() => setConfirmingId(null)}
           />
+          <PortalDnsPanel adapters={adapters} />
           {loading && (
             <div className="loading-panel" role="status">
               <LoaderCircle className="spin" aria-hidden />

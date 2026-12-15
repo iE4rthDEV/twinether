@@ -102,7 +102,7 @@ export function elevationScript(file: string, args: string[]): string {
   )
 }
 
-function defaultRunElevated(
+export function defaultRunElevated(
   file: string,
   args: string[],
   timeoutMs: number

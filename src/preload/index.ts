@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { portalDnsChannels } from '../shared/portal-dns'
 import {
   backendChannels,
   type BackendApi,
@@ -9,6 +10,10 @@ import {
 } from '../shared/backend'
 
 const backend: BackendApi = {
+  getPortalDnsStatus: () => ipcRenderer.invoke(portalDnsChannels.status),
+  observePortalDns: (id) => ipcRenderer.invoke(portalDnsChannels.observe, id),
+  configurePortalDns: (profile) => ipcRenderer.invoke(portalDnsChannels.configure, profile),
+  disablePortalDns: () => ipcRenderer.invoke(portalDnsChannels.disable),
   startAutoFailover: (pair) => ipcRenderer.invoke(backendChannels.autoStart, pair),
   stopAutoFailover: () => ipcRenderer.invoke(backendChannels.autoStop),
   getAutoFailoverStatus: () => ipcRenderer.invoke(backendChannels.autoStatus),

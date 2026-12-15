@@ -1,3 +1,5 @@
+import type { PortalDnsApi } from './portal-dns'
+
 export interface NetworkInterface {
   id: string
   name: string
@@ -197,7 +199,7 @@ export const backendChannels = {
   routeRestore: 'backend:route-restore'
 } as const
 
-export interface BackendApi {
+export interface BackendApi extends PortalDnsApi {
   startAutoFailover(pair: { preferredId: string; backupId: string }): Promise<AutoFailoverStatus>
   stopAutoFailover(): Promise<AutoFailoverStatus>
   getAutoFailoverStatus(): Promise<AutoFailoverStatus>

@@ -9,6 +9,8 @@ import { AutoFailoverService } from './auto-service'
 import type { NetworkInterface } from '../shared/backend'
 import { loadSelection, saveSelection, normalizeInterfaceId } from './selection'
 import { backendChannels } from '../shared/backend'
+import { portalDnsChannels } from '../shared/portal-dns'
+import { PortalDnsControl } from './portal-dns-control'
 
 const executable = app.isPackaged
   ? join(process.resourcesPath, 'network-agent.exe')
@@ -22,6 +24,7 @@ const routes = new RouteControl({
   hashPath: helperPath + '.sha256',
   requireHash: app.isPackaged
 })
+const portalDns = new PortalDnsControl(helperPath, () => routes.verifyHelper(), app.isPackaged)
 let monitoring: { sessionId: string; interfaceIds: string[] } | null = null
 const probes = new ProbeScheduler((kind, session, id) =>
   agent.request(
@@ -87,6 +90,12 @@ function createWindow(): void {
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('dev.ie4rth.twinether')
   const configFile = join(app.getPath('userData'), 'interface-selection.json')
+  ipcMain.handle(portalDnsChannels.status, () => portalDns.status())
+  ipcMain.handle(portalDnsChannels.observe, (_event, id: unknown) => portalDns.observe(id))
+  ipcMain.handle(portalDnsChannels.configure, (_event, profile: unknown) =>
+    portalDns.configure(profile)
+  )
+  ipcMain.handle(portalDnsChannels.disable, () => portalDns.disable())
   ipcMain.handle(backendChannels.interfaces, () => agent.request('get_network_interfaces'))
   ipcMain.handle(backendChannels.interfaceDetails, (_event, id: unknown) =>
     agent.request('get_interface_details', undefined, { interfaceId: normalizeInterfaceId(id) })

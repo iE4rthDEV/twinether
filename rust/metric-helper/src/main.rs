@@ -11,6 +11,8 @@ mod auto_native;
 mod auto_plan;
 mod auto_session;
 mod plan;
+mod portal_control;
+mod portal_network;
 mod state;
 mod win;
 
@@ -444,6 +446,23 @@ fn main() -> ExitCode {
             None
         };
     match args.as_slice() {
+        [
+            command @ ("portal-configure"
+            | "portal-disable"
+            | "portal-watch"
+            | "portal-status"
+            | "portal-uninstall"
+            | "portal-check-install"),
+            rest @ ..,
+        ] => portal_control::run(command, rest),
+        ["portal-network", guid, dns] => match portal_network::inspect(guid, dns) {
+            Ok(observation) => finish(None, "portal-network", out(OK, "OBSERVED", "", observation)),
+            Err(e) => finish(
+                None,
+                "portal-network",
+                out(INTERNAL, "NETWORK_UNAVAILABLE", e.to_string(), json!({})),
+            ),
+        },
         ["auto-bridge", session, preferred, backup] => {
             match auto_session::bridge(session, preferred, backup) {
                 Ok(()) => ExitCode::SUCCESS,

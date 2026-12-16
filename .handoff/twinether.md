@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-16 21:02 ICT
+Updated: 2026-12-16 21:14 ICT
 
 Branch: develop
 
@@ -7,7 +7,7 @@ Branch: develop
 วางแผนและพัฒนา TwinEther (เดิม Dual WAN Manager): เอกสาร, roadmap M0–M10 และตัวแอป ไม่รวมโปรเจกต์อื่นใน workspace
 
 ## การตัดสินใจ
-- Metric investigation 2026-12-13: ActiveStore Wi-Fi automatic 45/Ethernet automatic 25 แต่ PersistentStore ของ interfaces เดียวกันรายงาน manual 10/50; M9 log ระบุ automatic 45/25 ตั้งแต่ 12 ธ.ค. 23:55 ก่อนปิดเครื่อง 13 ธ.ค. 01:08 จึงยังระบุผู้เปลี่ยนหรือเวลาหายแน่นอนไม่ได้; M8 เคยพบ Disable/Enable ล้างค่า runtime และ Helper ใช้ SetIpInterfaceEntry; ไม่ได้เปลี่ยน metric ระหว่างตรวจ
+- Metric investigation (สรุป 2026-12-16): manual 10/50 เป็นค่า runtime; M9 test ถึง 12:53 วันที่ 12 ธ.ค. คืนค่าถูกต้อง แล้ว reboot 21:40 Windows รีเซ็ตเป็น automatic 45/25 (registry Tcpip/Nsi ไม่มี InterfaceMetric/EnableAutoMetric); Helper ใช้ SetIpInterfaceEntry แก้เฉพาะ runtime ไม่แตะ PersistentStore จึงไม่ใช่บั๊ก; PersistentStore ยังรายงาน manual 10/50 แต่ไม่ถูกใช้ตอน boot (ยังไม่ยืนยัน: ใครเขียนและเมื่อไหร่ ต้อง reboot หรือเปลี่ยนค่าทดสอบ ซึ่งต้องขออนุญาตรายรอบและถามก่อน UAC); ผล: Wi-Fi ยังเป็นเส้นหลัก (55 < 75) แต่มาจาก automatic; ไม่ได้เปลี่ยน metric ระหว่างตรวจ; todo: ระบุใน m9-design ว่า baseline ที่คืนคือค่า runtime
 - Wi-Fi หอ: ย้ายรายการ hosts ทดลองไปใช้ NRPT และยืนยันล็อกอินจริงแล้ว; Windows ใช้ route ปกติผ่าน Wi-Fi
 - สำคัญ UAC (ผู้ใช้สั่ง 2026-12-12): ก่อนเปิดทุกหน้าต่างต้องถาม "พร้อมกดไหม" บอกขั้นตอน/YesหรือNo/เวลารอให้ชัด และรอคำตอบว่าพร้อมก่อนเปิด รวม installer และ fixture; ไม่เปิดต่อจาก progress update ทันที; กติกาอยู่ใน AGENTS.md โดย CLAUDE.md import ไฟล์นั้น
 - M9 ผู้ใช้อนุมัติครบ 3 ข้อและสั่งทำ (2026-12-12): Helper ถือ Admin เฉพาะ Auto session/UAC ตอนเปิด; protected install path (เลือก NSIS per-machine ทั้งชุดใน Program Files); stop/owner หายคืน baseline ยกเว้น external conflict ไม่ทับ; ไม่ใช่อนุญาตทดสอบ Metric/Firewall รายรอบ

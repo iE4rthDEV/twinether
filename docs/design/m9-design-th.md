@@ -210,3 +210,9 @@ main เป็นเจ้าของ polling/scheduler และ controller; r
 - Fixture เปิด Auto session ผ่าน Helper ที่ติดตั้งใน Program Files แล้วสลับและยืนยัน backup Ethernet ได้จริง. หลังจับคู่ executable, PID และ session กับ bridge แล้วจึง terminate เฉพาะ Elevated Helper. Bridge รายงาน `HELPER_CLOSED`, journal ยัง valid และ Ethernet ยังเป็นเส้นหลัก
 - เปิดแอปติดตั้งใหม่ พบปุ่มกู้ค่าเดิม และ Auto อยู่ Off. กดกู้ผ่าน UI และอนุมัติ UAC แล้วแอปล้างสถานะค้างและยังคง Auto Off
 - Windows ยืนยันว่า Automatic Metric, ค่า metric 45/25 และ route metric 10/50 กลับครบ. Wi-Fi กลับเป็นเส้นหลัก, pending ทั้ง M8/M9 เป็น false และไม่มี TwinEther, Helper หรือ UAC ค้าง. เคสไฟดับหรือ kill ระหว่างเขียน metric ยังไม่ผ่านการทดสอบจริง
+
+### ข้อจำกัด: baseline ที่ Helper คืนเป็นค่า runtime (ตรวจ 2026-12-16)
+
+- Helper เขียน Metric ผ่าน `SetIpInterfaceEntry` ซึ่งแก้เฉพาะค่าที่ใช้งานอยู่ (ActiveStore) ไม่เขียน PersistentStore; "คืน baseline" จึงหมายถึงคืนค่า runtime เดิม ไม่ใช่ค่าที่คงอยู่หลัง reboot
+- เครื่องทดสอบ: ผล M9 ถึง 12 ธ.ค. 12:53 คืน manual 10/50 ตรง baseline; หลัง reboot 12 ธ.ค. 21:40 Windows ใช้ automatic 45/25 (ไม่มี `InterfaceMetric` หรือ `EnableAutoMetric` ใน registry ของ Tcpip/Nsi) และค่านี้คงอยู่ทุก boot ถึงปัจจุบัน; Wi-Fi ยังเป็นเส้นหลัก (route 10 + 45 = 55 ต่ำกว่า Ethernet 50 + 25 = 75)
+- PersistentStore ยังรายงาน manual 10/50 แต่ไม่ถูกนำมาใช้ตอน boot; ยังไม่ยืนยันว่าใครเขียนค่านี้และเมื่อไหร่ (log TCPIP ปิดอยู่) ต้อง reboot หรือเปลี่ยนค่าทดสอบ ซึ่งต้องขออนุญาตรายรอบและถามก่อน UAC

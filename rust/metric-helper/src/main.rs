@@ -458,6 +458,7 @@ fn main() -> ExitCode {
             | "portal-watch"
             | "portal-status"
             | "portal-uninstall"
+            | "portal-uninstall-purge"
             | "portal-check-install"),
             rest @ ..,
         ] => portal_control::run(command, rest),

@@ -475,8 +475,40 @@ if ($operation -eq 'portal-hosts-inspect') {
     exit 0
 }
 
+function Complete-PortalUninstall($purge) {
+    $pending = @(
+        Get-ChildItem -LiteralPath $root -Filter 'portal-rule-*.json' -File
+        if ([IO.File]::Exists((Join-Path $root 'portal-journal.json'))) { 'legacy NRPT journal' }
+        if ([IO.File]::Exists($hostsJournal)) { 'hosts rollback journal' }
+    )
+    if ($pending.Count) { throw 'Portal DNS rule or hosts recovery is still pending.' }
+    $task = @(ScheduledTasks\Get-ScheduledTask | Where-Object { $_.TaskName -eq $taskName -and $_.TaskPath -eq '\' })
+    if ($task.Count) {
+        $actions = @($task[0].Actions)
+        if ($task.Count -ne 1 -or $actions.Count -ne 1 -or
+            $actions[0].Execute -ne $helper -or $actions[0].Arguments -cne 'portal-watch' -or
+            $task[0].Principal.UserId -notin @('SYSTEM', 'NT AUTHORITY\SYSTEM', 'S-1-5-18')) {
+            throw 'The Portal DNS scheduled task was changed. It was left in place for recovery.'
+        }
+        # A worker queued behind our lock could write status after the purge.
+        $null = ScheduledTasks\Disable-ScheduledTask -InputObject $task[0]
+        $null = ScheduledTasks\Stop-ScheduledTask -InputObject $task[0]
+        ScheduledTasks\Unregister-ScheduledTask -InputObject $task[0] -Confirm:$false
+        if (@(ScheduledTasks\Get-ScheduledTask | Where-Object { $_.TaskName -eq $taskName -and $_.TaskPath -eq '\' }).Count) {
+            throw 'Portal DNS scheduled task could not be removed.'
+        }
+    }
+    if ($purge) {
+        # Leave the lock and all non-Portal-DNS files alone.
+        foreach ($path in @($profilePath, $statusPath, $hostsResult)) {
+            [IO.File]::Delete($path)
+        }
+    }
+}
+
 $lock = $null
 $config = $null
+$uninstall = $operation -in @('portal-uninstall', 'portal-uninstall-purge')
 try {
     $lockPath = Join-Path $root 'portal.lock'
     for ($attempt = 0; $attempt -lt 40 -and -not $lock; $attempt++) {
@@ -488,8 +520,12 @@ try {
     $pending = Read-Document $hostsJournal
     if ($pending -and ($pending.phase -ne 'awaiting-login' -or
         [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -ge [long]$pending.expiresAt -or
-        $operation -in @('portal-hosts-rollback','portal-disable','portal-delete','portal-configure','portal-uninstall'))) {
-        Restore-HostsEntry
+        $uninstall -or $operation -in @('portal-hosts-rollback','portal-disable','portal-delete','portal-configure'))) {
+        try { Restore-HostsEntry }
+        catch {
+            if ($uninstall) { throw 'The temporary hosts entry still needs recovery. Open Portal DNS and restore it.' }
+            throw
+        }
     }
     switch ($operation) {
         'portal-configure' {
@@ -517,13 +553,15 @@ try {
             $config.enabled = $true
             Write-Document $profilePath $config
         }
-        { $_ -in 'portal-disable', 'portal-uninstall' } {
+        { $_ -eq 'portal-disable' -or $uninstall } {
             $config.enabled = $false
             Write-Document $profilePath $config
         }
     }
     if (-not (Update-Profiles $config)) {
-        [Console]::Error.WriteLine('RECOVERY_REQUIRED')
+        $detail = if ($uninstall) { 'An NRPT rule or journal still needs recovery. Open Portal DNS to check which profile is affected.' }
+            else { 'RECOVERY_REQUIRED' }
+        [Console]::Error.WriteLine($detail)
         exit 1
     }
     if ($operation -eq 'portal-hosts-start') {
@@ -541,10 +579,7 @@ try {
             throw
         }
     }
-    if ($operation -eq 'portal-uninstall') {
-        $task = ScheduledTasks\Get-ScheduledTask | Where-Object { $_.TaskName -eq $taskName -and $_.TaskPath -eq '\' }
-        if ($task) { ScheduledTasks\Unregister-ScheduledTask -InputObject $task -Confirm:$false }
-    }
+    if ($uninstall) { Complete-PortalUninstall ($operation -eq 'portal-uninstall-purge') }
 } catch {
     if ($lock) {
         try {

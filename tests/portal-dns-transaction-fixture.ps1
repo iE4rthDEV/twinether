@@ -253,3 +253,60 @@ try {
 if ((Read-HostsText) -cne $otherEdit -or (Read-Document $hostsResult).state -ne 'rollback-failed' -or
     -not [IO.File]::Exists($hostsJournal)) { throw 'Rollback failure was hidden or overwrote an external edit' }
 'PORTAL_HOSTS_OK'
+
+$root = Join-Path $Root 'uninstall'
+$null = [IO.Directory]::CreateDirectory($root)
+$profilePath = Join-Path $root 'portal-profile.json'
+$statusPath = Join-Path $root 'portal-status.json'
+$hostsJournal = Join-Path $root 'portal-hosts-journal.json'
+$hostsResult = Join-Path $root 'portal-hosts-result.json'
+$taskName = 'TwinEther Portal DNS'
+$helper = 'C:\Program Files\TwinEther\resources\metric-helper.exe'
+$global:FixtureTask = [pscustomobject]@{
+    TaskName = $taskName; TaskPath = '\'
+    Enabled = $true; Running = $true
+    Principal = [pscustomobject]@{ UserId = 'SYSTEM' }
+    Actions = @([pscustomobject]@{ Execute = $helper; Arguments = 'portal-watch' })
+}
+$tasks = New-Module -Name ScheduledTasks -ScriptBlock {
+    function Get-ScheduledTask { $global:FixtureTask }
+    function Disable-ScheduledTask($InputObject) { $InputObject.Enabled = $false }
+    function Stop-ScheduledTask($InputObject) {
+        if ($InputObject.Enabled) { throw 'A new worker could start after stopping' }
+        $InputObject.Running = $false
+    }
+    function Unregister-ScheduledTask {
+        [CmdletBinding(SupportsShouldProcess)]
+        param($InputObject)
+        if ($InputObject.Running) { throw 'A running worker could survive unregister' }
+        $global:FixtureTask = $null
+    }
+    Export-ModuleMember -Function Get-ScheduledTask, Disable-ScheduledTask, Stop-ScheduledTask, Unregister-ScheduledTask
+}
+Import-Module $tasks -Force
+foreach ($file in @($profilePath,$statusPath,$hostsResult)) { Write-Document $file @{ fixture = $true } }
+$unrelated = Join-Path $root 'last-result.json'
+Write-Document $unrelated @{ keep = $true }
+Write-Document $hostsJournal @{ pending = $true }
+try {
+    Complete-PortalUninstall $true
+    throw 'A pending hosts rollback did not block uninstall'
+} catch {
+    if ($_.Exception.Message -ne 'Portal DNS rule or hosts recovery is still pending.') { throw }
+}
+if (-not $global:FixtureTask -or -not [IO.File]::Exists($profilePath)) { throw 'Uninstall made changes before recovery' }
+[IO.File]::Delete($hostsJournal)
+$global:FixtureTask.Actions[0].Arguments = 'unrelated'
+try {
+    Complete-PortalUninstall $true
+    throw 'Changed task was not refused'
+} catch {
+    if ($_.Exception.Message -ne 'The Portal DNS scheduled task was changed. It was left in place for recovery.') { throw }
+}
+$global:FixtureTask.Actions[0].Arguments = 'portal-watch'
+Complete-PortalUninstall $false
+if ($global:FixtureTask -or -not [IO.File]::Exists($profilePath)) { throw 'Keep mode did not retain profiles after cleanup' }
+Complete-PortalUninstall $true
+if ([IO.File]::Exists($profilePath) -or [IO.File]::Exists($statusPath) -or [IO.File]::Exists($hostsResult) -or
+    -not [IO.File]::Exists($unrelated)) { throw 'Purge did not remove only Portal DNS files' }
+'PORTAL_UNINSTALL_OK'

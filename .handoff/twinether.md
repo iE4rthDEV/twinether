@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-16 18:48 ICT
+Updated: 2569-12-16 19:04 ICT
 
 Branch: develop
 
@@ -7,22 +7,30 @@ Branch: develop
 วางแผนและพัฒนา TwinEther (เดิม Dual WAN Manager): เอกสาร, roadmap M0–M10 และตัวแอป ไม่รวมโปรเจกต์อื่นใน workspace
 
 ## เป้าหมาย
-พัฒนา Portal DNS สำหรับ Wi-Fi เครือข่ายแรกตาม spec และตั๋ว implementation โดยตรวจประเด็นจาก map ประกอบ
+ถอน Portal DNS และตรวจการกู้คืนครบวงจรตามตั๋ว #21
 
 ## ขั้นต่อไป
-1. เลือกงาน Portal DNS ถัดไปจาก spec เดิมหรือกลับเข้า Wayfinder; ตั๋ว Wi-Fi แรกปิดแล้ว
+1. ตรวจสถานะ Git และส่งมอบงาน Portal DNS ตามขั้นตอนที่ผู้ใช้เลือก
 
 ## สถานะ
+- ตั๋ว #21 ตรวจเครื่องจริงผ่าน uninstall แบบเก็บค่าและ purge ผ่าน Helper พร้อมคืนโปรไฟล์, Sleep/Resume และ Restart โดย Wi-Fi กลับมาแล้วกฎสร้างคืนเอง; Chrome เปิด Portal ได้ขณะเปิด Secure DNS แบบค่าเริ่มต้นระบบ
+- ซิงก์ origin/main เข้า develop ที่ 5130678 แล้ว การตรวจเครื่องจริงยืนยัน Ethernet และ Wi-Fi ขึ้นพร้อมกันและ resolve ผ่าน Wi-Fi, AP/DNS mismatch ถอดกฎแล้วกู้คืนได้, งาน SYSTEM กลับมาหลังสั่งหยุด และตัวถอนจริงหยุดเมื่อ Helper หาย
+- Chrome เปิด Secure DNS โดยใช้ค่าเริ่มต้นระบบปฏิบัติการตามหน้าตั้งค่าที่ผู้ใช้ยืนยัน ผลเครื่องจริงและข้อจำกัดอยู่ใน docs/acceptance/portal-dns-acceptance-th.md
 - IP ภายในจากผลตรวจจริงในเอกสาร M8 และ Portal DNS ถูกแทนด้วย IP ตัวอย่างสำหรับเอกสารแล้ว
+- ย้าย hosts บน Windows จริงผ่านและผู้ใช้ยืนยันล็อกอินใหม่; commit b4be208 และปิดตั๋วแล้ว; เหลือโปรไฟล์ Portal DNS ทำงานหนึ่งรายการ ไม่มีบรรทัดทดลองหรือ route ชั่วคราว
+- Hosts migration: Node 115, Rust Helper 31 / Agent 10 / Probe 18, UI M6/M8/M9, lint/typecheck และ Windows installer build ผ่าน; มีเทสต์ rollback เมื่อ DNS ไม่ผ่านและเมื่อไฟล์ถูกแก้จากภายนอก
+- Notification/recovery: commit a2d2491 และปิดตั๋วแล้ว; Node 112, Rust Helper 31, UI M6/M8/M9, lint/typecheck, installer build และ packaged toast request ขณะไม่มีหน้าต่างผ่าน; click event จำลองเปิดหน้าที่มีประวัติปัญหา AP จริง; cleanup ผ่าน; ไม่มีการยืนยันว่าผู้ใช้เห็น toast
+- รองรับหลาย Wi-Fi และ AP: commit aeeb932 และปิดตั๋วแล้ว; Node 111, Rust Helper 31, typecheck, lint, mock หลายเครือข่าย/AP/route/conflict และ UI M6/M8/M9 ผ่าน; package เครื่องจริงผ่านเพิ่ม/แก้/ลบสองโปรไฟล์, ถอด/สร้างกลับเมื่อเปลี่ยนรายการ AP, scheduled SYSTEM และ cleanup โดยกรณีสองการ์ดพร้อมกันตรวจด้วยเทสต์จำลอง
+- Portal DNS สำหรับ Wi-Fi หนึ่งเครือข่ายผ่านเทสต์และปิดตั๋วแล้ว; [PR #31](https://github.com/iE4rthDEV/twinether/pull/31) merge เข้า main แล้วที่ a6fdd30
 - Reboot จริงผ่าน: เมื่อ Wi-Fi ยัง disconnected งาน SYSTEM รันหลัง boot และถอดกฎ; ต่อ Wi-Fi เดิมกลับแล้วสร้าง effective NRPT คืนเองโดย TwinEther ปิดอยู่; cleanup ยืนยันไม่เหลือ rule/task/journal/profile; บันทึกผลและปิดตั๋ว Wi-Fi แรกแล้ว
 - เครื่องจริงผ่าน installer, effective NRPT, scheduled SYSTEM, disable/cleanup และหน้าแอปผ่าน IPC ที่ commit 5da8d9b; build cf18ffa เติม SystemDrive/ProgramData และผ่านทดสอบเครื่องจริงรวม reboot
 - Helper อ่าน Wi-Fi/DHCP/route จริงผ่าน; commit 814add8 ต่อ NRPT/journal, SYSTEM task, IPC/UI และ installer cleanup แล้ว; Node 111, Rust Helper 31, Probe 17, Agent 10, lint/typecheck, UI M6/M8/M9 และ Task Scheduler validate-only ผ่าน
-- สร้าง map และ decision tickets 7 ใบพร้อม sub-issue และ dependency แล้ว; ยังไม่ได้ resolve ตั๋ว
+- Wayfinder ปิดตั๋ว ownership และ NRPT conflict แล้ว; ยืนยันว่าผล DNS ตรงกันไม่ใช่หลักฐานเจ้าของกฎ และ Group Policy บน Windows จริงยังไม่ยืนยัน; ตั๋ว journal/recovery และย้าย hosts ไม่มีตัวขวางแล้ว
 
 ## การตัดสินใจ
 - Metric investigation 2026-12-13: ActiveStore Wi-Fi automatic 45/Ethernet automatic 25 แต่ PersistentStore ของ interfaces เดียวกันรายงาน manual 10/50; M9 log ระบุ automatic 45/25 ตั้งแต่ 12 ธ.ค. 23:55 ก่อนปิดเครื่อง 13 ธ.ค. 01:08 จึงยังระบุผู้เปลี่ยนหรือเวลาหายแน่นอนไม่ได้; M8 เคยพบ Disable/Enable ล้างค่า runtime และ Helper ใช้ SetIpInterfaceEntry; ไม่ได้เปลี่ยน metric ระหว่างตรวจ
 - Portal DNS: ปิดตั๋ว Wi-Fi เครือข่ายแรกแล้ว; spec #15 และงานใบถัดไปยังเปิด; โค้ดต้นแบบกับเทสเดิมยังไม่ commit
-- Wi-Fi หอ: รายการ `hosts` ชั่วคราวสำหรับ portal ยังอยู่; เคยทดลอง NRPT แล้ว login ผ่านพร้อม Ethernet แต่กฎทดลองถูกลบหลังทดสอบ
+- Wi-Fi หอ: ย้ายรายการ hosts ทดลองไปใช้ NRPT และยืนยันล็อกอินจริงแล้ว; Windows ใช้ route ปกติผ่าน Wi-Fi
 - สำคัญ UAC (ผู้ใช้สั่ง 2026-12-12): ก่อนเปิดทุกหน้าต่างต้องถาม "พร้อมกดไหม" บอกขั้นตอน/YesหรือNo/เวลารอให้ชัด และรอคำตอบว่าพร้อมก่อนเปิด รวม installer และ fixture; ไม่เปิดต่อจาก progress update ทันที; กติกาอยู่ใน AGENTS.md โดย CLAUDE.md import ไฟล์นั้น
 - M9 ผู้ใช้อนุมัติครบ 3 ข้อและสั่งทำ (2026-12-12): Helper ถือ Admin เฉพาะ Auto session/UAC ตอนเปิด; protected install path (เลือก NSIS per-machine ทั้งชุดใน Program Files); stop/owner หายคืน baseline ยกเว้น external conflict ไม่ทับ; ไม่ใช่อนุญาตทดสอบ Metric/Firewall รายรอบ
 - M8 scope (ผู้ใช้ตัดสิน 2026-12-12): Helper Admin แยก ขอ UAC ตอนสั่งเปลี่ยน (แอปหลักไม่ใช้ Admin); Rollback = บันทึก metric เดิมลงไฟล์ก่อนแก้ + กู้ตอนเปิดแอปครั้งต่อไป + ปุ่มคืนค่าในแอป (ไม่ใช้ Windows Service); รอบแรกสลับเส้นหลักด้วยมือ + confirm + ตรวจจาก Routing Table จริง + Rollback ไม่รวม M9 Auto Failover/M10

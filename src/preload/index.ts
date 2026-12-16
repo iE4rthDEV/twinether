@@ -11,6 +11,10 @@ import {
 
 const backend: BackendApi = {
   getPortalDnsStatus: () => ipcRenderer.invoke(portalDnsChannels.status),
+  getPortalHostsStatus: () => ipcRenderer.invoke(portalDnsChannels.hostsStatus),
+  startPortalHostsMigration: (profile) => ipcRenderer.invoke(portalDnsChannels.hostsStart, profile),
+  confirmPortalHostsMigration: () => ipcRenderer.invoke(portalDnsChannels.hostsConfirm),
+  rollbackPortalHostsMigration: () => ipcRenderer.invoke(portalDnsChannels.hostsRollback),
   observePortalDns: (id) => ipcRenderer.invoke(portalDnsChannels.observe, id),
   inspectPortalDns: (id) => ipcRenderer.invoke(portalDnsChannels.inspect, id),
   configurePortalDns: (profile) => ipcRenderer.invoke(portalDnsChannels.configure, profile),

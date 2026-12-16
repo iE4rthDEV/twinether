@@ -335,6 +335,146 @@ function Register-PortalTask {
     $null = $folder.RegisterTask($taskName, $xml, 6, 'SYSTEM', $null, 5, 'D:P(A;;GA;;;SY)(A;;GA;;;BA)')
 }
 
+function Read-HostsText {
+    if ([IO.File]::GetAttributes($hostsPath) -band [IO.FileAttributes]::ReparsePoint) { throw 'HOSTS_UNTRUSTED' }
+    if ((Get-Item -LiteralPath $hostsPath).Length -gt 1048576) { throw 'HOSTS_TOO_LARGE' }
+    # Latin-1 is a byte-for-byte view. Never re-encode unrelated lines or line endings.
+    $value = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($hostsPath))
+    if ($value.Contains([char]0)) { throw 'HOSTS_ENCODING_UNSUPPORTED' }
+    return $value
+}
+
+function Host-Entries($text, $name) {
+    foreach ($match in [regex]::Matches($text, '[^\r\n]+')) {
+        $fields = ($match.Value.Split('#')[0].Trim() -split '\s+')
+        foreach ($alias in @($fields | Select-Object -Skip 1)) {
+            if ($alias.TrimEnd('.') -eq $name) { $match; break }
+        }
+    }
+}
+
+function Hosts-Candidate($text) {
+    $markers = [regex]::Matches($text, '(?im)^[^\r\n]*TwinEther temporary portal[^\r\n]*')
+    if (-not $markers.Count) { return @{ state = 'missing' } }
+    if ($markers.Count -ne 1) { return @{ state = 'conflict' } }
+    $match = [regex]::Match($markers[0].Value, '^[ \t]*([0-9.]+)[ \t]+([A-Za-z0-9.-]+)[ \t]+# TwinEther temporary portal[ \t]*$')
+    if (-not $match.Success) { return @{ state = 'conflict' } }
+    $hostName = $match.Groups[2].Value.ToLowerInvariant()
+    $entries = @(Host-Entries $text $hostName)
+    if ($entries.Count -ne 1 -or $entries[0].Index -ne $markers[0].Index) { return @{ state = 'conflict' } }
+    return @{ state = 'candidate'; hostname = $hostName; ip = $match.Groups[1].Value; entry = $entries[0] }
+}
+
+function Hosts-Hash($value) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [Convert]::ToBase64String($sha.ComputeHash([Text.Encoding]::GetEncoding(28591).GetBytes($value))) }
+    finally { $sha.Dispose() }
+}
+
+function Replace-HostsText($expected, $replacement) {
+    $temp = "$hostsPath.$([Guid]::NewGuid()).tmp"
+    try {
+        $bytes = [Text.Encoding]::GetEncoding(28591).GetBytes($replacement)
+        [IO.File]::WriteAllBytes($temp, $bytes)
+        if ((Hosts-Hash (Read-HostsText)) -cne $expected) { throw 'HOSTS_CHANGED' }
+        [IO.File]::Replace($temp, $hostsPath, [System.Management.Automation.Language.NullString]::Value)
+        if ((Hosts-Hash (Read-HostsText)) -cne (Hosts-Hash $replacement)) { throw 'HOSTS_WRITE_UNVERIFIED' }
+    } finally { [IO.File]::Delete($temp) }
+}
+
+function Hosts-Result($state) {
+    Write-Document $hostsResult @{ state = $state }
+}
+
+function Restore-HostsEntry {
+    $pending = Read-Document $hostsJournal
+    if (-not $pending) { return }
+    try {
+        $text = Read-HostsText
+        if ((Hosts-Hash $text) -cne $pending.before) {
+            if ((Hosts-Hash $text) -cne $pending.after) { throw 'HOSTS_CHANGED' }
+            Replace-HostsText $pending.after ($text.Insert([int]$pending.offset, [string]$pending.entry))
+        }
+        [IO.File]::Delete($hostsJournal)
+        Hosts-Result 'rolled-back'
+    } catch {
+        Hosts-Result 'rollback-failed'
+        throw
+    }
+}
+
+function Hosts-Profile($config, $identity) {
+    $profiles = @($config.profiles | Where-Object {
+        $_.interfaceId -eq $identity.interfaceId -and $_.ssid -ceq $identity.ssid -and $_.hostname -eq $identity.hostname
+    })
+    if ($profiles.Count -ne 1) { throw 'HOSTS_PROFILE_CHANGED' }
+    return $profiles[0]
+}
+
+function Verify-HostsDns($profile, $expected, $ip) {
+    $journalPath = Journal-Path $profile.hostname
+    $journal = Read-Document $journalPath
+    if (-not $journal -or $journal.phase -ne 'active' -or -not (Marked-Rule $journal)) {
+        throw 'HOSTS_RULE_UNVERIFIED'
+    }
+    $status = Read-Document $statusPath
+    if (-not @($status.profiles | Where-Object {
+        $_.phase -eq 'active' -and $_.interfaceId -eq $profile.interfaceId -and $_.ssid -ceq $profile.ssid
+    }).Count -or (Check-Network $profile) -ne 'eligible') { throw 'HOSTS_RULE_UNVERIFIED' }
+    $answer = & $env:TE_PORTAL_AGENT verify-portal-dns $profile.interfaceId $profile.dnsServer $profile.hostname $ip
+    if ($LASTEXITCODE -ne 0 -or $answer -ne 'resolved' -or (Check-Network $profile) -ne 'eligible' -or
+        (Hosts-Hash (Read-HostsText)) -cne $expected) {
+        throw 'HOSTS_DNS_UNVERIFIED'
+    }
+}
+
+function Start-HostsMigration($config, $identity) {
+    if ([IO.File]::Exists($hostsJournal)) { throw 'HOSTS_MIGRATION_PENDING' }
+    $text = Read-HostsText
+    $candidate = Hosts-Candidate $text
+    if ($candidate.state -ne 'candidate') { throw 'HOSTS_NOT_OWNED' }
+    $identity | Add-Member -NotePropertyName hostname -NotePropertyValue $candidate.hostname
+    $profile = Hosts-Profile $config $identity
+    $before = Hosts-Hash $text
+    Verify-HostsDns $profile $before $candidate.ip
+    $offset = $candidate.entry.Index
+    $length = $candidate.entry.Length
+    if ($text.Substring($offset + $length).StartsWith("`r`n")) { $length += 2 }
+    elseif ($text.Substring($offset + $length) -match '^[\r\n]') { $length++ }
+    $migrated = $text.Remove($offset, $length)
+    $after = Hosts-Hash $migrated
+    Write-Document $hostsJournal @{
+        phase = 'preparing'; interfaceId = $profile.interfaceId; ssid = $profile.ssid; hostname = $profile.hostname
+        before = $before; after = $after; offset = $offset; entry = $text.Substring($offset, $length)
+        ip = $candidate.ip; expiresAt = [DateTimeOffset]::UtcNow.AddMinutes(15).ToUnixTimeMilliseconds()
+    }
+    try {
+        Replace-HostsText $before $migrated
+        Verify-HostsDns $profile $after $candidate.ip
+        $pending = Read-Document $hostsJournal
+        $pending.phase = 'awaiting-login'
+        Write-Document $hostsJournal $pending
+        Hosts-Result 'awaiting-login'
+    } catch {
+        Restore-HostsEntry
+        throw
+    }
+}
+
+$hostsPath = $env:TE_PORTAL_HOSTS
+$hostsJournal = Join-Path $root 'portal-hosts-journal.json'
+$hostsResult = Join-Path $root 'portal-hosts-result.json'
+if ($operation -eq 'portal-hosts-inspect') {
+    $pending = Read-Document $hostsJournal
+    $last = Read-Document $hostsResult
+    $candidate = Hosts-Candidate (Read-HostsText)
+    ConvertTo-Json -Compress @{ candidate = $candidate.hostname; state = if ($pending) {
+        if ($last.state -eq 'rollback-failed') { $last.state } else { $pending.phase }
+    } elseif ($last.state -eq 'rolled-back' -and $candidate.state -eq 'candidate') { 'rolled-back' }
+      elseif ($candidate.state -eq 'missing' -and $last.state) { $last.state } else { $candidate.state } }
+    exit 0
+}
+
 $lock = $null
 $config = $null
 try {
@@ -345,6 +485,12 @@ try {
     }
     if (-not $lock) { throw 'PORTAL_BUSY' }
     $config = Read-Configuration
+    $pending = Read-Document $hostsJournal
+    if ($pending -and ($pending.phase -ne 'awaiting-login' -or
+        [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -ge [long]$pending.expiresAt -or
+        $operation -in @('portal-hosts-rollback','portal-disable','portal-delete','portal-configure','portal-uninstall'))) {
+        Restore-HostsEntry
+    }
     switch ($operation) {
         'portal-configure' {
             $profile = ConvertFrom-Json $env:TE_PORTAL_PROFILE
@@ -379,6 +525,21 @@ try {
     if (-not (Update-Profiles $config)) {
         [Console]::Error.WriteLine('RECOVERY_REQUIRED')
         exit 1
+    }
+    if ($operation -eq 'portal-hosts-start') {
+        Start-HostsMigration $config (ConvertFrom-Json $env:TE_PORTAL_PROFILE)
+    }
+    if ($operation -eq 'portal-hosts-confirm') {
+        $pending = Read-Document $hostsJournal
+        if (-not $pending -or $pending.phase -ne 'awaiting-login') { throw 'HOSTS_MIGRATION_NOT_PENDING' }
+        try {
+            Verify-HostsDns (Hosts-Profile $config $pending) $pending.after $pending.ip
+            [IO.File]::Delete($hostsJournal)
+            Hosts-Result 'completed'
+        } catch {
+            Restore-HostsEntry
+            throw
+        }
     }
     if ($operation -eq 'portal-uninstall') {
         $task = ScheduledTasks\Get-ScheduledTask | Where-Object { $_.TaskName -eq $taskName -and $_.TaskPath -eq '\' }

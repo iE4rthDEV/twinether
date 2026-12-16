@@ -88,6 +88,7 @@ test(
       assert.match(output, /PORTAL_RECOVERY_OK/)
       assert.match(output, /PORTAL_MULTI_NETWORK_OK/)
       assert.match(output, /PORTAL_HISTORY_OK/)
+      assert.match(output, /PORTAL_HOSTS_OK/)
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }

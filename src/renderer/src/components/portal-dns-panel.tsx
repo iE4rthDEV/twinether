@@ -9,6 +9,7 @@ import type {
 import { Button } from './ui/button'
 import { portalProblemText } from '../../../shared/portal-dns'
 import { Card } from './ui/card'
+import { PortalHostsMigration } from './portal-hosts-migration'
 
 const PHASE_TEXT: Record<string, string> = {
   off: 'ปิด',
@@ -426,6 +427,7 @@ export function PortalDnsPanel({
         </fieldset>
       </form>
       {message && <p role="status">{message}</p>}
+      <PortalHostsMigration status={status} disabled={busy || checking} />
     </Card>
   )
 }

@@ -8,7 +8,12 @@ use std::{
 };
 use time::OffsetDateTime;
 
-pub fn probe_portal(id: &str, server: &str, hostname: &str) -> io::Result<&'static str> {
+pub fn probe_portal(
+    id: &str,
+    server: &str,
+    hostname: &str,
+    expected: Option<Ipv4Addr>,
+) -> io::Result<&'static str> {
     if !network_probe::http::dns_hostname(hostname) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
@@ -40,7 +45,13 @@ pub fn probe_portal(id: &str, server: &str, hostname: &str) -> io::Result<&'stat
         return Ok("unknown");
     }
     Ok(match answer {
-        Ok(answer) if !answer.truncated && answer.code == 0 && !answer.addresses.is_empty() => {
+        Ok(answer)
+            if !answer.truncated
+                && answer.code == 0
+                && expected.map_or(!answer.addresses.is_empty(), |address| {
+                    answer.addresses.contains(&address)
+                }) =>
+        {
             "resolved"
         }
         Ok(answer) if !answer.truncated && (answer.code == 0 || answer.code == 3) => {

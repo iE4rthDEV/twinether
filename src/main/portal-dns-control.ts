@@ -76,6 +76,22 @@ export class PortalDnsControl {
     return this.read(['portal-status'])
   }
 
+  hostsStatus(): Promise<{ state: string; candidate?: string }> {
+    return this.read(['portal-hosts-inspect'])
+  }
+
+  startHostsMigration(input: unknown): Promise<string> {
+    return this.change(['portal-hosts-start', ...profileIdentity(input)])
+  }
+
+  confirmHostsMigration(): Promise<string> {
+    return this.change(['portal-hosts-confirm'])
+  }
+
+  rollbackHostsMigration(): Promise<string> {
+    return this.change(['portal-hosts-rollback'])
+  }
+
   observe(id: unknown, dns = '1.1.1.1'): Promise<PortalDnsObservation> {
     // This address is used for a read-only routing-table lookup, not a probe.
     if (!isIPv4(dns)) throw Error('INVALID_DNS')

@@ -79,6 +79,16 @@ function installBackend(initial) {
       history: window.portalFixture.history,
       checkedAt: Date.now()
     }),
+    getPortalHostsStatus: async () => window.portalFixture.hosts ?? { state: 'missing' },
+    startPortalHostsMigration: async (profile) => {
+      if (profile.ssid !== 'Office') throw Error('Wrong profile for migration')
+      window.portalFixture.hosts = { state: 'awaiting-login' }
+      return 'OK'
+    },
+    rollbackPortalHostsMigration: async () => {
+      window.portalFixture.hosts = { state: 'rolled-back', candidate: 'login.example' }
+      return 'OK'
+    },
     observePortalDns: async () => ({
       ssid: window.portalFixture.ssid,
       accessPoint: '12:34:56:78:9a:bc',
@@ -201,6 +211,15 @@ async function open(browser, initial) {
         .getByRole('button', { name: 'แก้ไข Dorm', exact: true })
         .waitFor({ state: 'detached' })
       await page.getByRole('button', { name: 'แก้ไข Office', exact: true }).waitFor()
+      await page.evaluate(() => {
+        window.portalFixture.hosts = { state: 'candidate', candidate: 'login.example' }
+      })
+      await page.getByRole('button', { name: 'เตรียมย้ายรายการ' }).click()
+      assert.equal(await page.evaluate(() => window.portalFixture.hosts.state), 'candidate')
+      await page.getByRole('button', { name: 'ยืนยันย้ายรายการ (UAC)' }).click()
+      await page.getByRole('button', { name: 'ล็อกอินผ่านและยืนยัน (UAC)' }).waitFor()
+      await page.getByRole('button', { name: 'คืนรายการ hosts (UAC)' }).click()
+      await page.getByText('คืนรายการ hosts ทดลองแล้ว', { exact: true }).waitFor()
       await page.evaluate(() => {
         window.portalFixture.phase = 'recovery-required'
         window.portalFixture.history = [

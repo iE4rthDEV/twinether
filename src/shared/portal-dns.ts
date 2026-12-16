@@ -54,6 +54,10 @@ export const portalProblemText: Record<string, string> = {
 }
 
 export const portalDnsChannels = {
+  hostsStatus: 'portal-dns:hosts-status',
+  hostsStart: 'portal-dns:hosts-start',
+  hostsConfirm: 'portal-dns:hosts-confirm',
+  hostsRollback: 'portal-dns:hosts-rollback',
   status: 'portal-dns:status',
   observe: 'portal-dns:observe',
   inspect: 'portal-dns:inspect',
@@ -66,6 +70,12 @@ export const portalDnsChannels = {
 } as const
 
 export interface PortalDnsApi {
+  getPortalHostsStatus(): Promise<{ state: string; candidate?: string }>
+  startPortalHostsMigration(
+    profile: Pick<PortalDnsProfile, 'interfaceId' | 'ssid'>
+  ): Promise<string>
+  confirmPortalHostsMigration(): Promise<string>
+  rollbackPortalHostsMigration(): Promise<string>
   getPortalDnsStatus(): Promise<PortalDnsStatus>
   observePortalDns(interfaceId: string): Promise<PortalDnsObservation>
   inspectPortalDns(interfaceId: string): Promise<PortalDnsEvidence>

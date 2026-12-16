@@ -195,3 +195,61 @@ $failed = Read-Document $statusPath
 if (-not @($failed.history | Where-Object code -eq 'recovery-conflict').Count) { throw 'Failed recovery was not retained' }
 if ($failed.history.PSObject.Properties.Name -contains 'delivered') { throw 'An unattended event was marked delivered' }
 'PORTAL_HISTORY_OK'
+
+# The migration uses a disposable hosts file and the same replacement/journal code as production.
+$hostsPath = Join-Path $Root 'hosts'
+$hostsJournal = Join-Path $Root 'hosts-journal.json'
+$hostsResult = Join-Path $Root 'hosts-result.json'
+$profile = [pscustomobject]@{ interfaceId = 'wifi-a'; ssid = 'Dorm'; hostname = 'portal.example' }
+$config = [pscustomobject]@{ profiles = @($profile) }
+function Verify-HostsDns($profile, $expected, $ip) {
+    if ($ip -ne '192.0.2.1' -or (Hosts-Hash (Read-HostsText)) -cne $expected) {
+        throw 'Unexpected DNS evidence'
+    }
+    $script:checks++
+    if ($script:rejectPostCheck -and $script:checks -eq 2) { throw 'HOSTS_DNS_UNVERIFIED' }
+}
+$encoding = [Text.Encoding]::GetEncoding(28591)
+$start = "127.0.0.1 local.test # $([char]233)`r`n"
+$owned = "192.0.2.1 portal.example # TwinEther temporary portal`n"
+$end = "192.0.2.9 other.test"
+$original = $start + $owned + $end
+foreach ($case in @(
+    @{ text = $start + $end; state = 'missing' },
+    @{ text = $owned + "192.0.2.1 portal.example`n"; state = 'conflict' },
+    @{ text = $owned + $owned; state = 'conflict' },
+    @{ text = '192.0.2.1 portal.example extra.test # TwinEther temporary portal'; state = 'conflict' }
+)) {
+    if ((Hosts-Candidate $case.text).state -ne $case.state) { throw 'Unsafe hosts entry was offered' }
+}
+$script:checks = 0
+$script:rejectPostCheck = $false
+[IO.File]::WriteAllBytes($hostsPath, $encoding.GetBytes($original))
+Start-HostsMigration $config ([pscustomobject]@{ interfaceId = 'wifi-a'; ssid = 'Dorm' })
+if ((Read-HostsText) -cne ($start + $end) -or (Read-Document $hostsJournal).phase -ne 'awaiting-login') {
+    throw 'Migration changed an unrelated byte or skipped login verification'
+}
+Restore-HostsEntry
+if ((Read-HostsText) -cne $original) { throw 'Rollback did not restore original bytes' }
+
+$script:checks = 0
+$script:rejectPostCheck = $true
+try {
+    Start-HostsMigration $config ([pscustomobject]@{ interfaceId = 'wifi-a'; ssid = 'Dorm' })
+    throw 'Failed DNS verification did not fail the migration'
+} catch { if ($_.Exception.Message -ne 'HOSTS_DNS_UNVERIFIED') { throw } }
+if ((Read-HostsText) -cne $original -or [IO.File]::Exists($hostsJournal)) {
+    throw 'Failed DNS verification did not roll back'
+}
+$script:checks = 0
+$script:rejectPostCheck = $false
+Start-HostsMigration $config ([pscustomobject]@{ interfaceId = 'wifi-a'; ssid = 'Dorm' })
+$otherEdit = $start + $end + "`n192.0.2.2 edit.test"
+[IO.File]::WriteAllBytes($hostsPath, $encoding.GetBytes($otherEdit))
+try {
+    Restore-HostsEntry
+    throw 'Concurrent hosts edit was not detected'
+} catch { if ($_.Exception.Message -ne 'HOSTS_CHANGED') { throw } }
+if ((Read-HostsText) -cne $otherEdit -or (Read-Document $hostsResult).state -ne 'rollback-failed' -or
+    -not [IO.File]::Exists($hostsJournal)) { throw 'Rollback failure was hidden or overwrote an external edit' }
+'PORTAL_HOSTS_OK'

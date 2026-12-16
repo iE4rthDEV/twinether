@@ -125,6 +125,14 @@ fn probe_workers(
 }
 
 fn main() -> io::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [command, id, server, name, expected] = args.as_slice() {
+        if command == "verify-portal-dns" && traffic::is_guid(id) {
+            let address = expected.parse().map_err(io::Error::other)?;
+            println!("{}", dns::probe_portal(id, server, name, Some(address))?);
+            return Ok(());
+        }
+    }
     let mut out = io::stdout().lock();
     send(
         &mut out,
@@ -157,7 +165,7 @@ fn main() -> io::Result<()> {
             } else if command == "get_portal_dns_health" {
                 let hostname = payload["hostname"].as_str().unwrap_or_default();
                 let server = payload["server"].as_str().unwrap_or_default();
-                dns::probe_portal(&interface_id, server, hostname).map(|status| json!(status))
+                dns::probe_portal(&interface_id, server, hostname, None).map(|status| json!(status))
             } else {
                 gateway::probe_interface(&interface_id).map(|health| json!(health))
             };

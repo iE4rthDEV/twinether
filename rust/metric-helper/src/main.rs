@@ -449,6 +449,10 @@ fn main() -> ExitCode {
         [
             command @ ("portal-configure"
             | "portal-delete"
+            | "portal-hosts-inspect"
+            | "portal-hosts-start"
+            | "portal-hosts-confirm"
+            | "portal-hosts-rollback"
             | "portal-enable"
             | "portal-disable"
             | "portal-watch"

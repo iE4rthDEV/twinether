@@ -115,7 +115,7 @@ fn execute(command: &str, args: &[&str]) -> io::Result<()> {
     }
     let profile = if command == "portal-configure" {
         profile(args)?
-    } else if command == "portal-delete" {
+    } else if matches!(command, "portal-delete" | "portal-hosts-start") {
         let [interface, ssid] = args else {
             return Err(invalid());
         };
@@ -127,18 +127,30 @@ fn execute(command: &str, args: &[&str]) -> io::Result<()> {
         }
         Value::Null
     };
-    if !win::is_elevated() {
+    let read_only = command == "portal-hosts-inspect";
+    if !read_only && !win::is_elevated() {
         return Err(io::Error::other("NOT_ELEVATED"));
     }
-    auto_native::protected_install()?;
-    let dir = win::trusted_dir()?;
-    auto_native::audit_path(&dir)?;
+    let dir = if read_only {
+        win::program_data()?.join("TwinEther")
+    } else {
+        auto_native::protected_install()?;
+        let dir = win::trusted_dir()?;
+        auto_native::audit_path(&dir)?;
+        dir
+    };
     let windows = system_path(GetWindowsDirectoryW)?;
     let system = system_path(GetSystemDirectoryW)?;
     let Some(Component::Prefix(drive)) = windows.components().next() else {
         return Err(io::Error::other("Windows drive unavailable"));
     };
     let powershell = system.join("WindowsPowerShell/v1.0/powershell.exe");
+    let hosts = system.join("drivers/etc/hosts");
+    let helper = std::env::current_exe()?;
+    let agent = helper.with_file_name("network-agent.exe");
+    if matches!(command, "portal-hosts-start" | "portal-hosts-confirm") {
+        auto_native::audit_path(&agent)?;
+    }
     let module_path = system.join("WindowsPowerShell/v1.0/Modules");
     let output = Command::new(powershell)
         .env_clear()
@@ -154,10 +166,12 @@ fn execute(command: &str, args: &[&str]) -> io::Result<()> {
         .env("TEMP", &dir)
         .env("TMP", &dir)
         .env("TE_PORTAL_ROOT", &dir)
-        .env("TE_PORTAL_HELPER", std::env::current_exe()?)
+        .env("TE_PORTAL_HELPER", helper)
+        .env("TE_PORTAL_HOSTS", hosts)
+        .env("TE_PORTAL_AGENT", agent)
         .env("TE_PORTAL_COMMAND", command)
         .env("TE_PORTAL_PROFILE", profile.to_string())
-        .current_dir(&dir)
+        .current_dir(if read_only { &system } else { &dir })
         .creation_flags(0x08000000)
         .args([
             "-NoLogo",
@@ -171,6 +185,9 @@ fn execute(command: &str, args: &[&str]) -> io::Result<()> {
         return Err(io::Error::other(
             String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         ));
+    }
+    if read_only {
+        print!("{}", String::from_utf8_lossy(&output.stdout));
     }
     Ok(())
 }

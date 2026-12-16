@@ -177,6 +177,12 @@ if (primaryInstance)
     electronApp.setAppUserModelId('dev.ie4rth.twinether')
     const configFile = join(app.getPath('userData'), 'interface-selection.json')
     ipcMain.handle(portalDnsChannels.status, () => portalDns.status())
+    ipcMain.handle(portalDnsChannels.hostsStatus, () => portalDns.hostsStatus())
+    ipcMain.handle(portalDnsChannels.hostsStart, (_event, input: unknown) =>
+      portalDns.startHostsMigration(input)
+    )
+    ipcMain.handle(portalDnsChannels.hostsConfirm, () => portalDns.confirmHostsMigration())
+    ipcMain.handle(portalDnsChannels.hostsRollback, () => portalDns.rollbackHostsMigration())
     ipcMain.handle(portalDnsChannels.observe, (_event, id: unknown) => portalDns.observe(id))
     ipcMain.handle(portalDnsChannels.inspect, (_event, id: unknown): Promise<PortalDnsEvidence> =>
       inspectPortal(normalizeInterfaceId(id), {

@@ -1,12 +1,12 @@
 # M8 Manual Switch — Design (ร่าง)
 
-สถานะ: ร่างก่อนเขียนโค้ดจริง; Spike อยู่ที่ `rust/metric-spike` (`npm`-style: `node scripts/rust-runner.mjs metric-spike run --list`).
+สถานะ: ส่งมอบแล้ว (PR #13 merge เข้า main 2026-12-13); เอกสารนี้คือแบบร่างและหลักฐานก่อนเขียนโค้ด; Spike อยู่ที่ `rust/metric-spike` (`npm`-style: `node scripts/rust-runner.mjs metric-spike run --list`).
 
 ## Scope (ผู้ใช้ตัดสิน 2026-12-12)
 
 - Helper Admin แยก ขอ UAC ตอนสั่งเปลี่ยนเท่านั้น; แอปหลักไม่ใช้ Admin
 - Rollback = บันทึกค่าเดิมลงไฟล์ก่อนแก้ + กู้ตอนเปิดแอปครั้งต่อไป + ปุ่มคืนค่าในแอป (ไม่ใช้ Windows Service)
-- รอบแรก: สลับเส้นหลักด้วยมือ + confirm + ตรวจจาก Routing Table จริง + Rollback; ไม่รวม Auto Failover (M9) และ Per-app (M10)
+- รอบแรก: สลับเส้นหลักด้วยมือ + confirm + ตรวจจาก Routing Table จริง + Rollback; ไม่รวม Auto Failover (M9) และ Per-app (M11)
 
 ## ข้อเท็จจริงจาก Spike (read-only, เครื่องนี้)
 
@@ -82,7 +82,7 @@
 
 ## การต่อเข้ากับแอป (2026-12-12)
 
-- `src/main/route-control.ts` (ไม่ import Electron จึงเทสด้วย `node --test` ได้): `status()` เรียก Helper แบบไม่ยกสิทธิ์และ parse เข้มงวด (ผิดรูปแบบ = ทิ้ง ไม่เดา); `setPrimary(id)`/`restore()` ยกสิทธิ์ผ่าน PowerShell `Start-Process -Verb RunAs -Wait` แล้ว **อ่านสถานะจริงซ้ำเสมอ** (exit code อย่างเดียวไม่ใช่หลักฐาน; exit 0 แต่ผู้ชนะไม่ใช่การ์ดที่เลือก = `OTHER_INTERFACE_WINS`); ปฏิเสธ GUID ผิดรูปก่อนเปิด process ใด ๆ; ทำทีละงาน (serialize); ผู้ใช้กด UAC ปฏิเสธ = `UAC_CANCELLED`
+- `src/main/route-control.ts` (ไม่ import Electron จึงเทสด้วย `node --test` ได้): `status()` เรียก Helper แบบไม่ยกสิทธิ์และ parse เข้มงวด (ผิดรูปแบบ = ทิ้ง ไม่เดา); `setPrimary(id)`/`restore()` ยกสิทธิ์ผ่าน PowerShell `[System.Diagnostics.Process]::Start` ด้วย `Verb = runas` แล้วรอจนจบ (เดิมใช้ `Start-Process -Verb RunAs -Wait` แต่ซ่อน error ของ UAC จึงเปลี่ยน ดูบั๊กด้านล่าง) แล้ว **อ่านสถานะจริงซ้ำเสมอ** (exit code อย่างเดียวไม่ใช่หลักฐาน; exit 0 แต่ผู้ชนะไม่ใช่การ์ดที่เลือก = `OTHER_INTERFACE_WINS`); ปฏิเสธ GUID ผิดรูปก่อนเปิด process ใด ๆ; ทำทีละงาน (serialize); ผู้ใช้กด UAC ปฏิเสธ = `UAC_CANCELLED`
 - ตรวจ SHA-256 ของ Helper กับไฟล์ `metric-helper.exe.sha256` (สร้างโดย `build:helper`) ก่อนเรียกทุกครั้ง; build แบบ packaged บังคับให้มี hash; dev ยอมให้ไม่มีไฟล์ hash แต่ถ้ามีแล้วไม่ตรงจะปฏิเสธ — **ไม่ใช่ลายเซ็น**: ผู้ที่สลับ exe ได้มักสลับไฟล์ hash ได้ด้วย และมีช่อง TOCTOU (ความเสี่ยงที่ยอมรับไว้แล้ว)
 - IPC: `getRouteStatus` / `setPrimaryRoute(id)` / `restoreRoute` (ผ่าน preload + `shared/backend.ts`); `status` ของ Helper เพิ่มฟิลด์ `lastResult` ให้แอปไม่ต้องรู้ path ของ ProgramData
 - UI (หน้า "การ์ดเครือข่าย"): ป้าย "เส้นหลักตอนนี้" (จาก Routing Table จริง), ปุ่ม "ตั้งเป็นเส้นหลัก" เฉพาะการ์ด Physical ที่เชื่อมต่ออยู่, แผงยืนยันก่อนขอ UAC (บอกเส้นหลักปัจจุบัน, Metric ที่จะปรับ, UAC, Connection เดิมอยู่เส้นเดิม, rollback อัตโนมัติ), แถบ "การเปลี่ยนเส้นที่ค้างอยู่" + ปุ่มคืนค่าเดิม (state เสียไม่มีปุ่ม ไม่เดาค่า); อ่านสถานะตอนเปิดหน้าและทุก 15 วินาที

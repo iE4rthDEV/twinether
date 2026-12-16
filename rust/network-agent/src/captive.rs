@@ -21,6 +21,8 @@ struct Sample {
     http_status: Option<u16>,
     checked_at: i64,
     source_ip: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    portal_hostname: Option<String>,
 }
 
 fn classify(
@@ -48,7 +50,12 @@ fn classify(
     }
 }
 
-pub fn probe(input: &StartMonitoring, watching: bool, current: impl Fn() -> bool) -> Update {
+pub fn probe(
+    input: &StartMonitoring,
+    watching: bool,
+    suggest: bool,
+    current: impl Fn() -> bool,
+) -> Update {
     let id = &input.interface_ids[0];
     let result = interface_probe::run(
         id,
@@ -70,6 +77,11 @@ pub fn probe(input: &StartMonitoring, watching: bool, current: impl Fn() -> bool
             http_status,
             checked_at: (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64,
             source_ip: result.source_ip,
+            portal_hostname: if suggest {
+                result.value.and_then(|detection| detection.portal_hostname)
+            } else {
+                None
+            },
         }],
     }
 }
@@ -109,6 +121,7 @@ mod tests {
                 status: "login_required",
                 reason: "http_redirect",
                 http_status: 302,
+                portal_hostname: None,
             }),
             route_epoch: 1,
             classification: "unknown",

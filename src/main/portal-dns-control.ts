@@ -12,29 +12,33 @@ function interfaceGuid(value: unknown): string {
 
 export function configureArguments(input: unknown): string[] {
   if (!input || typeof input !== 'object') throw Error('INVALID_PROFILE')
-  const { interfaceId, hostname, dnsServer, accessPoint, ssid } = input as Record<string, unknown>
-  const id = interfaceGuid(interfaceId)
+  const { hostname, dnsServer, accessPoints } = input as Record<string, unknown>
+  const [id, ssid] = profileIdentity(input)
   if (
     typeof hostname !== 'string' ||
     hostname.length > 253 ||
     !hostname.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)) ||
     typeof dnsServer !== 'string' ||
     !isIPv4(dnsServer) ||
-    typeof accessPoint !== 'string' ||
-    !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(accessPoint) ||
-    typeof ssid !== 'string' ||
-    !ssid ||
-    Buffer.byteLength(ssid, 'utf8') > 32
+    !Array.isArray(accessPoints) ||
+    accessPoints.length < 1 ||
+    accessPoints.length > 16 ||
+    !accessPoints.every(
+      (ap) => typeof ap === 'string' && /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(ap)
+    ) ||
+    new Set(accessPoints.map((ap: string) => ap.toLowerCase())).size !== accessPoints.length
   )
     throw Error('INVALID_PROFILE')
-  return [
-    'portal-configure',
-    id,
-    hostname,
-    dnsServer,
-    accessPoint,
-    Buffer.from(ssid).toString('hex')
-  ]
+  return ['portal-configure', id, hostname, dnsServer, accessPoints.join(','), ssid]
+}
+
+function profileIdentity(input: unknown): [string, string] {
+  if (!input || typeof input !== 'object') throw Error('INVALID_PROFILE')
+  const { interfaceId, ssid } = input as Record<string, unknown>
+  if (typeof ssid !== 'string' || !ssid || Buffer.byteLength(ssid, 'utf8') > 32) {
+    throw Error('INVALID_PROFILE')
+  }
+  return [interfaceGuid(interfaceId), Buffer.from(ssid).toString('hex')]
 }
 
 export class PortalDnsControl {
@@ -72,9 +76,26 @@ export class PortalDnsControl {
     return this.read(['portal-status'])
   }
 
-  observe(id: unknown): Promise<PortalDnsObservation> {
+  hostsStatus(): Promise<{ state: string; candidate?: string }> {
+    return this.read(['portal-hosts-inspect'])
+  }
+
+  startHostsMigration(input: unknown): Promise<string> {
+    return this.change(['portal-hosts-start', ...profileIdentity(input)])
+  }
+
+  confirmHostsMigration(): Promise<string> {
+    return this.change(['portal-hosts-confirm'])
+  }
+
+  rollbackHostsMigration(): Promise<string> {
+    return this.change(['portal-hosts-rollback'])
+  }
+
+  observe(id: unknown, dns = '1.1.1.1'): Promise<PortalDnsObservation> {
     // This address is used for a read-only routing-table lookup, not a probe.
-    return this.read(['portal-network', interfaceGuid(id), '1.1.1.1'])
+    if (!isIPv4(dns)) throw Error('INVALID_DNS')
+    return this.read(['portal-network', interfaceGuid(id), dns])
   }
 
   configure(profile: unknown): Promise<string> {
@@ -83,6 +104,18 @@ export class PortalDnsControl {
 
   disable(): Promise<string> {
     return this.change(['portal-disable'])
+  }
+
+  enable(): Promise<string> {
+    return this.change(['portal-enable'])
+  }
+
+  recover(): Promise<string> {
+    return this.change(['portal-watch'])
+  }
+
+  delete(input: unknown): Promise<string> {
+    return this.change(['portal-delete', ...profileIdentity(input)])
   }
 
   private async change(args: string[]): Promise<string> {

@@ -387,7 +387,7 @@ export function NetworkAdapters({
             confirmingId={confirmingId}
             onCancel={() => setConfirmingId(null)}
           />
-          <PortalDnsPanel adapters={adapters} />
+          <PortalDnsPanel adapters={adapters} internet={internetHealth} />
           {loading && (
             <div className="loading-panel" role="status">
               <LoaderCircle className="spin" aria-hidden />

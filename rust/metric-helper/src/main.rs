@@ -448,10 +448,17 @@ fn main() -> ExitCode {
     match args.as_slice() {
         [
             command @ ("portal-configure"
+            | "portal-delete"
+            | "portal-hosts-inspect"
+            | "portal-hosts-start"
+            | "portal-hosts-confirm"
+            | "portal-hosts-rollback"
+            | "portal-enable"
             | "portal-disable"
             | "portal-watch"
             | "portal-status"
             | "portal-uninstall"
+            | "portal-uninstall-purge"
             | "portal-check-install"),
             rest @ ..,
         ] => portal_control::run(command, rest),

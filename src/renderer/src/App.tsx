@@ -14,10 +14,13 @@ const labels: Record<BackendStatus, string> = {
 }
 
 function App(): JSX.Element {
-  const [section, setSection] = useState<WorkspaceSection>('overview')
+  const [section, setSection] = useState<WorkspaceSection>(() =>
+    new URLSearchParams(window.location.search).get('view') === 'portal' ? 'adapters' : 'overview'
+  )
   const [status, setStatus] = useState<BackendStatus>('starting')
   const [restarting, setRestarting] = useState(false)
   const [error, setError] = useState(false)
+  useEffect(() => window.backend.onPortalDnsFocus?.(() => setSection('adapters')), [])
 
   useEffect(() => {
     let active = true

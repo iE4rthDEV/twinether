@@ -8,6 +8,59 @@ use std::{
 };
 use time::OffsetDateTime;
 
+pub fn probe_portal(
+    id: &str,
+    server: &str,
+    hostname: &str,
+    expected: Option<Ipv4Addr>,
+) -> io::Result<&'static str> {
+    if !network_probe::http::dns_hostname(hostname) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let server: Ipv4Addr = server.parse().map_err(io::Error::other)?;
+    let adapter = discovery::list_interfaces()?
+        .into_iter()
+        .find(|item| item.id.eq_ignore_ascii_case(id) && item.status == "connected");
+    let Some(source) = adapter.and_then(|item| item.ipv4?.parse::<Ipv4Addr>().ok()) else {
+        return Ok("unknown");
+    };
+    let index = binding::interface_index(id)?;
+    if binding::route_index(None, 0, server)? != index {
+        return Ok("unknown");
+    }
+    let answer = dns::query(
+        source,
+        index,
+        SocketAddrV4::new(server, 53),
+        hostname,
+        || true,
+    );
+    if binding::route_index(None, 0, server)? != index
+        || !discovery::list_interfaces()?.iter().any(|item| {
+            item.id.eq_ignore_ascii_case(id)
+                && item.status == "connected"
+                && item.ipv4.as_deref().and_then(|v| v.parse().ok()) == Some(source)
+        })
+    {
+        return Ok("unknown");
+    }
+    Ok(match answer {
+        Ok(answer)
+            if !answer.truncated
+                && answer.code == 0
+                && expected.map_or(!answer.addresses.is_empty(), |address| {
+                    answer.addresses.contains(&address)
+                }) =>
+        {
+            "resolved"
+        }
+        Ok(answer) if !answer.truncated && (answer.code == 0 || answer.code == 3) => {
+            "no_ipv4_answer"
+        }
+        _ => "unknown",
+    })
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DnsHealth {

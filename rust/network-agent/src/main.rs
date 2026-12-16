@@ -89,8 +89,8 @@ fn probe_workers(
     generation: Arc<AtomicU64>,
     watching: bool,
     kind: ProbeKind,
-) -> SyncSender<(String, StartMonitoring, u64)> {
-    let (jobs, receiver) = sync_channel::<(String, StartMonitoring, u64)>(4);
+) -> SyncSender<(String, StartMonitoring, u64, bool)> {
+    let (jobs, receiver) = sync_channel::<(String, StartMonitoring, u64, bool)>(4);
     let receiver = Arc::new(Mutex::new(receiver));
     for _ in 0..2 {
         let receiver = receiver.clone();
@@ -103,7 +103,7 @@ fn probe_workers(
             };
             loop {
                 let job = receiver.lock().unwrap().recv();
-                let Ok((id, input, expected)) = job else {
+                let Ok((id, input, expected, suggest)) = job else {
                     break;
                 };
                 let current = || generation.load(Ordering::SeqCst) == expected;
@@ -111,7 +111,7 @@ fn probe_workers(
                     ProbeKind::Internet => {
                         json!(internet::probe(&input, watching, client.as_ref(), current))
                     }
-                    ProbeKind::Captive => json!(captive::probe(&input, watching, current)),
+                    ProbeKind::Captive => json!(captive::probe(&input, watching, suggest, current)),
                 };
                 let response =
                     json!({"type": "response", "id": id, "success": true, "data": health});
@@ -125,6 +125,14 @@ fn probe_workers(
 }
 
 fn main() -> io::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [command, id, server, name, expected] = args.as_slice() {
+        if command == "verify-portal-dns" && traffic::is_guid(id) {
+            let address = expected.parse().map_err(io::Error::other)?;
+            println!("{}", dns::probe_portal(id, server, name, Some(address))?);
+            return Ok(());
+        }
+    }
     let mut out = io::stdout().lock();
     send(
         &mut out,
@@ -149,11 +157,15 @@ fn main() -> io::Result<()> {
     });
     // A bounded, single probe worker keeps slow network calls off the traffic/stdio loop.
     let local_sender = sender.clone();
-    let (gateway_sender, gateway_receiver) = sync_channel::<(String, String, String)>(8);
+    let (gateway_sender, gateway_receiver) = sync_channel::<(String, String, String, Value)>(8);
     thread::spawn(move || {
-        for (id, command, interface_id) in gateway_receiver {
+        for (id, command, interface_id, payload) in gateway_receiver {
             let health = if command == "get_dns_health" {
                 dns::probe_interface(&interface_id).map(|health| json!(health))
+            } else if command == "get_portal_dns_health" {
+                let hostname = payload["hostname"].as_str().unwrap_or_default();
+                let server = payload["server"].as_str().unwrap_or_default();
+                dns::probe_portal(&interface_id, server, hostname, None).map(|status| json!(status))
             } else {
                 gateway::probe_interface(&interface_id).map(|health| json!(health))
             };
@@ -243,16 +255,44 @@ fn main() -> io::Result<()> {
             ("command", "get_network_interfaces" | "get_interface_details") => {
                 discovery_response(&request)
             }
-            ("command", "get_gateway_health" | "get_dns_health") => {
+            ("command", "get_gateway_health" | "get_dns_health" | "get_portal_dns_health") => {
                 match request.payload.get("interfaceId").and_then(Value::as_str) {
                     Some(id) if traffic::is_guid(id) => {
                         if gateway_sender
-                            .try_send((request.id.clone(), request.command.clone(), id.to_owned()))
+                            .try_send((
+                                request.id.clone(),
+                                request.command.clone(),
+                                id.to_owned(),
+                                request.payload.clone(),
+                            ))
                             .is_ok()
                         {
                             continue;
                         }
                         failure("GATEWAY_BUSY", "Gateway probe queue is full")
+                    }
+                    _ => failure("INVALID_INTERFACE", "Provide an adapter GUID"),
+                }
+            }
+            ("command", "inspect_captive_portal") => {
+                match request.payload.get("interfaceId").and_then(Value::as_str) {
+                    Some(id) if traffic::is_guid(id) => {
+                        let input = StartMonitoring {
+                            session_id: request.id.clone(),
+                            interface_ids: vec![id.to_ascii_lowercase()],
+                        };
+                        if captive_sender
+                            .try_send((
+                                request.id.clone(),
+                                input,
+                                generation.load(Ordering::SeqCst),
+                                true,
+                            ))
+                            .is_ok()
+                        {
+                            continue;
+                        }
+                        failure("INTERNET_BUSY", "Portal probe queue is full")
                     }
                     _ => failure("INVALID_INTERFACE", "Provide an adapter GUID"),
                 }
@@ -282,6 +322,7 @@ fn main() -> io::Result<()> {
                                 request.id.clone(),
                                 input,
                                 generation.load(Ordering::SeqCst),
+                                false,
                             ))
                             .is_ok()
                         {

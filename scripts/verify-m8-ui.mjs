@@ -42,6 +42,14 @@ function installBackend(initial) {
   })
   window.calls = { set: [], restore: 0 }
   window.fixture = { current: initial.status ?? status('wifi'), next: null }
+  window.portalFixture = {
+    ssid: 'Dorm',
+    profiles: [],
+    cancelled: false,
+    phase: 'active',
+    history: [],
+    recoveryCalls: 0
+  }
   window.makeStatus = status
   window.backend = {
     getBackendStatus: async () => 'ready',
@@ -64,6 +72,55 @@ function installBackend(initial) {
     onMonitoringUpdate: () => () => {},
     onInternetRouteChanged: () => () => {},
     getRouteStatus: async () => window.fixture.current,
+    getPortalDnsStatus: async () => ({
+      enabled: true,
+      phase: window.portalFixture.phase,
+      profiles: window.portalFixture.profiles,
+      history: window.portalFixture.history,
+      checkedAt: Date.now()
+    }),
+    getPortalHostsStatus: async () => window.portalFixture.hosts ?? { state: 'missing' },
+    startPortalHostsMigration: async (profile) => {
+      if (profile.ssid !== 'Office') throw Error('Wrong profile for migration')
+      window.portalFixture.hosts = { state: 'awaiting-login' }
+      return 'OK'
+    },
+    rollbackPortalHostsMigration: async () => {
+      window.portalFixture.hosts = { state: 'rolled-back', candidate: 'login.example' }
+      return 'OK'
+    },
+    observePortalDns: async () => ({
+      ssid: window.portalFixture.ssid,
+      accessPoint: '12:34:56:78:9a:bc',
+      dhcpDnsServers: ['192.0.2.1']
+    }),
+    inspectPortalDns: async () => ({
+      ssid: window.portalFixture.ssid,
+      accessPoint: '12:34:56:78:9a:bc',
+      suggestedHostname: 'suggestion.example',
+      portal: 'login_required',
+      dns: 'unknown',
+      checkedHostname: null,
+      checkedAt: Date.now()
+    }),
+    configurePortalDns: async (profile) => {
+      if (window.portalFixture.cancelled) return 'UAC_CANCELLED'
+      const others = window.portalFixture.profiles.filter(
+        (entry) => entry.interfaceId !== profile.interfaceId || entry.ssid !== profile.ssid
+      )
+      window.portalFixture.profiles = [...others, { ...profile, phase: 'active' }]
+      return 'OK'
+    },
+    deletePortalDns: async (profile) => {
+      window.portalFixture.profiles = window.portalFixture.profiles.filter(
+        (entry) => entry.interfaceId !== profile.interfaceId || entry.ssid !== profile.ssid
+      )
+      return 'OK'
+    },
+    recoverPortalDns: async () => {
+      window.portalFixture.recoveryCalls++
+      return 'PORTAL_CHANGE_FAILED'
+    },
     setPrimaryRoute: async (id) => {
       window.calls.set.push(id)
       const result = window.fixture.next
@@ -98,6 +155,85 @@ async function open(browser, initial) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const browser = await chromium.launch({ channel: 'msedge', headless: true })
   try {
+    {
+      const { page, errors, context } = await open(browser, {})
+      for (const [ssid, hostname] of [
+        ['Dorm', 'portal.example'],
+        ['Office', 'login.example']
+      ]) {
+        await page.evaluate((name) => {
+          window.portalFixture.ssid = name
+        }, ssid)
+        await page.getByLabel(/^Wi-Fi/).selectOption('wifi')
+        await page.getByText(`SSID ${ssid} · AP`, { exact: false }).waitFor()
+        if (ssid === 'Dorm') {
+          const check = page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' })
+          await check.click()
+          await page.getByRole('button', { name: 'ไม่ใช้ชื่อที่เสนอ' }).click()
+          assert.equal(await page.getByLabel('ชื่อ Portal', { exact: true }).inputValue(), '')
+          await page.getByText('ตรวจพบสัญญาณว่าต้องล็อกอิน', { exact: true }).waitFor()
+          await page.getByText(/ยังยืนยันไม่ได้ · ต้องบันทึกชื่อ Portal/).waitFor()
+          await check.click()
+          await page.getByRole('button', { name: 'ใช้ชื่อที่เสนอ', exact: true }).click()
+          assert.equal(
+            await page.getByLabel('ชื่อ Portal', { exact: true }).inputValue(),
+            'suggestion.example'
+          )
+          assert.equal(await page.evaluate(() => window.portalFixture.profiles.length), 0)
+        }
+        await page.getByLabel('ชื่อ Portal', { exact: true }).fill(hostname)
+        await page.getByLabel(/^DNS จาก DHCP/).selectOption('192.0.2.1')
+        await page.getByRole('button', { name: 'เพิ่มเครือข่าย (UAC)' }).click()
+        await page.getByRole('button', { name: `แก้ไข ${ssid}`, exact: true }).waitFor()
+      }
+      await page.getByRole('button', { name: 'แก้ไข Office', exact: true }).click()
+      const allowlist = page.getByLabel('AP ที่อนุญาต', { exact: false })
+      await allowlist.fill('12:34:56:78:9a:bc\n12:34:56:78:9a:bd')
+      await page.evaluate(() => {
+        window.portalFixture.cancelled = true
+      })
+      await page.getByRole('button', { name: 'บันทึกเครือข่าย (UAC)' }).click()
+      await page.getByText('ยกเลิกการขอสิทธิ์แล้ว').waitFor()
+      assert.equal(
+        await page.evaluate(
+          () => window.portalFixture.profiles.find((p) => p.ssid === 'Office').accessPoints.length
+        ),
+        1
+      )
+      await page.evaluate(() => {
+        window.portalFixture.cancelled = false
+      })
+      await page.getByRole('button', { name: 'บันทึกเครือข่าย (UAC)' }).click()
+      await page.getByText('พบกฎ DNS ของ TwinEther · 2 AP', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'ลบ Dorm', exact: true }).click()
+      await page.getByRole('button', { name: 'ลบเครือข่าย (UAC)' }).click()
+      await page
+        .getByRole('button', { name: 'แก้ไข Dorm', exact: true })
+        .waitFor({ state: 'detached' })
+      await page.getByRole('button', { name: 'แก้ไข Office', exact: true }).waitFor()
+      await page.evaluate(() => {
+        window.portalFixture.hosts = { state: 'candidate', candidate: 'login.example' }
+      })
+      await page.getByRole('button', { name: 'เตรียมย้ายรายการ' }).click()
+      assert.equal(await page.evaluate(() => window.portalFixture.hosts.state), 'candidate')
+      await page.getByRole('button', { name: 'ยืนยันย้ายรายการ (UAC)' }).click()
+      await page.getByRole('button', { name: 'ล็อกอินผ่านและยืนยัน (UAC)' }).waitFor()
+      await page.getByRole('button', { name: 'คืนรายการ hosts (UAC)' }).click()
+      await page.getByText('คืนรายการ hosts ทดลองแล้ว', { exact: true }).waitFor()
+      await page.evaluate(() => {
+        window.portalFixture.phase = 'recovery-required'
+        window.portalFixture.history = [
+          { ssid: 'Office', code: 'recovery-conflict', at: Date.now() }
+        ]
+      })
+      await page.getByRole('button', { name: 'ลองกู้ Portal DNS (UAC)' }).click()
+      await page.getByText('เปลี่ยนการตั้งค่า Portal DNS ไม่สำเร็จ ตรวจสถานะด้านบน').waitFor()
+      await page.getByText('ประวัติปัญหา Portal DNS').click()
+      await page.getByText('Office: กู้กฎ DNS ไม่ได้ เพราะยืนยันเจ้าของกฎไม่ได้').waitFor()
+      assert.equal(await page.evaluate(() => window.portalFixture.recoveryCalls), 1)
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
     // 1. Normal flow: cancel the confirmation, then confirm, then restore.
     {
       const { page, errors, context } = await open(browser, {})

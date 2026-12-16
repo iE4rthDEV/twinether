@@ -14,6 +14,7 @@ pub struct Detection {
     pub status: &'static str,
     pub reason: &'static str,
     pub http_status: u16,
+    pub portal_hostname: Option<String>,
 }
 
 pub fn detect(stream: &mut impl Read) -> io::Result<Detection> {
@@ -31,6 +32,7 @@ pub fn detect(stream: &mut impl Read) -> io::Result<Detection> {
         status,
         reason,
         http_status: response.code,
+        portal_hostname: response.redirect_hostname.filter(|value| value != HOST),
     })
 }
 
@@ -74,6 +76,31 @@ fn request_at(
 mod tests {
     use super::*;
     use std::{net::TcpListener, thread};
+
+    #[test]
+    fn only_returns_a_dns_hostname_without_redirect_details() {
+        for (location, expected) in [
+            (
+                "HTTPS://Portal.EXAMPLE:443/login?token=secret#client",
+                Some("portal.example"),
+            ),
+            ("https://user:secret@portal.example/login", None),
+            ("https://portal.example@different.example/login", None),
+            ("https://portal.example\\user/login", None),
+            ("https://portal.example%2fother/login", None),
+            ("/login?token=secret", None),
+            ("//portal.example/login", None),
+            ("https://192.0.2.1/login", None),
+            ("http://www.msftconnecttest.com/login", None),
+        ] {
+            let raw = format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\n\r\n");
+            let detection = detect(&mut raw.as_bytes()).unwrap();
+            assert_eq!(detection.portal_hostname.as_deref(), expected);
+            assert!(!format!("{detection:?}").contains("secret"));
+        }
+        let raw = b"HTTP/1.1 511 Authentication Required\r\nLocation: https://portal.example/login\r\n\r\n";
+        assert_eq!(detect(&mut raw.as_slice()).unwrap().portal_hostname, None);
+    }
 
     #[test]
     fn validates_exact_content_redirects_and_explicit_authentication_without_following_locations() {

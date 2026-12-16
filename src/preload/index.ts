@@ -11,9 +11,22 @@ import {
 
 const backend: BackendApi = {
   getPortalDnsStatus: () => ipcRenderer.invoke(portalDnsChannels.status),
+  getPortalHostsStatus: () => ipcRenderer.invoke(portalDnsChannels.hostsStatus),
+  startPortalHostsMigration: (profile) => ipcRenderer.invoke(portalDnsChannels.hostsStart, profile),
+  confirmPortalHostsMigration: () => ipcRenderer.invoke(portalDnsChannels.hostsConfirm),
+  rollbackPortalHostsMigration: () => ipcRenderer.invoke(portalDnsChannels.hostsRollback),
   observePortalDns: (id) => ipcRenderer.invoke(portalDnsChannels.observe, id),
+  inspectPortalDns: (id) => ipcRenderer.invoke(portalDnsChannels.inspect, id),
   configurePortalDns: (profile) => ipcRenderer.invoke(portalDnsChannels.configure, profile),
   disablePortalDns: () => ipcRenderer.invoke(portalDnsChannels.disable),
+  enablePortalDns: () => ipcRenderer.invoke(portalDnsChannels.enable),
+  deletePortalDns: (profile) => ipcRenderer.invoke(portalDnsChannels.delete, profile),
+  recoverPortalDns: () => ipcRenderer.invoke(portalDnsChannels.recover),
+  onPortalDnsFocus(listener) {
+    const receive = (): void => listener()
+    ipcRenderer.on(portalDnsChannels.focus, receive)
+    return () => ipcRenderer.removeListener(portalDnsChannels.focus, receive)
+  },
   startAutoFailover: (pair) => ipcRenderer.invoke(backendChannels.autoStart, pair),
   stopAutoFailover: () => ipcRenderer.invoke(backendChannels.autoStop),
   getAutoFailoverStatus: () => ipcRenderer.invoke(backendChannels.autoStatus),

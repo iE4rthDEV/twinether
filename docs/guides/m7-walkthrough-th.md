@@ -10,7 +10,7 @@
 
 ## ทำไม Agent เป็น extraResource ไม่ใช่ของใน asar
 
-`electron-builder.yml` ระบุ `extraResources` ก๊อป `network-agent.exe` (และ `metric-helper.exe` กับไฟล์ `.sha256`) ไปไว้ที่ `resources/` ข้างตัวแอปโดยตรง เหตุผลคือ `network-agent.exe` เป็น executable ที่ต้อง `spawn` เป็น process แยก (ดู `Agent` ใน `src/main/agent.ts`) ส่วน asar เป็นไฟล์ archive ที่ Electron อ่านผ่าน patch ของ `fs` ระบบปฏิบัติการเลยไม่รู้จัก path ข้างใน exe ที่อยู่ใน archive จึงรันไม่ได้ ส่วน `files` ใส่แค่ `out/**/*` กับ `package.json` โฟลเดอร์ `rust/` ไม่ถูกแพ็กเข้าไป
+`electron-builder.yml` ระบุ `extraResources` ก๊อป `network-agent.exe` (และ `metric-helper.exe` กับไฟล์ `.sha256`) ไปไว้ที่ `resources/` ข้างตัวแอปโดยตรง เหตุผลคือ `network-agent.exe` เป็น executable ที่ต้อง `spawn` เป็น process แยก (ดู `Agent` ใน `src/main/agent.ts`) ส่วน asar (ตามหลักการทำงานของ Electron ไม่ได้เขียนไว้ใน repo นี้) เป็นไฟล์ archive ที่ Electron อ่านผ่าน patch ของ `fs` ระบบปฏิบัติการเลยไม่รู้จัก path ข้างใน exe ที่อยู่ใน archive จึงรันไม่ได้ ส่วน `files` ใส่แค่ `out/**/*` กับ `package.json` โฟลเดอร์ `rust/` ไม่ถูกแพ็กเข้าไป
 
 ## Dev กับ Packaged หา path ต่างกัน
 

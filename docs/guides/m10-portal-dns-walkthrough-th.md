@@ -23,7 +23,7 @@ Design doc บันทึกว่า hostname ของ portal ถูกถา
 
 Wi-Fi หลุดหรือต่อใหม่ได้ตอนปิดแอปอยู่ กฎต้องถูกถอดหรือสร้างคืนทันที `Register-PortalTask` ลงทะเบียน task ชื่อ `TwinEther Portal DNS` รัน `metric-helper.exe portal-watch` เป็น SYSTEM โดยมี trigger สามแบบ: ตอน boot, ทุก 1 นาที, และเมื่อเกิด event 10000 หรือ 10001 ใน log `Microsoft-Windows-NetworkProfile/Operational` ตั้ง DACL ให้เฉพาะ SYSTEM กับ Administrators แก้ได้ และจำกัดเวลารัน 45 วินาที
 
-ถ้า user ทั่วไปแก้ไฟล์หรือ task ได้ ก็ใช้ SYSTEM ยกระดับสิทธิ์ได้ จึงมีด่านเพิ่ม: Helper ต้องรันจากที่ติดตั้งใต้ Program Files (`protected_install`) และ PowerShell ถูกเรียกด้วย path เต็มของ System32 พร้อม `env_clear()` กัน environment ที่ถูกแต่งมา
+ถ้า user ทั่วไปแก้ไฟล์หรือ task ได้ ก็ใช้ SYSTEM ยกระดับสิทธิ์ได้ (นี่คือเหตุผลเชิงออกแบบ ไม่ได้เขียนไว้ในโค้ด) จึงมีด่านเพิ่ม: Helper ต้องรันจากที่ติดตั้งใต้ Program Files (`protected_install`) และ PowerShell ถูกเรียกด้วย path เต็มของ System32 พร้อม `env_clear()` กัน environment ที่ถูกแต่งมา
 
 ## โฟลเดอร์ข้อมูลและ DACL
 

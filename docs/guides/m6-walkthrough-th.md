@@ -4,7 +4,7 @@
 
 ## Captive Portal: ถาม HTTP ธรรมดา ไปที่ endpoint ที่รู้คำตอบ
 
-`captive.rs` ใน `network-probe` ยิง `GET /connecttest.txt` ไปที่ `www.msftconnecttest.com` ผ่านพอร์ต 80 แบบ **HTTP ธรรมดา ไม่ใช่ HTTPS** เหตุผลคือ portal ดัก HTTP แล้วเด้งไปหน้า Login ได้ แต่กับ HTTPS มันปลอม certificate ไม่ได้ เราจึงได้ error ที่แยกไม่ออกว่าเป็น portal หรือเน็ตเสีย และเรารู้ล่วงหน้าว่าถ้าเน็ตปกติ body ต้องเป็น `Microsoft Connect Test` ตรงตัว
+`captive.rs` ใน `network-probe` ยิง `GET /connecttest.txt` ไปที่ `www.msftconnecttest.com` ผ่านพอร์ต 80 แบบ **HTTP ธรรมดา ไม่ใช่ HTTPS** เหตุผลเชิงออกแบบ (โค้ดแสดงแค่ว่าใช้ `http://` พอร์ต 80 ไม่ได้เขียนเหตุผลไว้) คือ portal ดัก HTTP แล้วเด้งไปหน้า Login ได้ แต่กับ HTTPS มันปลอม certificate ไม่ได้ เราจึงได้ error ที่แยกไม่ออกว่าเป็น portal หรือเน็ตเสีย และเรารู้ล่วงหน้าว่าถ้าเน็ตปกติ body ต้องเป็น `Microsoft Connect Test` ตรงตัว
 
 `detect()` อ่านคำตอบผ่าน `http::read_response()` แล้วแยกเป็น:
 

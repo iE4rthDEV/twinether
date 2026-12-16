@@ -11,20 +11,20 @@
 
 ## 0. สิ่งที่เปลี่ยนจากฉบับก่อน (Dual WAN Manager แนวคิด 2.0)
 
-| เรื่อง | ฉบับก่อน | v2 |
-|---|---|---|
-| ชื่อโครงการ | Dual WAN Manager | **TwinEther** |
-| เป้าหมายหลัก | เรียนรู้และได้แอปมีน้ำหนักเท่ากัน | **แอปนำ** เรียนรู้เท่าที่จำเป็นต่อการสร้างแอป |
-| รูปทรง Roadmap | Phase ตามเทคโนโลยี (Electron → Rust → … → Dashboard) | **Vertical Slice** แต่ละ Milestone ได้แอปที่ใช้งานได้เพิ่มขึ้น |
-| Release แรกที่ใช้งานได้ | หลัง Phase 7 | **Milestone 3** (Adapter + Traffic Mbps แบบ Real-time) |
-| Mini Projects | Notes App, Mock CLI, Mock System Monitor | ตัดออก เรียนผ่านโค้ดแอปจริงตามแนวทาง M0 |
-| ความลึกด้าน Network | ไม่ได้กำหนด | ระดับ "ใช้งานเป็น" + เรียน Routing/Binding เฉพาะจุดใน M5 |
-| Build Tool | Vite (ยังไม่ระบุวิธีต่อกับ Electron) | **electron-vite** ตั้งแต่วันแรก |
-| UI Components | ไม่มี | **shadcn/ui** (Tailwind + Radix) |
-| Icons | ไม่ได้กำหนด | **Lucide** |
-| Rust Concurrency | ยังไม่ตัดสินใจ | `std::thread` + channel ทบทวนอีกครั้งที่ M5 |
-| แนวคิดแบบ Speedify | ไม่มี | เพิ่ม **ช่วงที่ 2: Route Control** ต่อจาก MVP; Bonding อยู่นอก Scope |
-| ประเด็นเปิดใน Section 22 | เปิดทั้งหมด | ล็อกแล้วส่วนใหญ่ ส่วนที่เหลือผูกกับ Milestone |
+| เรื่อง                   | ฉบับก่อน                                             | v2                                                                   |
+| ------------------------ | ---------------------------------------------------- | -------------------------------------------------------------------- |
+| ชื่อโครงการ              | Dual WAN Manager                                     | **TwinEther**                                                        |
+| เป้าหมายหลัก             | เรียนรู้และได้แอปมีน้ำหนักเท่ากัน                    | **แอปนำ** เรียนรู้เท่าที่จำเป็นต่อการสร้างแอป                        |
+| รูปทรง Roadmap           | Phase ตามเทคโนโลยี (Electron → Rust → … → Dashboard) | **Vertical Slice** แต่ละ Milestone ได้แอปที่ใช้งานได้เพิ่มขึ้น       |
+| Release แรกที่ใช้งานได้  | หลัง Phase 7                                         | **Milestone 3** (Adapter + Traffic Mbps แบบ Real-time)               |
+| Mini Projects            | Notes App, Mock CLI, Mock System Monitor             | ตัดออก เรียนผ่านโค้ดแอปจริงตามแนวทาง M0                              |
+| ความลึกด้าน Network      | ไม่ได้กำหนด                                          | ระดับ "ใช้งานเป็น" + เรียน Routing/Binding เฉพาะจุดใน M5             |
+| Build Tool               | Vite (ยังไม่ระบุวิธีต่อกับ Electron)                 | **electron-vite** ตั้งแต่วันแรก                                      |
+| UI Components            | ไม่มี                                                | **shadcn/ui** (Tailwind + Radix)                                     |
+| Icons                    | ไม่ได้กำหนด                                          | **Lucide**                                                           |
+| Rust Concurrency         | ยังไม่ตัดสินใจ                                       | `std::thread` + channel ทบทวนอีกครั้งที่ M5                          |
+| แนวคิดแบบ Speedify       | ไม่มี                                                | เพิ่ม **ช่วงที่ 2: Route Control** ต่อจาก MVP; Bonding อยู่นอก Scope |
+| ประเด็นเปิดใน Section 22 | เปิดทั้งหมด                                          | ล็อกแล้วส่วนใหญ่ ส่วนที่เหลือผูกกับ Milestone                        |
 
 ---
 
@@ -37,7 +37,7 @@
 **ที่มาของชื่อ:** "Ether" เดิมหมายถึงตัวกลางที่เชื่อกันว่าคลื่นวิทยุเดินทางผ่าน (อากาศ หรือ Wireless) และเป็นที่มาของชื่อ Ethernet (สาย) TwinEther จึงหมายถึงสองเส้นทางคู่กัน ทั้ง Wi-Fi และ Ethernet และเล่นคำกับ iEarth (Earth → Ether)
 
 - **ช่วงที่ 1 — Monitor (MVP, M0–M7):** Read-only ไม่แก้ค่าเครือข่ายใดๆ
-- **ช่วงที่ 2 — Control (M8–M10):** สลับเส้นเอง, Auto Failover และแบ่งเส้นตามแอป
+- **ช่วงที่ 2 — Control (M8–M11):** สลับเส้นเอง, Auto Failover และแบ่งเส้นตามแอป
 
 ### 1.1 ปัญหาและบริบทการใช้งาน
 
@@ -62,14 +62,14 @@
 
 Speedify มี 3 โหมดหลัก TwinEther เลือกทำเฉพาะส่วนที่ไม่ต้องพึ่ง Server ภายนอก
 
-| ความสามารถ | Speedify | TwinEther | เหตุผล |
-|---|---|---|---|
-| Monitor สุขภาพแต่ละเส้น | มี | **ช่วงที่ 1** | ฐานของทุกอย่าง ต้องวัดให้ถูกก่อนจะควบคุม |
-| สลับเส้นเอง | มี | **M8** | ปรับ Interface Metric ต้องใช้สิทธิ์ Admin |
-| Auto Failover | มี (เฉพาะ Connection ใหม่) | **M9** (เส้นเดิมเสียต้องให้แอปเชื่อมต่อใหม่) | ไม่มี Tunnel จึงย้าย Connection เดิมข้ามเส้นไม่ได้ |
-| แบ่งเส้นตามแอป/Connection | บางส่วน | **M10** ผ่าน Local Proxy | ใช้ความรู้ Interface Binding จาก M5 |
-| **Bonding** (ไฟล์เดียววิ่งสองเส้นพร้อมกัน) | มี | **ไม่ทำ** | ต้องมี Server ปลายทางประกอบ Packet กลับ (Tunnel + Relay) เป็นงานระดับ Systems ที่อยู่นอกเป้าหมายการเรียนรู้ |
-| Redundant Mode (ส่ง Packet ซ้ำสองเส้น) | มี | **ไม่ทำ** | ต้องมี Server ปลายทางเช่นกัน |
+| ความสามารถ                                 | Speedify                   | TwinEther                                    | เหตุผล                                                                                                      |
+| ------------------------------------------ | -------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Monitor สุขภาพแต่ละเส้น                    | มี                         | **ช่วงที่ 1**                                | ฐานของทุกอย่าง ต้องวัดให้ถูกก่อนจะควบคุม                                                                    |
+| สลับเส้นเอง                                | มี                         | **M8**                                       | ปรับ Interface Metric ต้องใช้สิทธิ์ Admin                                                                   |
+| Auto Failover                              | มี (เฉพาะ Connection ใหม่) | **M9** (เส้นเดิมเสียต้องให้แอปเชื่อมต่อใหม่) | ไม่มี Tunnel จึงย้าย Connection เดิมข้ามเส้นไม่ได้                                                          |
+| แบ่งเส้นตามแอป/Connection                  | บางส่วน                    | **M11** ผ่าน Local Proxy                     | ใช้ความรู้ Interface Binding จาก M5                                                                         |
+| **Bonding** (ไฟล์เดียววิ่งสองเส้นพร้อมกัน) | มี                         | **ไม่ทำ**                                    | ต้องมี Server ปลายทางประกอบ Packet กลับ (Tunnel + Relay) เป็นงานระดับ Systems ที่อยู่นอกเป้าหมายการเรียนรู้ |
+| Redundant Mode (ส่ง Packet ซ้ำสองเส้น)     | มี                         | **ไม่ทำ**                                    | ต้องมี Server ปลายทางเช่นกัน                                                                                |
 
 ---
 
@@ -77,57 +77,57 @@ Speedify มี 3 โหมดหลัก TwinEther เลือกทำเฉ
 
 รายการในส่วนนี้ถือเป็น **ข้อกำหนดที่ตัดสินใจแล้ว** เว้นแต่เจ้าของโครงการจะเปลี่ยนแปลงภายหลัง
 
-| หัวข้อ | การตัดสินใจ |
-|---|---|
-| ชื่อโครงการ | TwinEther |
-| เป้าหมายหลัก | แอปนำ เรียนรู้เท่าที่จำเป็น |
-| ประเภทแอป | Windows Desktop Application |
-| Platform | Windows 11 **x64** เท่านั้น (ยังไม่รองรับ ARM64) |
-| Desktop Framework | Electron |
-| Build Tool | **electron-vite** ตั้งแต่โปรเจกต์จริงวันแรก |
-| Frontend | React + TypeScript |
-| UI Components | **shadcn/ui** ตัวเดียว (ไม่ใช้ daisyUI ควบคู่) |
-| Icons | **Lucide** |
-| Backend | Rust |
-| Rust Concurrency | `std::thread` + channel ทบทวนอีกครั้งที่ M5 |
-| การสื่อสาร Electron–Rust | Child Process ผ่าน stdin/stdout |
-| รูปแบบข้อความ | JSON Lines (JSONL) |
-| การเชื่อม Frontend–Electron | Preload + Context Bridge + Electron IPC |
-| Rust Agent Startup | เปิดทันทีตอน App Start (ไม่ใช้ Lazy) |
-| Restart Policy | ผู้ใช้กดปุ่ม Restart เอง (ไม่มี Auto Restart ใน MVP) |
-| รูปทรง Roadmap | Vertical Slice — แต่ละ Milestone ได้แอปที่ใช้งานได้เพิ่มขึ้น |
-| ความลึกด้าน Network | ระดับใช้งานเป็น + Routing/Binding เฉพาะจุดใน M5 |
-| ขอบเขต MVP (ช่วงที่ 1) | Read-only Network Monitoring |
-| ช่วงที่ 2 | Route Control (M8–M10) หลัง MVP เสร็จ |
-| Bonding / Redundant | ไม่ทำ (ต้องมี Server ปลายทาง) |
-| การเลือก Interface | ผู้ใช้เลือกเอง เลือกได้หลาย Interface และ **จำการเลือกไว้ในไฟล์ Config** |
-| ประวัติ Monitoring | เก็บเฉพาะ Session ในหน่วยความจำ |
-| Retention ในหน่วยความจำ | Event Log 500 รายการ, Chart 5 นาทีล่าสุดต่อ Interface |
-| Database | ไม่มี (ไฟล์ Config สำหรับ Preference ไม่นับเป็น Database) |
-| Cloud Backend | ไม่มี |
-| Routing / Network Priority | ไม่แก้ไขในช่วงที่ 1 |
-| สิทธิ์ Administrator | ช่วงที่ 1 ไม่ใช้; ช่วงที่ 2 จำเป็นสำหรับ M8–M9 (ออกแบบแยกใน M8) |
+| หัวข้อ                      | การตัดสินใจ                                                              |
+| --------------------------- | ------------------------------------------------------------------------ |
+| ชื่อโครงการ                 | TwinEther                                                                |
+| เป้าหมายหลัก                | แอปนำ เรียนรู้เท่าที่จำเป็น                                              |
+| ประเภทแอป                   | Windows Desktop Application                                              |
+| Platform                    | Windows 11 **x64** เท่านั้น (ยังไม่รองรับ ARM64)                         |
+| Desktop Framework           | Electron                                                                 |
+| Build Tool                  | **electron-vite** ตั้งแต่โปรเจกต์จริงวันแรก                              |
+| Frontend                    | React + TypeScript                                                       |
+| UI Components               | **shadcn/ui** ตัวเดียว (ไม่ใช้ daisyUI ควบคู่)                           |
+| Icons                       | **Lucide**                                                               |
+| Backend                     | Rust                                                                     |
+| Rust Concurrency            | `std::thread` + channel ทบทวนอีกครั้งที่ M5                              |
+| การสื่อสาร Electron–Rust    | Child Process ผ่าน stdin/stdout                                          |
+| รูปแบบข้อความ               | JSON Lines (JSONL)                                                       |
+| การเชื่อม Frontend–Electron | Preload + Context Bridge + Electron IPC                                  |
+| Rust Agent Startup          | เปิดทันทีตอน App Start (ไม่ใช้ Lazy)                                     |
+| Restart Policy              | ผู้ใช้กดปุ่ม Restart เอง (ไม่มี Auto Restart ใน MVP)                     |
+| รูปทรง Roadmap              | Vertical Slice — แต่ละ Milestone ได้แอปที่ใช้งานได้เพิ่มขึ้น             |
+| ความลึกด้าน Network         | ระดับใช้งานเป็น + Routing/Binding เฉพาะจุดใน M5                          |
+| ขอบเขต MVP (ช่วงที่ 1)      | Read-only Network Monitoring                                             |
+| ช่วงที่ 2                   | Route Control (M8–M11) หลัง MVP เสร็จ                                    |
+| Bonding / Redundant         | ไม่ทำ (ต้องมี Server ปลายทาง)                                            |
+| การเลือก Interface          | ผู้ใช้เลือกเอง เลือกได้หลาย Interface และ **จำการเลือกไว้ในไฟล์ Config** |
+| ประวัติ Monitoring          | เก็บเฉพาะ Session ในหน่วยความจำ                                          |
+| Retention ในหน่วยความจำ     | Event Log 500 รายการ, Chart 5 นาทีล่าสุดต่อ Interface                    |
+| Database                    | ไม่มี (ไฟล์ Config สำหรับ Preference ไม่นับเป็น Database)                |
+| Cloud Backend               | ไม่มี                                                                    |
+| Routing / Network Priority  | ไม่แก้ไขในช่วงที่ 1                                                      |
+| สิทธิ์ Administrator        | ช่วงที่ 1 ไม่ใช้; ช่วงที่ 2 จำเป็นสำหรับ M8–M9 (ออกแบบแยกใน M8)          |
 
 ### 2.1 Technology Stack
 
 ตรวจสอบเวอร์ชันที่เข้ากันได้ทั้งชุดตอนเริ่ม M1 แล้ว Pin Version ไว้
 
-| Layer | Technology | หมายเหตุ |
-|---|---|---|
-| Desktop | Electron | |
-| Build / Dev Server | electron-vite | Build main, preload, renderer แยกกันด้วย Config เดียว |
-| UI | React + TypeScript | |
-| Styling | Tailwind CSS | shadcn/ui ต้องใช้ |
-| UI Components | shadcn/ui (บน Radix) | Component ถูก Copy เข้า Repo อ่านและแก้เองได้ |
-| Icons | Lucide (`lucide-react`) | เป็น Icon Set มาตรฐานของ shadcn/ui อยู่แล้ว |
-| State Management | Zustand | |
-| Charts | Recharts | shadcn/ui Chart Component สร้างบน Recharts จึงใช้ร่วมกันได้ |
-| Electron–Rust | Node.js `child_process.spawn()` + stdio | |
-| Message Serialization | Serde / serde_json ฝั่ง Rust และ JSON ฝั่ง TypeScript | |
-| Windows API | `windows-rs` | |
-| Frontend Testing | Vitest | |
-| Rust Testing | Rust unit/integration tests | |
-| Windows Packaging | electron-builder | Template ของ electron-vite รวมไว้แล้ว |
+| Layer                 | Technology                                            | หมายเหตุ                                                    |
+| --------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |
+| Desktop               | Electron                                              |                                                             |
+| Build / Dev Server    | electron-vite                                         | Build main, preload, renderer แยกกันด้วย Config เดียว       |
+| UI                    | React + TypeScript                                    |                                                             |
+| Styling               | Tailwind CSS                                          | shadcn/ui ต้องใช้                                           |
+| UI Components         | shadcn/ui (บน Radix)                                  | Component ถูก Copy เข้า Repo อ่านและแก้เองได้               |
+| Icons                 | Lucide (`lucide-react`)                               | เป็น Icon Set มาตรฐานของ shadcn/ui อยู่แล้ว                 |
+| State Management      | Zustand                                               |                                                             |
+| Charts                | Recharts                                              | shadcn/ui Chart Component สร้างบน Recharts จึงใช้ร่วมกันได้ |
+| Electron–Rust         | Node.js `child_process.spawn()` + stdio               |                                                             |
+| Message Serialization | Serde / serde_json ฝั่ง Rust และ JSON ฝั่ง TypeScript |                                                             |
+| Windows API           | `windows-rs`                                          |                                                             |
+| Frontend Testing      | Vitest                                                |                                                             |
+| Rust Testing          | Rust unit/integration tests                           |                                                             |
+| Windows Packaging     | electron-builder                                      | Template ของ electron-vite รวมไว้แล้ว                       |
 
 ไม่ควรเพิ่ม Library เพียงเพราะเป็นที่นิยม ต้องมีเหตุผลจาก Requirement หรือช่วยลดความซับซ้อนที่วัดได้
 
@@ -173,7 +173,7 @@ Speedify มี 3 โหมดหลัก TwinEther เลือกทำเฉ
 
 - Manual Route Switching / เปลี่ยน Interface Metric (M8)
 - Auto Failover (M9)
-- แบ่งเส้นทางตามแอปหรือ Connection ผ่าน Local Proxy (M10)
+- แบ่งเส้นทางตามแอปหรือ Connection ผ่าน Local Proxy (M11)
 
 ห้ามดึงเข้ามาใน MVP เพราะต้องใช้สิทธิ์ Admin และต้องมี Safety Design ที่ยังไม่ได้ออกแบบ
 
@@ -234,44 +234,44 @@ Speedify มี 3 โหมดหลัก TwinEther เลือกทำเฉ
 
 ## 5. Functional Requirements
 
-| ID | Feature | Requirement | Priority |
-|---|---|---|---|
-| FR-01 | Interface Discovery | ค้นหา Network Adapter ทั้งหมดที่ระบบมองเห็น | Must |
-| FR-02 | Interface Classification | แยกประเภท Wi-Fi / Ethernet / Other | Must |
-| FR-03 | Interface Selection | ผู้ใช้เลือก Adapter เพื่อ Monitor ได้หลายรายการ | Must |
-| FR-04 | Network Details | แสดง IPv4, Gateway และ DNS | Must |
-| FR-05 | Adapter Status | แสดง Connected / Disconnected / Disabled / Unknown | Must |
-| FR-06 | Gateway Health | ตรวจ Gateway Reachability | Must |
-| FR-07 | DNS Health | ตรวจ DNS Resolution | Must |
-| FR-08 | Internet Health | ตรวจ HTTPS/Internet Connectivity | Must |
-| FR-09 | Captive Portal Detection | ตรวจจับหรือแจ้งสถานะ Login Required เมื่อมีหลักฐาน | Should |
-| FR-10 | Interface-aware Health Check | Health Check ต้องผูกกับ Interface/Source ที่กำลังตรวจ หาก Spike ใน M5 พิสูจน์ว่าทำไม่ได้ ให้ใช้ Fallback: ตรวจ Internet เฉพาะ Default Route และแสดง `not_checked` ให้ Interface อื่น | Must |
-| FR-11 | Latency | วัด Latency ของ Probe ที่กำหนด | Must |
-| FR-12 | Packet Loss | คำนวณจาก Probe หลายครั้ง | Must |
-| FR-13 | Traffic Monitor | อ่าน Received/Sent Bytes ของแต่ละ Interface | Must |
-| FR-14 | Traffic Rate | คำนวณ Download/Upload Mbps | Must |
-| FR-15 | Real-time Dashboard | แสดงผล Monitoring ของหลาย Interface | Must |
-| FR-16 | Session Event Log | แสดงเหตุการณ์ภายใน Session | Should |
-| FR-17 | Monitoring Lifecycle | เริ่ม/หยุด Monitoring ได้ และไม่มี Task ค้างเมื่อปิดแอป | Must |
-| FR-18 | Selection Persistence | จำ Interface ที่เลือกไว้ในไฟล์ Config และโหลดกลับเมื่อเปิดแอป | Must |
-| FR-19 | Backend Restart | เมื่อ Rust Agent Crash ให้ UI แจ้งและมีปุ่ม Restart | Must |
+| ID    | Feature                      | Requirement                                                                                                                                                                          | Priority |
+| ----- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| FR-01 | Interface Discovery          | ค้นหา Network Adapter ทั้งหมดที่ระบบมองเห็น                                                                                                                                          | Must     |
+| FR-02 | Interface Classification     | แยกประเภท Wi-Fi / Ethernet / Other                                                                                                                                                   | Must     |
+| FR-03 | Interface Selection          | ผู้ใช้เลือก Adapter เพื่อ Monitor ได้หลายรายการ                                                                                                                                      | Must     |
+| FR-04 | Network Details              | แสดง IPv4, Gateway และ DNS                                                                                                                                                           | Must     |
+| FR-05 | Adapter Status               | แสดง Connected / Disconnected / Disabled / Unknown                                                                                                                                   | Must     |
+| FR-06 | Gateway Health               | ตรวจ Gateway Reachability                                                                                                                                                            | Must     |
+| FR-07 | DNS Health                   | ตรวจ DNS Resolution                                                                                                                                                                  | Must     |
+| FR-08 | Internet Health              | ตรวจ HTTPS/Internet Connectivity                                                                                                                                                     | Must     |
+| FR-09 | Captive Portal Detection     | ตรวจจับหรือแจ้งสถานะ Login Required เมื่อมีหลักฐาน                                                                                                                                   | Should   |
+| FR-10 | Interface-aware Health Check | Health Check ต้องผูกกับ Interface/Source ที่กำลังตรวจ หาก Spike ใน M5 พิสูจน์ว่าทำไม่ได้ ให้ใช้ Fallback: ตรวจ Internet เฉพาะ Default Route และแสดง `not_checked` ให้ Interface อื่น | Must     |
+| FR-11 | Latency                      | วัด Latency ของ Probe ที่กำหนด                                                                                                                                                       | Must     |
+| FR-12 | Packet Loss                  | คำนวณจาก Probe หลายครั้ง                                                                                                                                                             | Must     |
+| FR-13 | Traffic Monitor              | อ่าน Received/Sent Bytes ของแต่ละ Interface                                                                                                                                          | Must     |
+| FR-14 | Traffic Rate                 | คำนวณ Download/Upload Mbps                                                                                                                                                           | Must     |
+| FR-15 | Real-time Dashboard          | แสดงผล Monitoring ของหลาย Interface                                                                                                                                                  | Must     |
+| FR-16 | Session Event Log            | แสดงเหตุการณ์ภายใน Session                                                                                                                                                           | Should   |
+| FR-17 | Monitoring Lifecycle         | เริ่ม/หยุด Monitoring ได้ และไม่มี Task ค้างเมื่อปิดแอป                                                                                                                              | Must     |
+| FR-18 | Selection Persistence        | จำ Interface ที่เลือกไว้ในไฟล์ Config และโหลดกลับเมื่อเปิดแอป                                                                                                                        | Must     |
+| FR-19 | Backend Restart              | เมื่อ Rust Agent Crash ให้ UI แจ้งและมีปุ่ม Restart                                                                                                                                  | Must     |
 
 ---
 
 ## 6. Non-Functional Requirements
 
-| ID | ด้าน | ข้อกำหนด |
-|---|---|---|
-| NFR-01 | Performance | ใช้ CPU/RAM ต่ำและไม่ Poll งานที่ไม่จำเป็นถี่เกินไป |
-| NFR-02 | Responsiveness | งานตรวจ Network ต้องไม่ทำให้ UI ค้าง |
-| NFR-03 | Reliability | Adapter หาย, Network หลุด หรือ Rust Process Crash ต้องไม่ทำให้แอปเสียหายทั้งหมด |
-| NFR-04 | Security | Renderer ไม่มีสิทธิ์เข้าถึง Node.js โดยตรง และ Backend เป็น Read-only |
-| NFR-05 | Maintainability | แยก Frontend, Electron Main, Process Manager, Rust Protocol และ Network Logic |
-| NFR-06 | Compatibility | รองรับ Windows 11 |
-| NFR-07 | Offline | ไม่ต้องพึ่ง Cloud Backend |
-| NFR-08 | Lifecycle | ปิดแอปแล้วต้องหยุด Monitoring และ Rust Process |
-| NFR-09 | Data Scope | เก็บ Monitoring History เฉพาะ Session |
-| NFR-10 | Permission | ช่วงที่ 1 ไม่ใช้ Administrator; ช่วงที่ 2 ใช้เฉพาะคำสั่งที่จำเป็นผ่าน Elevated Helper (ออกแบบใน M8) |
+| ID     | ด้าน            | ข้อกำหนด                                                                                            |
+| ------ | --------------- | --------------------------------------------------------------------------------------------------- |
+| NFR-01 | Performance     | ใช้ CPU/RAM ต่ำและไม่ Poll งานที่ไม่จำเป็นถี่เกินไป                                                 |
+| NFR-02 | Responsiveness  | งานตรวจ Network ต้องไม่ทำให้ UI ค้าง                                                                |
+| NFR-03 | Reliability     | Adapter หาย, Network หลุด หรือ Rust Process Crash ต้องไม่ทำให้แอปเสียหายทั้งหมด                     |
+| NFR-04 | Security        | Renderer ไม่มีสิทธิ์เข้าถึง Node.js โดยตรง และ Backend เป็น Read-only                               |
+| NFR-05 | Maintainability | แยก Frontend, Electron Main, Process Manager, Rust Protocol และ Network Logic                       |
+| NFR-06 | Compatibility   | รองรับ Windows 11                                                                                   |
+| NFR-07 | Offline         | ไม่ต้องพึ่ง Cloud Backend                                                                           |
+| NFR-08 | Lifecycle       | ปิดแอปแล้วต้องหยุด Monitoring และ Rust Process                                                      |
+| NFR-09 | Data Scope      | เก็บ Monitoring History เฉพาะ Session                                                               |
+| NFR-10 | Permission      | ช่วงที่ 1 ไม่ใช้ Administrator; ช่วงที่ 2 ใช้เฉพาะคำสั่งที่จำเป็นผ่าน Elevated Helper (ออกแบบใน M8) |
 
 ---
 
@@ -312,19 +312,19 @@ Speedify มี 3 โหมดหลัก TwinEther เลือกทำเฉ
 
 ### 7.2 หน้าที่ของแต่ละส่วน
 
-| Component | Responsibility |
-|---|---|
-| React Renderer | แสดง Dashboard, รับ User Interaction และจัดการ UI State |
-| Preload | เปิดเผย API แบบจำกัดขอบเขตให้ Renderer ผ่าน Context Bridge |
-| Electron Main | จัดการ App Lifecycle, IPC และ Rust Process |
-| Rust Process Manager | เปิด, สื่อสาร, ตรวจสอบ และปิด Rust Executable |
-| JSONL Protocol | กำหนดรูปแบบ Command, Response และ Event ระหว่างสอง Process |
-| Rust Command Handler | ตรวจสอบและกระจายคำสั่งไปยัง Module ที่เกี่ยวข้อง |
-| Network Discovery | ค้นหา Adapter และข้อมูล Address |
-| Monitoring Engine | จัดการ Sampling และ Monitoring หลาย Interface |
-| Health Checker | ตรวจ Gateway, DNS และ Internet แยกกัน |
-| Statistics Collector | อ่าน Counter และคำนวณ Traffic Rate |
-| Windows API Layer | ติดต่อ Windows Networking APIs |
+| Component            | Responsibility                                             |
+| -------------------- | ---------------------------------------------------------- |
+| React Renderer       | แสดง Dashboard, รับ User Interaction และจัดการ UI State    |
+| Preload              | เปิดเผย API แบบจำกัดขอบเขตให้ Renderer ผ่าน Context Bridge |
+| Electron Main        | จัดการ App Lifecycle, IPC และ Rust Process                 |
+| Rust Process Manager | เปิด, สื่อสาร, ตรวจสอบ และปิด Rust Executable              |
+| JSONL Protocol       | กำหนดรูปแบบ Command, Response และ Event ระหว่างสอง Process |
+| Rust Command Handler | ตรวจสอบและกระจายคำสั่งไปยัง Module ที่เกี่ยวข้อง           |
+| Network Discovery    | ค้นหา Adapter และข้อมูล Address                            |
+| Monitoring Engine    | จัดการ Sampling และ Monitoring หลาย Interface              |
+| Health Checker       | ตรวจ Gateway, DNS และ Internet แยกกัน                      |
+| Statistics Collector | อ่าน Counter และคำนวณ Traffic Rate                         |
+| Windows API Layer    | ติดต่อ Windows Networking APIs                             |
 
 ### 7.3 เหตุผลที่เลือก Child Process + stdio
 
@@ -384,7 +384,7 @@ Speedify มี 3 โหมดหลัก TwinEther เลือกทำเฉ
 - ไม่เปิด Local Server ใน MVP
 - ไม่เก็บ Wi-Fi Password
 - ช่วงที่ 1: ไม่แก้ Network Configuration และไม่ขอสิทธิ์ Administrator
-- ช่วงที่ 2: Security Requirements ของ Elevated Helper, Rollback และ Local Proxy อยู่ใน M8–M10 (Section 17) และ Section 20
+- ช่วงที่ 2: Security Requirements ของ Elevated Helper, Rollback และ Local Proxy อยู่ใน M8–M11 (Section 17) และ Section 20
 
 ---
 
@@ -394,11 +394,11 @@ Speedify มี 3 โหมดหลัก TwinEther เลือกทำเฉ
 
 ใช้ `child_process.spawn()` เปิด Rust Executable และเชื่อม Stream ดังนี้
 
-| Stream | Direction | หน้าที่ |
-|---|---|---|
-| stdin | Electron → Rust | ส่ง Command เป็น JSONL |
+| Stream | Direction       | หน้าที่                                    |
+| ------ | --------------- | ------------------------------------------ |
+| stdin  | Electron → Rust | ส่ง Command เป็น JSONL                     |
 | stdout | Rust → Electron | ส่ง Response และ Event เป็น JSONL เท่านั้น |
-| stderr | Rust → Electron | ส่ง Log และ Diagnostic Message |
+| stderr | Rust → Electron | ส่ง Log และ Diagnostic Message             |
 
 **ข้อบังคับ:** ห้ามเขียน Log, `println!` Debug หรือข้อความอื่นที่ไม่ใช่ Protocol ลง stdout เพราะจะทำให้ Electron Parse Message ผิดพลาด
 
@@ -426,52 +426,52 @@ Speedify มี 3 โหมดหลัก TwinEther เลือกทำเฉ
 ```ts
 type AgentCommand =
   | {
-      type: "command";
-      id: string;
-      command: "get_network_interfaces";
+      type: 'command'
+      id: string
+      command: 'get_network_interfaces'
     }
   | {
-      type: "command";
-      id: string;
-      command: "get_interface_details";
-      payload: { interfaceId: string };
+      type: 'command'
+      id: string
+      command: 'get_interface_details'
+      payload: { interfaceId: string }
     }
   | {
-      type: "command";
-      id: string;
-      command: "start_monitoring";
-      payload: { sessionId: string; interfaceIds: string[] };
+      type: 'command'
+      id: string
+      command: 'start_monitoring'
+      payload: { sessionId: string; interfaceIds: string[] }
     }
   | {
-      type: "command";
-      id: string;
-      command: "stop_monitoring";
+      type: 'command'
+      id: string
+      command: 'stop_monitoring'
     }
   | {
-      type: "command";
-      id: string;
-      command: "shutdown";
+      type: 'command'
+      id: string
+      command: 'shutdown'
     }
   | {
-      type: "command";
-      id: string;
-      command: "ping"; // ใช้ทดสอบ Protocol ใน M1
-    };
+      type: 'command'
+      id: string
+      command: 'ping' // ใช้ทดสอบ Protocol ใน M1
+    }
 ```
 
 ### 9.5 Response Schema
 
 ```ts
 type AgentResponse<T> = {
-  type: "response";
-  id: string;
-  success: boolean;
-  data?: T;
+  type: 'response'
+  id: string
+  success: boolean
+  data?: T
   error?: {
-    code: string;
-    message: string;
-  };
-};
+    code: string
+    message: string
+  }
+}
 ```
 
 ตัวอย่าง:
@@ -485,11 +485,11 @@ type AgentResponse<T> = {
 
 ```ts
 type AgentEvent<T> = {
-  type: "event";
-  event: string;
-  data: T;
-  timestamp: string;
-};
+  type: 'event'
+  event: string
+  data: T
+  timestamp: string
+}
 ```
 
 ตัวอย่าง:
@@ -515,17 +515,17 @@ type AgentEvent<T> = {
 
 ### 9.8 Process Lifecycle
 
-| เหตุการณ์ | พฤติกรรมที่คาดหวัง |
-|---|---|
-| Electron เริ่มทำงาน | เริ่ม Rust Process ตาม Lifecycle ที่กำหนด |
-| Rust Spawn สำเร็จ | รอ `ready` Event |
-| Rust Ready | เปิดให้เรียก Network Commands |
-| Rust Error/Exit | Mark Backend Unavailable และแจ้ง UI |
-| Request ค้างตอน Process Exit | Reject Pending Requests |
-| User สั่ง Restart | ปิด Process เดิมและเปิดใหม่อย่างปลอดภัย |
-| App กำลังปิด | หยุด Monitoring และส่ง `shutdown` |
-| Rust ไม่ปิดตามเวลา | ใช้ Timeout และ Force Termination ตามขั้นตอน |
-| App ปิดเสร็จ | ต้องไม่มี Rust Process ของแอปค้างอยู่ |
+| เหตุการณ์                    | พฤติกรรมที่คาดหวัง                           |
+| ---------------------------- | -------------------------------------------- |
+| Electron เริ่มทำงาน          | เริ่ม Rust Process ตาม Lifecycle ที่กำหนด    |
+| Rust Spawn สำเร็จ            | รอ `ready` Event                             |
+| Rust Ready                   | เปิดให้เรียก Network Commands                |
+| Rust Error/Exit              | Mark Backend Unavailable และแจ้ง UI          |
+| Request ค้างตอน Process Exit | Reject Pending Requests                      |
+| User สั่ง Restart            | ปิด Process เดิมและเปิดใหม่อย่างปลอดภัย      |
+| App กำลังปิด                 | หยุด Monitoring และส่ง `shutdown`            |
+| Rust ไม่ปิดตามเวลา           | ใช้ Timeout และ Force Termination ตามขั้นตอน |
+| App ปิดเสร็จ                 | ต้องไม่มี Rust Process ของแอปค้างอยู่        |
 
 ล็อกแล้วใน v2:
 
@@ -546,22 +546,22 @@ type AgentEvent<T> = {
 
 ### 10.1 Module Responsibilities
 
-| Module | หน้าที่ |
-|---|---|
-| `main.rs` | Entry Point และเริ่ม Protocol Runtime |
-| `lib.rs` | รวม Library Modules เพื่อให้ Test ได้ง่าย |
-| `protocol/` | อ่าน/เขียน JSONL และนิยาม Message Types |
-| `commands/` | Validate และ Dispatch Commands |
-| `network/discovery.rs` | ค้นหา Network Adapter |
-| `network/adapter.rs` | ข้อมูล Interface และสถานะ |
-| `network/address.rs` | IP, Gateway, DNS |
-| `monitoring/engine.rs` | Lifecycle และ Coordinator ของ Monitoring |
-| `monitoring/health.rs` | Health Status |
-| `monitoring/latency.rs` | Latency Measurement |
-| `monitoring/packet_loss.rs` | Packet Loss Calculation |
-| `monitoring/traffic.rs` | Traffic Counters และ Rate |
-| `events/` | สร้างและส่ง Event |
-| `models/` | Data Models และ Types |
+| Module                      | หน้าที่                                   |
+| --------------------------- | ----------------------------------------- |
+| `main.rs`                   | Entry Point และเริ่ม Protocol Runtime     |
+| `lib.rs`                    | รวม Library Modules เพื่อให้ Test ได้ง่าย |
+| `protocol/`                 | อ่าน/เขียน JSONL และนิยาม Message Types   |
+| `commands/`                 | Validate และ Dispatch Commands            |
+| `network/discovery.rs`      | ค้นหา Network Adapter                     |
+| `network/adapter.rs`        | ข้อมูล Interface และสถานะ                 |
+| `network/address.rs`        | IP, Gateway, DNS                          |
+| `monitoring/engine.rs`      | Lifecycle และ Coordinator ของ Monitoring  |
+| `monitoring/health.rs`      | Health Status                             |
+| `monitoring/latency.rs`     | Latency Measurement                       |
+| `monitoring/packet_loss.rs` | Packet Loss Calculation                   |
+| `monitoring/traffic.rs`     | Traffic Counters และ Rate                 |
+| `events/`                   | สร้างและส่ง Event                         |
+| `models/`                   | Data Models และ Types                     |
 
 ### 10.2 โครงสร้างโฟลเดอร์ที่เสนอ
 
@@ -610,14 +610,14 @@ rust/
 
 เรียนตาม Milestone ที่ต้องใช้ (รายละเอียดใน Section 17):
 
-| หัวข้อ | Milestone |
-|---|---|
-| Variables, Mutability, Data Types, Ownership, Borrowing, Struct/Enum, Pattern Matching, `Option`/`Result`, Error Handling, Collections, Modules, Traits/Generics | เรียนเมื่อใช้จริงใน M1–M10 (M0 เป็นแนวทางสอน) |
-| Serde, Standard I/O และ Streams, Testing | M1 |
-| `windows-rs`, `unsafe`, FFI Buffers | M2 |
-| `std::thread`, Channel, `Instant` | M3 |
-| Socket, ICMP API | M4 |
-| Socket Options (`IP_UNICAST_IF`), ทบทวน Async/Tokio | M5 |
+| หัวข้อ                                                                                                                                                           | Milestone                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Variables, Mutability, Data Types, Ownership, Borrowing, Struct/Enum, Pattern Matching, `Option`/`Result`, Error Handling, Collections, Modules, Traits/Generics | เรียนเมื่อใช้จริงใน M1–M11 (M0 เป็นแนวทางสอน) |
+| Serde, Standard I/O และ Streams, Testing                                                                                                                         | M1                                            |
+| `windows-rs`, `unsafe`, FFI Buffers                                                                                                                              | M2                                            |
+| `std::thread`, Channel, `Instant`                                                                                                                                | M3                                            |
+| Socket, ICMP API                                                                                                                                                 | M4                                            |
+| Socket Options (`IP_UNICAST_IF`), ทบทวน Async/Tokio                                                                                                              | M5                                            |
 
 Concurrency Model เริ่มด้วย `std::thread` + channel และทบทวนที่ M5 ว่าควรย้ายไป Tokio หรือไม่ โดยตัดสินจากจำนวน Probe พร้อมกันและความซับซ้อนของ Timeout จริง
 
@@ -627,12 +627,12 @@ Concurrency Model เริ่มด้วย `std::thread` + channel และ�
 
 ### 11.1 Windows APIs ที่คาดว่าจะใช้
 
-| API / Technology | จุดประสงค์ |
-|---|---|
-| `GetAdaptersAddresses` | อ่าน Adapter และ Address Information |
-| `GetIfTable2` | อ่าน Interface Statistics / Traffic Counters |
-| Windows Sockets | Network Connectivity และ Socket-based Probes |
-| `windows-rs` | เรียก Windows APIs จาก Rust |
+| API / Technology       | จุดประสงค์                                   |
+| ---------------------- | -------------------------------------------- |
+| `GetAdaptersAddresses` | อ่าน Adapter และ Address Information         |
+| `GetIfTable2`          | อ่าน Interface Statistics / Traffic Counters |
+| Windows Sockets        | Network Connectivity และ Socket-based Probes |
+| `windows-rs`           | เรียก Windows APIs จาก Rust                  |
 
 ต้องตรวจสอบ API Signature, Feature Flags และ Version ของ `windows-rs` ตามเวอร์ชันที่เลือกจริงในช่วง Implementation
 
@@ -682,15 +682,15 @@ Concurrency Model เริ่มด้วย `std::thread` + channel และ�
 
 ค่าต่อไปนี้เป็น Default Proposal สำหรับ Prototype ไม่ใช่ค่าที่ล็อกถาวร
 
-| Metric | Interval เริ่มต้น |
-|---|---:|
-| Adapter Status | 5 วินาที |
-| IP / Gateway / DNS | 15 วินาที |
-| Traffic Counters | 1 วินาที |
-| Gateway Health | 5 วินาที |
-| DNS Health | 10 วินาที |
-| Internet Health | 10 วินาที |
-| Event Detection | Event-driven หรือรอบตรวจที่เหมาะสม |
+| Metric             |                  Interval เริ่มต้น |
+| ------------------ | ---------------------------------: |
+| Adapter Status     |                           5 วินาที |
+| IP / Gateway / DNS |                          15 วินาที |
+| Traffic Counters   |                           1 วินาที |
+| Gateway Health     |                           5 วินาที |
+| DNS Health         |                          10 วินาที |
+| Internet Health    |                          10 วินาที |
+| Event Detection    | Event-driven หรือรอบตรวจที่เหมาะสม |
 
 ควรหลีกเลี่ยงการ Poll ทุก Metric ด้วย Interval เดียวกัน เพราะข้อมูลแต่ละชนิดเปลี่ยนด้วยความถี่ไม่เท่ากัน
 
@@ -752,16 +752,16 @@ Packet Loss (%) = (Failed Probes / Total Probes) × 100
 
 ```ts
 type NetworkInterface = {
-  id: string; // Interface GUID หรือ Stable Identifier
-  name: string;
-  description: string;
-  type: "wifi" | "ethernet" | "other";
-  status: "connected" | "disconnected" | "disabled" | "unknown";
-  ipv4: string | null;
-  gateway: string | null;
-  dns: string[];
-  isSelected: boolean;
-};
+  id: string // Interface GUID หรือ Stable Identifier
+  name: string
+  description: string
+  type: 'wifi' | 'ethernet' | 'other'
+  status: 'connected' | 'disconnected' | 'disabled' | 'unknown'
+  ipv4: string | null
+  gateway: string | null
+  dns: string[]
+  isSelected: boolean
+}
 ```
 
 ข้อเสนอ: `isSelected` อาจเป็น UI State มากกว่าจะเป็นข้อมูลจาก Rust Backend ควรพิจารณาแยก Selection State ออกจาก Domain Model เพื่อไม่ให้ Backend ต้องรับผิดชอบสถานะการเลือกของ UI
@@ -770,15 +770,15 @@ type NetworkInterface = {
 
 ```ts
 type NetworkStatistics = {
-  interfaceId: string;
-  downloadMbps: number;
-  uploadMbps: number;
-  receivedBytes: number;
-  sentBytes: number;
-  latencyMs: number | null;
-  packetLossPercent: number | null;
-  timestamp: string;
-};
+  interfaceId: string
+  downloadMbps: number
+  uploadMbps: number
+  receivedBytes: number
+  sentBytes: number
+  latencyMs: number | null
+  packetLossPercent: number | null
+  timestamp: string
+}
 ```
 
 ควรพิจารณาแยก Latency/Packet Loss ตาม Probe Target หากระบบมีทั้ง Gateway และ Internet Probe
@@ -787,13 +787,13 @@ type NetworkStatistics = {
 
 ```ts
 type HealthStatus = {
-  interfaceId: string;
-  adapter: "online" | "offline" | "unknown";
-  gateway: "reachable" | "unreachable" | "unknown";
-  dns: "working" | "failed" | "unknown";
-  internet: "online" | "offline" | "login_required" | "unknown" | "not_checked";
-  checkedAt: string;
-};
+  interfaceId: string
+  adapter: 'online' | 'offline' | 'unknown'
+  gateway: 'reachable' | 'unreachable' | 'unknown'
+  dns: 'working' | 'failed' | 'unknown'
+  internet: 'online' | 'offline' | 'login_required' | 'unknown' | 'not_checked'
+  checkedAt: string
+}
 ```
 
 `not_checked` ใช้เมื่อ M5 ต้องใช้ Fallback: Interface ที่ไม่ใช่ Default Route จะไม่ถูกตรวจ Internet เพราะพิสูจน์ไม่ได้ว่า Probe ออกเส้นนั้นจริง ต้องแยกจาก `unknown` (ตรวจแล้วแต่ข้อมูลไม่พอ)
@@ -802,18 +802,18 @@ type HealthStatus = {
 
 ```ts
 type NetworkEvent = {
-  id: string;
-  interfaceId: string;
+  id: string
+  interfaceId: string
   type:
-    | "connected"
-    | "disconnected"
-    | "internet_lost"
-    | "internet_restored"
-    | "gateway_lost"
-    | "gateway_restored";
-  message: string;
-  timestamp: string;
-};
+    | 'connected'
+    | 'disconnected'
+    | 'internet_lost'
+    | 'internet_restored'
+    | 'gateway_lost'
+    | 'gateway_restored'
+  message: string
+  timestamp: string
+}
 ```
 
 ### 13.5 Timestamp
@@ -880,47 +880,37 @@ src/
 
 ```ts
 interface TwinEtherAPI {
-  getNetworkInterfaces(): Promise<NetworkInterface[]>;
+  getNetworkInterfaces(): Promise<NetworkInterface[]>
 
-  getInterfaceDetails(
-    interfaceId: string
-  ): Promise<NetworkInterface>;
+  getInterfaceDetails(interfaceId: string): Promise<NetworkInterface>
 
-  startMonitoring(
-    interfaceIds: string[]
-  ): Promise<void>;
+  startMonitoring(interfaceIds: string[]): Promise<void>
 
-  stopMonitoring(): Promise<void>;
+  stopMonitoring(): Promise<void>
 
-  getMonitoringStatus(): Promise<MonitoringStatus>;
+  getMonitoringStatus(): Promise<MonitoringStatus>
 
   // FR-18: Selection Persistence (Main เก็บในไฟล์ Config)
-  getSavedSelection(): Promise<string[]>;
-  saveSelection(interfaceIds: string[]): Promise<void>;
+  getSavedSelection(): Promise<string[]>
+  saveSelection(interfaceIds: string[]): Promise<void>
 
   // FR-19: Backend Status และ Restart
-  getBackendStatus(): Promise<BackendStatus>;
-  restartBackend(): Promise<void>;
-  onBackendStatus(
-    callback: (status: BackendStatus) => void
-  ): () => void;
+  getBackendStatus(): Promise<BackendStatus>
+  restartBackend(): Promise<void>
+  onBackendStatus(callback: (status: BackendStatus) => void): () => void
 
-  onMonitoringUpdate(
-    callback: (data: NetworkStatistics) => void
-  ): () => void;
+  onMonitoringUpdate(callback: (data: NetworkStatistics) => void): () => void
 
-  onNetworkEvent(
-    callback: (event: NetworkEvent) => void
-  ): () => void;
+  onNetworkEvent(callback: (event: NetworkEvent) => void): () => void
 }
 
 type MonitoringStatus = {
-  isMonitoring: boolean;
-  interfaceIds: string[];
-  startedAt: string | null;
-};
+  isMonitoring: boolean
+  interfaceIds: string[]
+  startedAt: string | null
+}
 
-type BackendStatus = "starting" | "ready" | "unavailable";
+type BackendStatus = 'starting' | 'ready' | 'unavailable'
 ```
 
 API นี้เป็น Contract ระหว่าง UI กับ Preload เท่านั้น ไม่ควรเปิดเผยรายละเอียด JSONL หรือ Child Process ให้ Renderer รู้
@@ -931,20 +921,20 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ### 16.1 Functional / Network Scenarios
 
-| Scenario | Expected Result |
-|---|---|
-| Wi-Fi only | อ่านข้อมูลและ Monitor ได้ |
-| Ethernet only | อ่านข้อมูลและ Monitor ได้ |
-| Wi-Fi + Ethernet | Monitor พร้อมกันและแสดงผลแยกกัน |
-| Wi-Fi disconnect | แจ้งสถานะ Wi-Fi ผิดปกติ โดยไม่หยุด Ethernet Monitoring |
-| Ethernet disconnect | แจ้งสถานะ Ethernet ผิดปกติ โดยไม่หยุด Wi-Fi Monitoring |
-| Gateway reachable แต่ Internet หลุด | Gateway แสดง Reachable / Internet แสดง Offline หรือ Unknown ตามผลตรวจ |
-| DNS failure | DNS แสดง Failed โดยไม่เหมารวมว่า Adapter Disconnected |
-| Captive Portal Session หมดอายุ | ตรวจ Redirect หรือแสดงสถานะที่มีหลักฐานรองรับ |
+| Scenario                              | Expected Result                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Wi-Fi only                            | อ่านข้อมูลและ Monitor ได้                                                                         |
+| Ethernet only                         | อ่านข้อมูลและ Monitor ได้                                                                         |
+| Wi-Fi + Ethernet                      | Monitor พร้อมกันและแสดงผลแยกกัน                                                                   |
+| Wi-Fi disconnect                      | แจ้งสถานะ Wi-Fi ผิดปกติ โดยไม่หยุด Ethernet Monitoring                                            |
+| Ethernet disconnect                   | แจ้งสถานะ Ethernet ผิดปกติ โดยไม่หยุด Wi-Fi Monitoring                                            |
+| Gateway reachable แต่ Internet หลุด   | Gateway แสดง Reachable / Internet แสดง Offline หรือ Unknown ตามผลตรวจ                             |
+| DNS failure                           | DNS แสดง Failed โดยไม่เหมารวมว่า Adapter Disconnected                                             |
+| Captive Portal Session หมดอายุ        | ตรวจ Redirect หรือแสดงสถานะที่มีหลักฐานรองรับ                                                     |
 | M5 ใช้ Fallback และต่อสองเส้นพร้อมกัน | Interface ที่ไม่ใช่ Default Route แสดง Internet เป็น `not_checked` ไม่ใช่ `online` หรือ `unknown` |
-| Adapter หาย/กลับมา | ไม่ Crash และอัปเดต Interface List ได้ |
-| Counter Reset | ไม่มีค่าติดลบหรือ Traffic Spike ที่ผิดปกติจากการ Reset |
-| ปิดโปรแกรม | Monitoring หยุดและไม่มี Rust Process ค้าง |
+| Adapter หาย/กลับมา                    | ไม่ Crash และอัปเดต Interface List ได้                                                            |
+| Counter Reset                         | ไม่มีค่าติดลบหรือ Traffic Spike ที่ผิดปกติจากการ Reset                                            |
+| ปิดโปรแกรม                            | Monitoring หยุดและไม่มี Rust Process ค้าง                                                         |
 
 ### 16.2 Protocol Tests
 
@@ -972,29 +962,30 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 - **แต่ละ Milestone ต้องจบด้วยแอปที่เปิดใช้งานได้** และมีความสามารถมากกว่า Milestone ก่อนหน้า
 - **เรียนเฉพาะสิ่งที่ Milestone นั้นต้องใช้** หัวข้อที่ยังไม่ได้ใช้ให้รอไปก่อน
-- **M0 เป็นแนวทางสอนระหว่างทำ M1–M10** อธิบายพื้นฐานและเหตุผลก่อนใช้ โดยเฉพาะ Ownership และความปลอดภัยก่อนแตะ `unsafe`/FFI
+- **M0 เป็นแนวทางสอนระหว่างทำ M1–M11** อธิบายพื้นฐานและเหตุผลก่อนใช้ โดยเฉพาะ Ownership และความปลอดภัยก่อนแตะ `unsafe`/FFI
 - งานที่มีความเสี่ยงสูงให้เริ่มด้วย **Spike** (Prototype สั้นๆ เพื่อพิสูจน์ความเป็นไปได้) ก่อนเขียนลงแอปจริง
 - แต่ละ Milestone มี: เป้าหมาย, สิ่งที่ผู้ใช้ได้, สิ่งที่ต้องเรียน, งาน และ Definition of Done
 
 ### 17.2 ภาพรวม
 
-| Milestone | ชื่อ | สิ่งที่ผู้ใช้ได้ | Release |
-|---|---|---|---|
-| M0 | เรียนระหว่างทำ | เข้าใจโค้ดจริงทีละชิ้นตลอด M1–M10 | |
-| M1 | Skeleton | แอปเปิดได้ คุยกับ Rust Agent ได้ | |
-| M2 | Discovery | เห็น Adapter ทุกตัว พร้อมสถานะ, IP, Gateway, DNS | |
-| M3 | Traffic | Download/Upload Mbps แบบ Real-time ต่อ Interface | **Release 1 — ใช้งานประจำวันได้** |
-| M4 | Local Health | Gateway/DNS Health และ Gateway Latency | |
-| M5 | Internet Health | Internet Health แยกตาม Interface (หรือ Fallback) | |
-| M6 | Diagnostics | Packet Loss, Captive Portal, Event Log | |
-| M7 | Package | Installer สำหรับ Windows 11 x64 | **Release 2 — MVP ครบ** |
-| M8 | Manual Switch | เลือกเส้นหลักเองได้ | ช่วงที่ 2 |
-| M9 | Auto Failover | สลับเส้นอัตโนมัติเมื่อเส้นหลักเสีย | ช่วงที่ 2 |
-| M10 | Per-app Routing | แบ่งเส้นตามแอปผ่าน Local Proxy | ช่วงที่ 2 |
+| Milestone | ชื่อ            | สิ่งที่ผู้ใช้ได้                                 | Release                           |
+| --------- | --------------- | ------------------------------------------------ | --------------------------------- |
+| M0        | เรียนระหว่างทำ  | เข้าใจโค้ดจริงทีละชิ้นตลอด M1–M11                |                                   |
+| M1        | Skeleton        | แอปเปิดได้ คุยกับ Rust Agent ได้                 |                                   |
+| M2        | Discovery       | เห็น Adapter ทุกตัว พร้อมสถานะ, IP, Gateway, DNS |                                   |
+| M3        | Traffic         | Download/Upload Mbps แบบ Real-time ต่อ Interface | **Release 1 — ใช้งานประจำวันได้** |
+| M4        | Local Health    | Gateway/DNS Health และ Gateway Latency           |                                   |
+| M5        | Internet Health | Internet Health แยกตาม Interface (หรือ Fallback) |                                   |
+| M6        | Diagnostics     | Packet Loss, Captive Portal, Event Log           |                                   |
+| M7        | Package         | Installer สำหรับ Windows 11 x64                  | **Release 2 — MVP ครบ**           |
+| M8        | Manual Switch   | เลือกเส้นหลักเองได้                              | ช่วงที่ 2                         |
+| M9        | Auto Failover   | สลับเส้นอัตโนมัติเมื่อเส้นหลักเสีย               | ช่วงที่ 2                         |
+| M10       | Portal DNS      | Wi-Fi ที่ต้อง login portal ใช้ได้แม้ต่อ Ethernet | ช่วงที่ 2                         |
+| M11       | Per-app Routing | แบ่งเส้นตามแอปผ่าน Local Proxy                   | ช่วงที่ 2                         |
 
 ---
 
-### M0 — เรียนระหว่างลงมือทำ (ใช้ตลอด M1–M10)
+### M0 — เรียนระหว่างลงมือทำ (ใช้ตลอด M1–M11)
 
 **เป้าหมาย:** เข้าใจโค้ดของแอปจริงไปพร้อมกับพัฒนา ไม่ต้องเรียนคอร์สหรือทำแบบฝึกแยกให้จบก่อนเริ่ม M1
 
@@ -1102,9 +1093,9 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 **Definition of Done**
 
-- [ ] ตัวเลข Mbps ใกล้เคียงกราฟ Network ใน Task Manager (ความต่างเล็กน้อยจากรอบ Sampling ถือว่ายอมรับได้)
+- [x] ตัวเลข Mbps ใกล้เคียงกราฟ Network ใน Task Manager (ความต่างเล็กน้อยจากรอบ Sampling ถือว่ายอมรับได้) — Ethernet 8.8 vs 8.93 Mbps, Wi-Fi 8.4 vs 8.68 Mbps (docs/acceptance/m3-m5-acceptance-th.md)
 - [x] ถอดสาย Ethernet ระหว่าง Monitor แล้วแอปไม่ Crash (ผู้ใช้ยืนยัน)
-- [ ] ตรวจ Wi-Fi และยืนยันว่ากราฟ Wi-Fi ยังวิ่งเมื่อถอดสาย Ethernet
+- [x] ตรวจ Wi-Fi และยืนยันว่ากราฟ Wi-Fi ยังวิ่งเมื่อถอดสาย Ethernet — ตรวจบนตัวติดตั้ง M7 (`verify-m7-ethernet-drop.mjs`): Ethernet ออฟไลน์ใน ~13 วินาที Wi-Fi ยังรับข้อมูลและ Internet OK
 - [x] **ใช้แอปนี้ในชีวิตประจำวันได้อย่างน้อย 1 สัปดาห์** แล้วจดสิ่งที่อยากได้เพิ่มไว้ทบทวน Scope
 
 **ผลตรวจ 2026-12-03:** Node 9 เคส, Rust 5 เคส, lint, build, npm audit 0 รายการ และทดสอบ .exe กับ traffic จริงบน Ethernet ผ่าน ผู้ใช้ยืนยันว่าเทสต์บน Ethernet ผ่าน เคสถอดสายขณะ Wi-Fi วิ่งต่อผ่านการจำลองใน Rust และยังรออุปกรณ์ Wi-Fi เพื่อเทสต์สองการ์ดจริง
@@ -1156,7 +1147,6 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 อ้างอิง API: [Microsoft IcmpSendEcho2Ex](https://learn.microsoft.com/en-us/windows/win32/api/icmpapi/nf-icmpapi-icmpsendecho2ex) และ [DNS RFC 1035](https://www.rfc-editor.org/rfc/rfc1035.html)
 
-
 ---
 
 ### M5 — Internet Health + Interface Binding
@@ -1185,7 +1175,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 - [x] ตรวจรับ automated และ packaged สอง ISP ของ implementation ใหม่ผ่าน: Node36/36, Rust26/26, lint/typecheck/build/package และ Light/Dark
 - [x] ยืนยัน failure isolation (บล็อก DNS เฉพาะ Wi-Fi แล้ว LAN ยัง OK), Default Route LAN → Wi-Fi → LAN, DNS recovery และ Start/Stop/Session isolation; คืนค่าระบบครบ
 
-**ไม่นับเป็นข้อค้างของ M5:** Custom Endpoint, Speed Test, แสดง Public IP ใน UI, เปลี่ยน Route/Failover, Packet Loss, Captive Portal และ Event Log ไม่จำเป็นต่อ Internet Health รอบนี้; งาน Diagnostics/Control ยังคงอยู่ใน M6/M8–M10 ตาม roadmap
+**ไม่นับเป็นข้อค้างของ M5:** Custom Endpoint, Speed Test, แสดง Public IP ใน UI, เปลี่ยน Route/Failover, Packet Loss, Captive Portal และ Event Log ไม่จำเป็นต่อ Internet Health รอบนี้; งาน Diagnostics/Control ยังคงอยู่ใน M6/M8–M11 ตาม roadmap
 
 **หลักฐาน CLI เดิม:** rust/binding-spike เป็นเครื่องมือเก็บหลักฐานเฉพาะเครื่อง ใช้ OS DNS และมี gate flag pending แบบ hardcoded; flag นี้ไม่ใช่สวิตช์เปิดความสามารถในแอป และไม่ต้องทำระบบ Auto Gate เพิ่มเพื่อปิด M5
 
@@ -1215,7 +1205,6 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 เก็บในหน่วยความจำสูงสุด 500 รายการล่าสุด แสดงใหม่ก่อน; Stop เก็บ log ไว้ดูต่อ, Start สำเร็จรอบใหม่ล้าง log (Start ล้มเหลวไม่ล้าง), สลับหน้า/ธีมไม่ล้าง; ปิดแอปหรือ Restart Agent แล้ว Workspace/log เริ่มใหม่ ไม่มี persistence/export
 
 **ผลตรวจ Event Log 2026-12-11:** Node 45/45 (Event Log ใหม่ 9 เคส รวม 2,000 transitions เหลือ 500), lint/typecheck/build และ Windows x64 unpacked ผ่าน; UI จำลอง Gateway/Internet loss/recovery และ Link unplug/reconnect แยกการ์ด, navigation/Stop/failed Start/new Start ผ่าน; axe Light/Dark ที่ 1440/1024/768 ไม่มี findings และไม่มี horizontal overflow; packaged Ethernet+TP-Link Wi-Fi ตรวจ Internet OK ทั้งคู่ สลับหน้า/ธีมและ Stop ผ่าน ไม่มี page errors โดยใช้ config ทดสอบแยก ไม่เปลี่ยนค่าเครือข่ายจริง ผลทดสอบเครือข่ายจริงรอบถัดไปอยู่ด้านล่าง
-
 
 **ตรวจด้วย Computer Use บนเครื่องจริง 2026-12-11:** ปิด TP-Link Wi-Fi Adapter ผ่าน Network Connections ได้ Wi-Fi Disconnected 21:13:20 เพียงหนึ่งเหตุการณ์; เปิดการ์ดคืนแล้ว Windows ไม่ auto-connect ผู้ใช้เชื่อมต่อเครือข่ายเดิมให้ ได้ Wi-Fi Connected 21:15:11 และ Internet OK กลับมา ผู้ใช้ถอดสาย Ethernet จริงได้ Disconnected 21:16:30 โดย Wi-Fi ยัง Internet OK/traffic วิ่ง และเสียบกลับได้ Ethernet Connected 21:17:14 ครบวงจร ไม่มี Gateway/Internet loss ซ้ำตาม Link ที่หลุด Monitoring/ประวัติเดิมอยู่ต่อและสลับหน้าดูได้ หลังคืนค่าทั้ง Ethernet/Wi-Fi มี Gateway/DNS/Internet OK และเปิด Monitoring/หน้าเหตุการณ์ไว้ให้ใช้ต่อ
 
@@ -1249,7 +1238,7 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 - [x] วาง Agent ใน `extraResources` ของ electron-builder และแก้ Path Resolution ให้ทำงานทั้ง Dev และ Packaged
 - [x] สร้าง Installer
 - [ ] ทดสอบบน Windows 11 ที่ไม่มี Node.js หรือ Rust (เช่น Windows Sandbox หรือ VM) — ผู้ใช้ตัดสินข้ามเมื่อ 2026-12-12 (ไม่นับว่าผ่าน); ทำแค่ติดตั้งบนเครื่องพัฒนาแล้วรันด้วย PATH ที่ตัด Node/Rust
-- [ ] ทดสอบ Failure Scenarios ทั้งหมดใน Section 16.1 อีกรอบบน Build ที่ Package แล้ว — ผ่าน Wi-Fi/Ethernet disconnect และ DNS failure; Captive Portal หมดอายุจริง Pending
+- [x] ทดสอบ Failure Scenarios ทั้งหมดใน Section 16.1 อีกรอบบน Build ที่ Package แล้ว — ผ่าน Wi-Fi/Ethernet disconnect และ DNS failure; Captive Portal หมดอายุจริงปิดแล้วที่ M6 (2026-12-12, PR #10)
 
 **Definition of Done:** ดู Section 19.2
 
@@ -1261,6 +1250,8 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 #### M8 — Manual Switch
 
+**สถานะ 2026-12-16:** ส่งมอบแล้ว (PR #13 merge เข้า main): Helper Admin แยก ขอ UAC ตอนสั่งเปลี่ยน, บันทึกค่าเดิมลงไฟล์และกู้ได้ทั้งในแอปและตอนเปิดแอปครั้งถัดไป, ตรวจผลจาก Routing Table จริง; ตรวจบนแอปที่ติดตั้งแล้ว ดู [M8 design](design/m8-design-th.md)
+
 - **ผู้ใช้ได้:** เลือกได้ว่าเส้นไหนเป็นเส้นหลัก
 - **กลไก:** ปรับ Interface Metric ผ่าน `SetIpInterfaceEntry` (ต้องใช้สิทธิ์ Admin)
 - **ต้องออกแบบก่อนเริ่ม:**
@@ -1270,12 +1261,22 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 #### M9 — Auto Failover
 
+**สถานะ 2026-12-16:** ส่งมอบแล้ว (PR #14 merge เข้า main): failover/failback ด้วย Firewall จริง, watchdog, UAC, Sleep/Resume และกู้หลัง kill Helper ผ่าน; **ยังไม่พิสูจน์:** ไฟดับระหว่างเขียน Metric, ถอดสาย/ISP ดับจริง, Sleep/Stop/Quit ระหว่าง Switching, adversarial IPC ข้าม process และ code signing; ค่า hysteresis เป็นค่าเริ่มต้นสำหรับทดสอบ ไม่ใช่ SLA
+
 - **ผู้ใช้ได้:** เส้นหลักเสียแล้วสลับไปเส้นสำรองอัตโนมัติ และกลับเมื่อเส้นหลักฟื้น
 - **กลไก:** ใช้ Health จากช่วงที่ 1 เป็นเงื่อนไข และสลับด้วยกลไกของ M8
 - **ต้องออกแบบ:** Hysteresis (ต้องเสียหรือฟื้นต่อเนื่องระยะหนึ่งก่อนสลับ) เพื่อกันการสลับไปมา และแจ้งผู้ใช้ว่า Connection เดิมไม่ย้ายเส้น หากเส้นเดิมเสียต้องรอแอปเจ้าของ Connection เชื่อมต่อใหม่
-- **แบบเสนอ:** [M9 Auto Failover design](design/m9-design-th.md) — session Helper, Health policy, Metric สองแผน, rollback และเกณฑ์ตรวจรับ; ยังไม่ใช่ implementation หรืออนุญาตทดสอบ Admin
+- **แบบเสนอ:** [M9 Auto Failover design](design/m9-design-th.md) — session Helper, Health policy, Metric สองแผน, rollback และเกณฑ์ตรวจรับ; ส่งมอบแล้ว (PR #14) ดูหลักฐานและเคสที่ยังไม่พิสูจน์ในเอกสารนี้
 
-#### M10 — Per-app Routing
+#### M10 — Portal DNS
+
+**สถานะ 2026-12-16:** ส่งมอบแล้ว เพิ่มระหว่างช่วงที่ 2 เพราะ Wi-Fi หอที่ต้อง login ผ่าน Captive Portal ใช้ไม่ได้เมื่อต่อ Ethernet พร้อมกัน (DNS ของสองเครือข่ายตอบ IP ต่างกัน) จึงเพิ่มกฎ NRPT เฉพาะ hostname ของ portal ต่อ Wi-Fi ที่ผู้ใช้อนุญาต: opt-in หลาย Wi-Fi/AP, Scheduled Task (SYSTEM) ทำงานหลัง boot แม้ปิดแอป, notification ใน user session, journal/recovery, ย้ายจาก hosts ชั่วคราวพร้อม rollback และถอนครบวงจรตอน uninstall; ส่งผ่าน PR #31 และ #33 (spec #15 ปิดแล้ว) ดู [design](design/portal-dns-design-th.md) และ [acceptance](acceptance/portal-dns-acceptance-th.md)
+
+ข้อสังเกต: ฟีเจอร์นี้ขัดกับหลักการ "ช่วงที่ 1 ไม่ใช้ Admin" ในมุมกว้าง แต่ทำตาม Elevation Model ของ M8 (แยก Helper, UAC ตอนติดตั้งหรือเปลี่ยนรายการที่อนุญาต) ไม่เพิ่มสิทธิ์ Admin ให้ตัวแอปหลัก
+
+#### M11 — Per-app Routing
+
+**สถานะ 2026-12-16:** ยังไม่เริ่ม; ยังไม่มีเอกสารออกแบบ ควรเริ่มจาก design doc แบบ M8/M9 ก่อนเขียนโค้ด
 
 - **ผู้ใช้ได้:** กำหนดให้แอปบางตัวออกเส้นที่เลือก เช่น เกมออก Ethernet, Browser ออก Wi-Fi
 - **กลไก:** Local SOCKS5/HTTP Proxy ใน Rust ที่ Bind Outbound Connection แต่ละตัวกับ Interface ตามกฎ (ใช้ผลจาก M5)
@@ -1288,7 +1289,26 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ใช้แนวทางสอน M0 แล้วเริ่มลงมือที่ M1 ตามรายการใน Section 17 ไม่ต้องสร้าง Backlog ของ Milestone ถัดไปล่วงหน้าเกินหนึ่ง Milestone เพราะผลของแต่ละ Milestone (โดยเฉพาะ M3 ที่ได้ใช้งานจริง และ M5 ที่มี Decision Gate) อาจเปลี่ยนลำดับงานที่ตามมา
 
-ลำดับ: **M1 → M2 → M3 (Release 1) → M4 → M5 → M6 → M7 (Release 2) → M8 → M9 → M10**
+ลำดับ: **M1 → M2 → M3 (Release 1) → M4 → M5 → M6 → M7 (Release 2) → M8 → M9 → M10 → M11**
+
+**ความคืบหน้า 2026-12-16:** M1–M10 ส่งมอบแล้ว เหลือ M11
+
+### 18.1 สิ่งที่ยังไม่ได้ทำ (2026-12-16)
+
+| เรื่อง                                                                                  | สถานะ                       | หมายเหตุ                                                                |
+| --------------------------------------------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------- |
+| M11 Per-app Routing                                                                     | ยังไม่เริ่ม                 | ต้องเริ่มจาก design doc; Proxy ฟัง `127.0.0.1` เท่านั้น                 |
+| M9: ไฟดับระหว่างเขียน Metric                                                            | ยังไม่พิสูจน์               | ดู [M9 design](design/m9-design-th.md)                                  |
+| M9: ถอดสาย/ISP ดับจริง                                                                  | ยังไม่พิสูจน์               | ทดสอบด้วย Firewall แทน                                                  |
+| M9: Sleep/Stop/Quit ระหว่าง Switching                                                   | ยังไม่พิสูจน์               | Sleep/Resume ขณะ Auto ผ่านแล้ว                                          |
+| M9: adversarial IPC ข้าม process                                                        | ยังไม่พิสูจน์               | ผ่านเฉพาะกรณีปกติ                                                       |
+| Code signing ของ Installer/Helper                                                       | ยังไม่ทำ                    | Installer ยังไม่ sign                                                   |
+| M7: ทดสอบบน Windows สะอาด/VM                                                            | ผู้ใช้ตัดสินข้าม 2026-12-12 | ไม่นับว่าผ่าน                                                           |
+| Portal DNS: ไฟดับกลางการเปลี่ยนกฎ, subnet ซ้ำ/route เปลี่ยนกลางทาง, notification ถูกปิด | ยังไม่ทดสอบเครื่องจริง      | ดู [Portal DNS design](design/portal-dns-design-th.md)                  |
+| Portal DNS: ตัวถอน interactive Yes/No                                                   | ยังไม่ตรวจเครื่องจริง       | ตรวจแบบ silent และสำเนา `_?=` แล้ว                                      |
+| Metric: ที่มาของ PersistentStore manual 10/50                                           | ยังไม่ยืนยัน                | ไม่มีผลกับการใช้งาน ดูหัวข้อข้อจำกัดใน M9 design                        |
+| บทเรียน (walkthrough)                                                                   | M11 ยังไม่มี                | M1–M10 มีครบใน docs/guides/ (เขียน M6–M10 เมื่อ 2026-12-16)             |
+| Future Development (Section 21)                                                         | ยังไม่ทำเกือบทั้งหมด        | SQLite, Export Logs, Speed Test, ARM64, Auto Update, Auto Restart Agent |
 
 ---
 
@@ -1296,66 +1316,70 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ### 19.1 Release 1 (M3)
 
-- [ ] เปิดโปรแกรมบน Windows 11 ได้ (จาก Dev Build)
-- [ ] ค้นหา Network Adapter ได้ถูกต้องและระบุประเภท Wi-Fi / Ethernet / Other ได้
-- [ ] แสดง Adapter Status, IP, Gateway และ DNS ได้
-- [ ] เลือก Monitor หลาย Interface ได้และจำการเลือกไว้
-- [ ] แสดง Download / Upload แบบ Real-time พร้อมกราฟ 5 นาที
-- [ ] Interface หนึ่งหลุดแล้วอีก Interface ยัง Monitor ต่อได้
-- [ ] ปิดโปรแกรมแล้วไม่มี Rust Process ค้าง
-- [ ] Rust Crash แล้ว UI แจ้งและ Restart ได้
+**สถานะ 2026-12-16:** Release 1 ส่งมอบแล้ว (ผู้ใช้ยืนยัน M3 ใช้งานจริงครบหนึ่งสัปดาห์ 2026-12-11); หลักฐานรายข้อดู M2–M3 ใน docs/acceptance/m3-m5-acceptance-th.md และ docs/acceptance/m7-acceptance-th.md
+
+- [x] เปิดโปรแกรมบน Windows 11 ได้ (จาก Dev Build)
+- [x] ค้นหา Network Adapter ได้ถูกต้องและระบุประเภท Wi-Fi / Ethernet / Other ได้
+- [x] แสดง Adapter Status, IP, Gateway และ DNS ได้
+- [x] เลือก Monitor หลาย Interface ได้และจำการเลือกไว้
+- [x] แสดง Download / Upload แบบ Real-time พร้อมกราฟ 5 นาที
+- [x] Interface หนึ่งหลุดแล้วอีก Interface ยัง Monitor ต่อได้
+- [x] ปิดโปรแกรมแล้วไม่มี Rust Process ค้าง
+- [x] Rust Crash แล้ว UI แจ้งและ Restart ได้ (เทสต์ `tests/agent.test.mjs`: status เป็น unavailable และปุ่ม Restart เริ่ม Agent ใหม่)
 
 ### 19.2 Release 2 — MVP ครบ (M7)
 
-- [ ] ผ่านทุกข้อของ Release 1
-- [ ] ตรวจ Gateway, DNS และ Internet แยกกันได้
-- [ ] Health Check ผูกกับ Interface ตามที่ออกแบบและผ่านการทดสอบจริง หรือใช้ Fallback ตามผล Spike ใน M5 โดยแสดงสถานะอย่างตรงไปตรงมา
-- [ ] ตรวจ Captive Portal เบื้องต้นอย่างระมัดระวัง
-- [ ] แสดง Latency โดยบอกชัดว่าวัดไปยังปลายทางใด
-- [ ] คำนวณ Packet Loss จากหลาย Probe
-- [ ] มี Event Log ระหว่าง Session (สูงสุด 500 รายการ)
-- [ ] ไม่มีการเปลี่ยน Routing / Network Configuration / Network Priority
-- [ ] ทำงานได้โดยไม่ต้องใช้ Administrator
-- [ ] Build และติดตั้งบน Windows 11 x64 ที่ไม่มี Development Tool ได้
+**สถานะ 2026-12-16:** Release 2 (M7) ส่งมอบแล้วตามขอบเขตที่ผู้ใช้ยอมรับ (docs/acceptance/m6-acceptance-th.md, m7-acceptance-th.md) ข้อสุดท้ายยังไม่ติ๊กเพราะผู้ใช้ตัดสินข้ามการทดสอบบน VM; ข้อ Routing และ Administrator ใช้กับ ณ ตอน M7 เท่านั้น ช่วงที่ 2 (M8, M9, Portal DNS) เพิ่ม Elevated Helper แยกโดยตั้งใจ
+
+- [x] ผ่านทุกข้อของ Release 1
+- [x] ตรวจ Gateway, DNS และ Internet แยกกันได้
+- [x] Health Check ผูกกับ Interface ตามที่ออกแบบและผ่านการทดสอบจริง (Binding Gate สอง ISP ผ่าน 18/18)
+- [x] ตรวจ Captive Portal เบื้องต้นอย่างระมัดระวัง (รวม Portal หมดอายุจริง)
+- [x] แสดง Latency โดยบอกชัดว่าวัดไปยังปลายทางใด
+- [x] คำนวณ Packet Loss จากหลาย Probe
+- [x] มี Event Log ระหว่าง Session (สูงสุด 500 รายการ)
+- [x] ไม่มีการเปลี่ยน Routing / Network Configuration / Network Priority (ณ M7)
+- [x] ทำงานได้โดยไม่ต้องใช้ Administrator (ณ M7)
+- [ ] Build และติดตั้งบน Windows 11 x64 ที่ไม่มี Development Tool ได้ — ติดตั้งและถอดบนเครื่องพัฒนาผ่าน; VM สะอาดผู้ใช้ตัดสินข้าม 2026-12-12
 
 ---
 
 ## 20. Risks และประเด็นที่ต้องพิสูจน์
 
-| Risk | ผลกระทบ | แนวทาง | Milestone |
-|---|---|---|---|
-| Health Check วิ่งผ่าน Default Route ผิด Interface | รายงาน Health ผิด | Spike + Decision Gate + Fallback | M5 |
-| เจอ Ownership กับ `unsafe` FFI พร้อมกัน | ติดนานจนท้อ | อธิบายพื้นฐาน Rust ที่เกี่ยวข้องก่อนใช้ และห่อ `unsafe` ไว้ใน Module เดียว | M0, M2 |
-| เวอร์ชันของ electron-vite / shadcn/ui / Tailwind ไม่เข้ากัน | Setup พัง เสียเวลา | ตรวจและ Pin Version ตอนเริ่ม M1 | M1 |
-| stdout ปน Log | Protocol Parse พัง | stdout ใช้ Protocol เท่านั้น, Log ใช้ stderr | M1 |
-| Chunk Boundary ไม่ตรง Message | JSON Parse Error | Line Buffering และทดสอบหลาย Chunk | M1 |
-| Rust Process Crash | Monitoring หยุด | ตรวจ Exit, Reject Pending Requests, แจ้ง UI, ปุ่ม Restart | M1 |
-| Process ค้างตอนปิดแอป | มี Background Process | Graceful Shutdown + Timeout + Force Termination | M1 |
-| Event ส่งถี่เกินไป | UI หน่วง/ใช้ RAM สูง | Sampling, Ring Buffer 5 นาที, จำกัด Render Rate | M3 |
-| Counter Reset | Traffic แสดงค่าผิด | ตรวจ Counter Decrease / Interface Restart | M3 |
-| ICMP Probe ต้องใช้ Admin | ขัดกับ NFR-10 | ยืนยันพฤติกรรม `IcmpSendEcho2Ex` บนเครื่องจริง | M4 |
-| Captive Portal Detection ผิดพลาด | แสดงสถานะผิด | ใช้หลักฐาน Redirect/Detection ไม่ใช้ HTTPS Failure อย่างเดียว | M6 |
-| Packaging Path ผิด | เปิด Agent ไม่ได้ในเครื่องผู้ใช้ | ทดสอบ Dev และ Packaged Path แยกกัน | M7 |
-| แก้ Metric แล้วเน็ตดับทั้งเครื่อง | ผู้ใช้ออก Internet ไม่ได้ | บันทึกค่าเดิม + Rollback อัตโนมัติ | M8 |
-| สิทธิ์ Admin กว้างเกินจำเป็น | ความเสี่ยงด้าน Security | แยก Elevated Helper ที่ทำได้เฉพาะคำสั่งที่กำหนด | M8 |
-| Failover สลับไปมาถี่ | Connection หลุดบ่อย | Hysteresis | M9 |
-| Local Proxy เปิดให้เครื่องอื่นใช้ | กลายเป็น Open Proxy | Bind เฉพาะ `127.0.0.1` | M10 |
+| Risk                                                        | ผลกระทบ                          | แนวทาง                                                                     | Milestone |
+| ----------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------- | --------- |
+| Health Check วิ่งผ่าน Default Route ผิด Interface           | รายงาน Health ผิด                | Spike + Decision Gate + Fallback                                           | M5        |
+| เจอ Ownership กับ `unsafe` FFI พร้อมกัน                     | ติดนานจนท้อ                      | อธิบายพื้นฐาน Rust ที่เกี่ยวข้องก่อนใช้ และห่อ `unsafe` ไว้ใน Module เดียว | M0, M2    |
+| เวอร์ชันของ electron-vite / shadcn/ui / Tailwind ไม่เข้ากัน | Setup พัง เสียเวลา               | ตรวจและ Pin Version ตอนเริ่ม M1                                            | M1        |
+| stdout ปน Log                                               | Protocol Parse พัง               | stdout ใช้ Protocol เท่านั้น, Log ใช้ stderr                               | M1        |
+| Chunk Boundary ไม่ตรง Message                               | JSON Parse Error                 | Line Buffering และทดสอบหลาย Chunk                                          | M1        |
+| Rust Process Crash                                          | Monitoring หยุด                  | ตรวจ Exit, Reject Pending Requests, แจ้ง UI, ปุ่ม Restart                  | M1        |
+| Process ค้างตอนปิดแอป                                       | มี Background Process            | Graceful Shutdown + Timeout + Force Termination                            | M1        |
+| Event ส่งถี่เกินไป                                          | UI หน่วง/ใช้ RAM สูง             | Sampling, Ring Buffer 5 นาที, จำกัด Render Rate                            | M3        |
+| Counter Reset                                               | Traffic แสดงค่าผิด               | ตรวจ Counter Decrease / Interface Restart                                  | M3        |
+| ICMP Probe ต้องใช้ Admin                                    | ขัดกับ NFR-10                    | ยืนยันพฤติกรรม `IcmpSendEcho2Ex` บนเครื่องจริง                             | M4        |
+| Captive Portal Detection ผิดพลาด                            | แสดงสถานะผิด                     | ใช้หลักฐาน Redirect/Detection ไม่ใช้ HTTPS Failure อย่างเดียว              | M6        |
+| Packaging Path ผิด                                          | เปิด Agent ไม่ได้ในเครื่องผู้ใช้ | ทดสอบ Dev และ Packaged Path แยกกัน                                         | M7        |
+| แก้ Metric แล้วเน็ตดับทั้งเครื่อง                           | ผู้ใช้ออก Internet ไม่ได้        | บันทึกค่าเดิม + Rollback อัตโนมัติ                                         | M8        |
+| สิทธิ์ Admin กว้างเกินจำเป็น                                | ความเสี่ยงด้าน Security          | แยก Elevated Helper ที่ทำได้เฉพาะคำสั่งที่กำหนด                            | M8        |
+| Failover สลับไปมาถี่                                        | Connection หลุดบ่อย              | Hysteresis                                                                 | M9        |
+| Local Proxy เปิดให้เครื่องอื่นใช้                           | กลายเป็น Open Proxy              | Bind เฉพาะ `127.0.0.1`                                                     | M11       |
 
 ---
 
 ## 21. Future Development — นอกแผนปัจจุบัน
 
-| Feature | รายละเอียด |
-|---|---|
-| Windows Notifications | แจ้งเตือนเมื่อเส้นหลุดหรือ Failover |
-| System Tray | ทำงานใน System Tray |
-| Startup on Boot | เปิดโปรแกรมอัตโนมัติ |
-| SQLite | เก็บประวัติข้าม Session |
-| Export Logs | ส่งออก Session Logs |
-| Speed Test | ทดสอบความเร็ว Internet |
-| ARM64 | รองรับ Windows on ARM |
-| Auto Update | อัปเดตแอปอัตโนมัติ |
-| Auto Restart Agent | Restart Rust Agent อัตโนมัติเมื่อ Crash |
+| Feature               | รายละเอียด                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Windows Notifications | แจ้งเตือนเมื่อเส้นหลุดหรือ Failover (ทำบางส่วนแล้ว: เฉพาะ Portal DNS)                                               |
+| System Tray           | ทำงานใน System Tray (ทำบางส่วนแล้ว: ไอคอนเฉพาะ Portal DNS ตอนปิดหน้าต่าง)                                           |
+| Startup on Boot       | เปิดโปรแกรมอัตโนมัติ (ทำบางส่วนแล้ว: ตัวแจ้งเตือน Portal DNS เริ่มหลัง sign in ผ่าน HKLM Run; แอปหลักยังไม่เปิดเอง) |
+| SQLite                | เก็บประวัติข้าม Session                                                                                             |
+| Export Logs           | ส่งออก Session Logs                                                                                                 |
+| Speed Test            | ทดสอบความเร็ว Internet                                                                                              |
+| ARM64                 | รองรับ Windows on ARM                                                                                               |
+| Auto Update           | อัปเดตแอปอัตโนมัติ                                                                                                  |
+| Auto Restart Agent    | Restart Rust Agent อัตโนมัติเมื่อ Crash (ยังไม่ทำ: ผู้ใช้กด Restart เอง ตาม 22.1)                                   |
 
 ไม่อยู่ในแผนเลย: Bonding และ Redundant Mode (เหตุผลใน Section 1.3)
 
@@ -1365,33 +1389,49 @@ API นี้เป็น Contract ระหว่าง UI กับ Preload �
 
 ### 22.1 ล็อกแล้วใน v2
 
-| ประเด็น | ข้อสรุป |
-|---|---|
-| Windows Architecture | x64 เท่านั้น |
-| Electron Tooling | electron-vite (เวอร์ชันตรวจตอน M1) |
-| Rust Runtime | `std::thread` + channel ทบทวนที่ M5 |
-| Rust Process Startup | เปิดตอน App Start |
-| Restart Policy | ผู้ใช้กด Restart เอง |
-| Preferences Persistence | จำ Interface Selection ในไฟล์ Config |
-| Event Retention | Event Log 500 รายการ, Chart 5 นาทีต่อ Interface |
-| Packaging | Agent อยู่ใน `extraResources` ของ electron-builder |
-| Auto Update | ไม่อยู่ในแผนปัจจุบัน (Section 21) |
+| ประเด็น                 | ข้อสรุป                                            |
+| ----------------------- | -------------------------------------------------- |
+| Windows Architecture    | x64 เท่านั้น                                       |
+| Electron Tooling        | electron-vite (เวอร์ชันตรวจตอน M1)                 |
+| Rust Runtime            | `std::thread` + channel ทบทวนที่ M5                |
+| Rust Process Startup    | เปิดตอน App Start                                  |
+| Restart Policy          | ผู้ใช้กด Restart เอง                               |
+| Preferences Persistence | จำ Interface Selection ในไฟล์ Config               |
+| Event Retention         | Event Log 500 รายการ, Chart 5 นาทีต่อ Interface    |
+| Packaging               | Agent อยู่ใน `extraResources` ของ electron-builder |
+| Auto Update             | ไม่อยู่ในแผนปัจจุบัน (Section 21)                  |
 
-### 22.2 ยังเปิด — ผูกกับ Milestone
+### 22.2 ตัดสินแล้วระหว่างพัฒนา M1–M9 (ย้ายจากประเด็นเปิด 2026-12-16)
 
-| ประเด็น | ตัดสินใน |
-|---|---|
-| เวอร์ชันของ Stack ทั้งชุดที่เข้ากันได้ | M1 |
-| Interface Identity: GUID คงที่จริงหรือไม่ และกรณี GUID เปลี่ยน | M2 |
-| DNS Probe: เขียน Query เอง หรือใช้ Crate | M4 |
-| ICMP Probe ไม่ต้องใช้ Admin จริงหรือไม่ | M4 |
-| Interface Binding ทำได้หรือต้อง Fallback | M5 |
-| Internet Probe Endpoint และ Custom Endpoint | M5 |
-| Latency ที่แสดงบน Dashboard (Gateway / Internet / ทั้งคู่) | M5 |
-| `std::thread` หรือ Tokio | M5 |
-| Packet Loss Window, จำนวน Probe, Timeout | M6 |
-| Captive Portal Detection Endpoint และกรณี Endpoint ใช้ไม่ได้ | M6 |
-| Elevation Model ของช่วงที่ 2 | M8 |
+| ประเด็น                                     | ข้อสรุป                                                                                         | ที่มา                                        |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| เวอร์ชันของ Stack ทั้งชุดที่เข้ากันได้ (M1) | Pin ไว้ใน package.json และ lockfile                                                             | M1                                           |
+| Interface Identity (M2)                     | ใช้ GUID ของ interface; ทดสอบ Disable/Enable กับ adapter จริงผ่าน                               | docs/guides/m2-walkthrough-th.md             |
+| DNS Probe (M4)                              | ส่ง UDP Query เองผ่าน socket ที่ bind กับการ์ด ไม่ใช้ Crate                                     | docs/guides/m4-walkthrough-th.md             |
+| ICMP Probe ไม่ต้องใช้ Admin (M4)            | ไม่ต้องใช้ Admin (`IcmpSendEcho2Ex` ใส่ source address)                                         | docs/guides/m4-walkthrough-th.md             |
+| Interface Binding (M5)                      | ทำได้: Source Bind + `IP_UNICAST_IF` + ตรวจ route; Gate สอง ISP ผ่าน 18/18                      | docs/acceptance/m3-m5-acceptance-th.md       |
+| Internet Probe Endpoint (M5)                | HTTPS ไป `api.ipify.org` ผ่านการ์ดที่ผูก; ไม่ทำ Custom Endpoint                                 | docs/guides/m5-walkthrough-th.md             |
+| Latency บน Dashboard (M5)                   | แสดง Gateway latency และ HTTPS latency แยกกัน                                                   | docs/guides/m4, m5                           |
+| `std::thread` หรือ Tokio (M5)               | ใช้ `std::thread` + channel ต่อ; Cargo.toml ไม่มี Tokio                                         | rust/*/Cargo.toml                            |
+| Packet Loss Window (M6)                     | ICMP ไป Gateway ต่อการ์ด หน้าต่าง 120 วินาที ขั้นต่ำ 10 สูงสุด 24 probe                         | docs/acceptance/m6-acceptance-th.md          |
+| Captive Portal Detection (M6)               | ตรวจจาก HTTP/เนื้อหาที่คาดหวัง; Timeout, DNS error, body ไม่ตรง ถือเป็น Unknown ไม่ฟันธง        | docs/acceptance/m6-acceptance-th.md          |
+| Elevation Model ช่วงที่ 2 (M8)              | Helper Admin แยก ขอ UAC ตอนสั่งเปลี่ยน ไม่ใช้ Windows Service; M9 Helper อยู่เฉพาะ Auto session | docs/design/m8-design-th.md, m9-design-th.md |
+
+### 22.3 ประเด็นเปิดที่เหลือ
+
+- M11: รูปแบบ Local Proxy (SOCKS5/HTTP), กฎต่อแอป และวิธีรับมือแอปที่ตั้ง Proxy ไม่ได้ ตัดสินตอนเขียน design doc ของ M11
+  ---|---|
+  | เวอร์ชันของ Stack ทั้งชุดที่เข้ากันได้ | M1 |
+  | Interface Identity: GUID คงที่จริงหรือไม่ และกรณี GUID เปลี่ยน | M2 |
+  | DNS Probe: เขียน Query เอง หรือใช้ Crate | M4 |
+  | ICMP Probe ไม่ต้องใช้ Admin จริงหรือไม่ | M4 |
+  | Interface Binding ทำได้หรือต้อง Fallback | M5 |
+  | Internet Probe Endpoint และ Custom Endpoint | M5 |
+  | Latency ที่แสดงบน Dashboard (Gateway / Internet / ทั้งคู่) | M5 |
+  | `std::thread` หรือ Tokio | M5 |
+  | Packet Loss Window, จำนวน Probe, Timeout | M6 |
+  | Captive Portal Detection Endpoint และกรณี Endpoint ใช้ไม่ได้ | M6 |
+  | Elevation Model ของช่วงที่ 2 | M8 |
 
 ---
 

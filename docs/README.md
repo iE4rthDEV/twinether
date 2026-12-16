@@ -2,9 +2,9 @@
 
 เริ่มจาก [Project brief](project-brief-th-v2.md) สำหรับขอบเขตและ roadmap ของโปรเจกต์ แล้วเลือกเอกสารตามงานที่กำลังทำ:
 
-- [Guides](guides/): walkthrough การทำงานและโค้ดของ M1–M5
-- [Acceptance](acceptance/): ผลตรวจรับ M3–M7 และข้อจำกัดของการทดสอบ
-- [Design](design/): UX/UI, M8 Manual Switch, M9 Auto Failover และ Portal DNS ที่กำลังวางแผน
+- [Guides](guides/): walkthrough การทำงานและโค้ดของ M1–M10 (ยังไม่มี M11)
+- [Acceptance](acceptance/): ผลตรวจรับ M3–M7 และ Portal DNS (M10) พร้อมข้อจำกัดของการทดสอบ
+- [Design](design/): UX/UI, M8 Manual Switch, M9 Auto Failover และ Portal DNS (M10)
 - [Agent instructions](agents/): การใช้ issue tracker, triage labels และ domain docs
 - `screenshots/`: ภาพประกอบในเครื่อง ไม่ commit ตาม `.gitignore`
 

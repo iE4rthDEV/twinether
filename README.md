@@ -16,7 +16,7 @@ TwinEther is a personal Windows 11 desktop app for running Wi-Fi and Ethernet si
 
 | Milestone | What you get                                                 |
 | --------- | ------------------------------------------------------------ |
-| M0        | Learn alongside implementation throughout M1–M10             |
+| M0        | Learn alongside implementation throughout M1–M11             |
 | M1        | Skeleton: Electron and the Rust agent talk over JSONL        |
 | M2        | Discovery: every adapter with status, IP, gateway and DNS    |
 | M3        | Traffic: real-time Mbps per interface (**Release 1**)        |
@@ -24,7 +24,7 @@ TwinEther is a personal Windows 11 desktop app for running Wi-Fi and Ethernet si
 | M5        | Internet health per interface (binding spike)                |
 | M6        | Diagnostics: packet loss, captive portal, event log          |
 | M7        | Windows installer (**Release 2, MVP**)                       |
-| M8–M10    | Route control: manual switch, auto failover, per-app routing |
+| M8–M11    | Route control: manual switch, auto failover, per-app routing |
 
 ## Project layout
 
@@ -63,7 +63,9 @@ until upstream releases adopt compatible fixes. Recheck Windows packaging when
 changing these overrides.
 
 See the Thai walkthroughs for [M1](docs/guides/m1-walkthrough-th.md), [M2](docs/guides/m2-walkthrough-th.md),
-[M3](docs/guides/m3-walkthrough-th.md), [M4](docs/guides/m4-walkthrough-th.md), and [M5](docs/guides/m5-walkthrough-th.md).
+[M3](docs/guides/m3-walkthrough-th.md), [M4](docs/guides/m4-walkthrough-th.md), [M5](docs/guides/m5-walkthrough-th.md),
+[M6](docs/guides/m6-walkthrough-th.md), [M7](docs/guides/m7-walkthrough-th.md),
+[M8–M9](docs/guides/m8-m9-walkthrough-th.md), and [M10 Portal DNS](docs/guides/m10-portal-dns-walkthrough-th.md).
 
 ## Internet Health in the app
 

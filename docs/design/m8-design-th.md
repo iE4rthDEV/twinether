@@ -1,12 +1,12 @@
 # M8 Manual Switch — Design (ร่าง)
 
-สถานะ: ร่างก่อนเขียนโค้ดจริง; Spike อยู่ที่ `rust/metric-spike` (`npm`-style: `node scripts/rust-runner.mjs metric-spike run --list`).
+สถานะ: ส่งมอบแล้ว (PR #13 merge เข้า main 2026-12-13); เอกสารนี้คือแบบร่างและหลักฐานก่อนเขียนโค้ด; Spike อยู่ที่ `rust/metric-spike` (`npm`-style: `node scripts/rust-runner.mjs metric-spike run --list`).
 
 ## Scope (ผู้ใช้ตัดสิน 2026-12-12)
 
 - Helper Admin แยก ขอ UAC ตอนสั่งเปลี่ยนเท่านั้น; แอปหลักไม่ใช้ Admin
 - Rollback = บันทึกค่าเดิมลงไฟล์ก่อนแก้ + กู้ตอนเปิดแอปครั้งต่อไป + ปุ่มคืนค่าในแอป (ไม่ใช้ Windows Service)
-- รอบแรก: สลับเส้นหลักด้วยมือ + confirm + ตรวจจาก Routing Table จริง + Rollback; ไม่รวม Auto Failover (M9) และ Per-app (M10)
+- รอบแรก: สลับเส้นหลักด้วยมือ + confirm + ตรวจจาก Routing Table จริง + Rollback; ไม่รวม Auto Failover (M9) และ Per-app (M11)
 
 ## ข้อเท็จจริงจาก Spike (read-only, เครื่องนี้)
 

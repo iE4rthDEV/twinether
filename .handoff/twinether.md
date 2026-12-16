@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-15 21:41 ICT
+Updated: 2026-12-16 18:48 ICT
 
 Branch: develop
 
@@ -13,6 +13,7 @@ Branch: develop
 1. เลือกงาน Portal DNS ถัดไปจาก spec เดิมหรือกลับเข้า Wayfinder; ตั๋ว Wi-Fi แรกปิดแล้ว
 
 ## สถานะ
+- IP ภายในจากผลตรวจจริงในเอกสาร M8 และ Portal DNS ถูกแทนด้วย IP ตัวอย่างสำหรับเอกสารแล้ว
 - Reboot จริงผ่าน: เมื่อ Wi-Fi ยัง disconnected งาน SYSTEM รันหลัง boot และถอดกฎ; ต่อ Wi-Fi เดิมกลับแล้วสร้าง effective NRPT คืนเองโดย TwinEther ปิดอยู่; cleanup ยืนยันไม่เหลือ rule/task/journal/profile; บันทึกผลและปิดตั๋ว Wi-Fi แรกแล้ว
 - เครื่องจริงผ่าน installer, effective NRPT, scheduled SYSTEM, disable/cleanup และหน้าแอปผ่าน IPC ที่ commit 5da8d9b; build cf18ffa เติม SystemDrive/ProgramData และผ่านทดสอบเครื่องจริงรวม reboot
 - Helper อ่าน Wi-Fi/DHCP/route จริงผ่าน; commit 814add8 ต่อ NRPT/journal, SYSTEM task, IPC/UI และ installer cleanup แล้ว; Node 111, Rust Helper 31, Probe 17, Agent 10, lint/typecheck, UI M6/M8/M9 และ Task Scheduler validate-only ผ่าน

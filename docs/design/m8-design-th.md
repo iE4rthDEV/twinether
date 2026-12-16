@@ -100,7 +100,7 @@
 - [x] `--restore` จริง: กลับ 10/manual, effective 20 ตรงเดิมทุกค่า; state ไฟล์ถูกเขียนก่อน Set
 - [x] รอบพิสูจน์ที่เหลือ (2026-12-12 09:25, Admin อีกรอบ, คืนค่าเดิมครบ `FINAL: interface 10, manual, effective 20`):
   - `SitePrefixLength = 0` **ไม่จำเป็นบนเครื่องนี้**: `--no-prefix-fix --set` และ `--restore` ผ่าน rc=0 (ไม่ใส่ก็ได้; คงไว้ใน Helper เพราะไม่เสียหายและเอกสาร API ระบุเป็น quirk ของ IPv4 — ถือเป็น defensive, ไม่ใช่ข้อบังคับที่พิสูจน์แล้ว)
-  - `GetBestRoute2` ยืนยันเส้นจริง: ก่อน index 2 (Wi-Fi) → หลัง Set index 15 (Ethernet) → หลัง Restore index 2 อีกครั้ง; Socket ใหม่หลังสลับใช้ source `192.168.1.100` (Ethernet) แทน `192.168.100.171` (Wi-Fi)
+  - `GetBestRoute2` ยืนยันเส้นจริง: ก่อน index 2 (Wi-Fi) → หลัง Set index 15 (Ethernet) → หลัง Restore index 2 อีกครั้ง; Socket ใหม่หลังสลับใช้ source `198.51.100.100` (Ethernet) แทน `192.0.2.171` (Wi-Fi) (IP ตัวอย่างสำหรับเอกสาร)
   - Restore เคส `automatic=true`: `--set-auto` ได้ automatic=True (metric 45 / effective 55) → `--set 200` → `--restore` กลับ automatic=True metric 45 ตรงเดิม → restore ต้นฉบับกลับ manual 10
   - ผลต่อ Connection: Socket TCP เดิมที่เปิดก่อนสลับ **ยังส่ง/รับได้** (HTTP 200) และ Socket ใหม่ก็ใช้ได้
   - ดู "รอบทดสอบเพิ่ม" ด้านล่างสำหรับ Connection ยาว/โหลดหนัก

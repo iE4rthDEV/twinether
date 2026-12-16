@@ -4,10 +4,12 @@
 
 ## ปัญหาและหลักฐาน
 
+IP ภายในในตัวอย่างด้านล่างใช้ช่วง IP ที่สงวนไว้สำหรับเอกสาร
+
 - Wi-Fi `Golden House Suk50` กับ Ethernet เชื่อมต่อพร้อมกัน; หน้า portal ได้ `ERR_CONNECTION_CLOSED`.
-- คำถาม DNS `portal.ddnsthailand.com` จากฝั่ง Ethernet ไป 8.8.8.8 และ 1.1.1.1 ตอบ `10.11.10.10`; HTTPS ไปที่อยู่นี้ไม่สำเร็จ. คำถามผ่าน Wi-Fi ไป DNS gateway ตอบ `192.168.100.1`.
+- คำถาม DNS `portal.ddnsthailand.com` จากฝั่ง Ethernet ไป 8.8.8.8 และ 1.1.1.1 ตอบ `203.0.113.10`; HTTPS ไปที่อยู่นี้ไม่สำเร็จ. คำถามผ่าน Wi-Fi ไป DNS gateway ตอบ `192.0.2.1`.
 - Wi-Fi รับ DNS ผ่าน DHCP อยู่แล้ว; Ethernet ตั้ง DNS แบบ manual. การรับ DNS ผ่าน DHCP จึงไม่รับประกันว่า Windows จะใช้คำตอบจาก Wi-Fi สำหรับ portal เมื่อมีหลาย interface.
-- เพิ่ม NRPT เฉพาะชื่อ portal ไปยัง DNS `192.168.100.1`, นำรายการ hosts ชั่วคราวออก, logout แล้วผู้ใช้ login ผ่าน; หลัง login ตรวจ HTTP connectivity ผ่าน source ของทั้งสอง interface สำเร็จ. จบรอบลบกฎทดลองและคืน hosts สำเร็จ.
+- เพิ่ม NRPT เฉพาะชื่อ portal ไปยัง DNS `192.0.2.1`, นำรายการ hosts ชั่วคราวออก, logout แล้วผู้ใช้ login ผ่าน; หลัง login ตรวจ HTTP connectivity ผ่าน source ของทั้งสอง interface สำเร็จ. จบรอบลบกฎทดลองและคืน hosts สำเร็จ.
 - ยังไม่พิสูจน์กลไกที่ Wi-Fi ตอบคำถามไป public DNS ด้วย IP gateway หรือพฤติกรรม DNS/เบราว์เซอร์ทุกแบบ. ตัวเลข IP เป็นข้อมูลที่สังเกต ณ เวลาทดสอบ ไม่ใช่ค่าคงที่สำหรับทุกเครือข่าย.
 
 ## ข้อจำกัดของแนวทาง

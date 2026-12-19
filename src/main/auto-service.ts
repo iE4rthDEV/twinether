@@ -87,7 +87,7 @@ export class AutoFailoverService {
         this.options.routeStatus(),
         this.options.interfaces()
       ])
-      if (!status.available || status.pending.present || status.autoPending?.present)
+      if (!status.available || status.pending.present || status.autoPending?.present !== false)
         throw Error('PENDING_STATE')
       if (!status.winnerId || ![preferred, backup].includes(status.winnerId))
         throw Error('OTHER_INTERFACE_WINS')
@@ -118,7 +118,7 @@ export class AutoFailoverService {
         this.event(`เปิด Auto ไม่สำเร็จ: ${autoReasonText(reason(e))}`)
         this.options.helper.close()
         const status = await this.options.routeStatus()
-        this.policy.stopped(status.available && !status.autoPending?.present)
+        this.policy.stopped(status.available && status.autoPending?.present === false)
         this.emit()
       }
       throw e
@@ -310,7 +310,7 @@ export class AutoFailoverService {
       // Bridge shutdown may trigger watchdog cleanup; do not claim Off until state is gone.
       const status = await this.options.routeStatus()
       this.winnerId = status.winnerId
-      this.policy.stopped(status.available && !status.autoPending?.present)
+      this.policy.stopped(status.available && status.autoPending?.present === false)
       this.event(
         this.locked
           ? 'ต้องกู้ค่า Metric เดิมให้ครบก่อนเปิด Auto ใหม่'
@@ -324,7 +324,7 @@ export class AutoFailoverService {
     return this.stopOperation
   }
   recovered(status: RouteStatus | null): void {
-    this.policy.stopped(!!status?.available && !status.autoPending?.present)
+    this.policy.stopped(!!status?.available && status.autoPending?.present === false)
     this.winnerId = status?.winnerId ?? null
     this.emit()
   }

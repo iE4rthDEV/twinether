@@ -19,13 +19,16 @@ export function useRouteControl(): RouteControlState {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<RouteMessage | null>(null)
   const busyRef = useRef(false)
+  const revision = useRef(0)
 
   const refresh = useCallback(async () => {
+    if (busyRef.current) return
+    const requestedAt = ++revision.current
     try {
       const next = await window.backend.getRouteStatus()
-      if (!busyRef.current) setStatus(next)
+      if (!busyRef.current && revision.current === requestedAt) setStatus(next)
     } catch {
-      if (!busyRef.current) setStatus(null)
+      if (!busyRef.current && revision.current === requestedAt) setStatus(null)
     }
   }, [])
 
@@ -44,15 +47,19 @@ export function useRouteControl(): RouteControlState {
   const act = useCallback(async (run: () => Promise<RouteResult>) => {
     if (busyRef.current) return
     busyRef.current = true
+    revision.current++
     setBusy(true)
     setMessage(null)
     try {
       const result = await run()
-      if (result.status) setStatus(result.status)
+      setStatus(result.status)
       setMessage(routeMessage(result))
     } catch {
-      setMessage(routeMessage({ code: 'FAILED' }))
+      setStatus(null)
+      setMessage(routeMessage({ code: 'READBACK_FAILED' }))
     } finally {
+      // Ignore any poll started before or during this privileged operation.
+      revision.current++
       busyRef.current = false
       setBusy(false)
     }

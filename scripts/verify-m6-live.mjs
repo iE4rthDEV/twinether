@@ -10,8 +10,7 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url))
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
   const app = await _electron.launch({
-    executablePath:
-      process.argv[2] || path.join(scriptDir, '../dist/m6-diagnostics/win-unpacked/TwinEther.exe'),
+    executablePath: process.argv[2] || path.join(scriptDir, '../dist/win-unpacked/TwinEther.exe'),
     args: [`--user-data-dir=${userData}`],
     env
   })
@@ -36,7 +35,10 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url))
     })
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
-    await page.getByRole('button', { name: 'การ์ดเครือข่าย', exact: true }).click()
+    await page.getByLabel('แบบละเอียด').check()
+    await page.getByRole('button', { name: 'ถัดไป', exact: true }).click()
+    await page.getByRole('button', { name: 'เริ่มใช้งาน', exact: true }).click()
+    await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
     const boxes = page.getByRole('checkbox', { name: /^ติดตาม / })
     await boxes.first().waitFor()
     for (let n = 0; n < (await boxes.count()); n++) {
@@ -84,7 +86,7 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url))
     await page.getByRole('heading', { name: 'ประวัติเหตุการณ์' }).waitFor()
     const logBefore = await page.locator('.event-log-row').allTextContents()
     await page.getByRole('switch', { name: 'โหมดมืด' }).click()
-    await page.getByRole('button', { name: 'การ์ดเครือข่าย', exact: true }).click()
+    await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
     await page.getByRole('button', { name: 'เหตุการณ์', exact: true }).click()
     assert.deepEqual(await page.locator('.event-log-row').allTextContents(), logBefore)
     await page.screenshot({

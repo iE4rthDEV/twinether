@@ -21,6 +21,7 @@ function statusJson(overrides = {}) {
     code: 'STATUS',
     exitCode: 0,
     pending: { present: false },
+    autoPending: { present: false },
     winnerGuid: WIFI,
     lastResult: null,
     interfaces: [
@@ -82,6 +83,10 @@ test('parseStatus rejects malformed or untrusted shapes instead of guessing', ()
     '{',
     JSON.stringify({ ...good, command: 'restore' }),
     JSON.stringify({ ...good, ok: false }),
+    JSON.stringify({ ...good, pending: undefined }),
+    JSON.stringify({ ...good, pending: { present: 'false' } }),
+    JSON.stringify({ ...good, autoPending: { present: 'false' } }),
+    JSON.stringify({ ...good, autoPending: {} }),
     JSON.stringify({ ...good, interfaces: [{ ...good.interfaces[0], guid: '..\\..\\x' }] }),
     JSON.stringify({ ...good, interfaces: [{ ...good.interfaces[0], metric: '10' }] }),
     JSON.stringify({ ...good, interfaces: [{ ...good.interfaces[0], automatic: 1 }] }),
@@ -176,6 +181,53 @@ test('an exit code of 0 is not trusted when the live winner is not the chosen in
   const result = await instance.setPrimary(ETH)
   assert.equal(result.ok, false)
   assert.equal(result.code, 'OTHER_INTERFACE_WINS')
+})
+
+test('successful Helper exit cannot establish a route change or restore when readback fails', async () => {
+  for (const command of ['setPrimary', 'restore', 'restoreAuto']) {
+    const { instance } = control({ run: async () => ({ code: 14, stdout: 'invalid status' }) })
+    const result =
+      command === 'setPrimary' ? await instance.setPrimary(ETH) : await instance[command]()
+    assert.equal(result.ok, false, command)
+    assert.equal(result.code, 'READBACK_FAILED', command)
+    assert.equal(result.status.available, false, command)
+  }
+})
+
+test('a missing winner or a pending restore cannot be reported as verified success', async () => {
+  const noWinner = control({
+    run: async () => ({ code: 0, stdout: statusJson({ winnerGuid: null }) })
+  })
+  assert.equal((await noWinner.instance.setPrimary(ETH)).code, 'READBACK_FAILED')
+  for (const [method, pending] of [
+    ['restore', { pending: { present: true, valid: true, target: ETH, differsFromCurrent: true } }],
+    ['restoreAuto', { autoPending: { present: true, valid: true } }],
+    ['restoreAuto', { autoPending: undefined }]
+  ]) {
+    const { instance } = control({ run: async () => ({ code: 0, stdout: statusJson(pending) }) })
+    const result = await instance[method]()
+    assert.equal(result.ok, false, method)
+    assert.equal(result.code, 'READBACK_FAILED', method)
+  }
+})
+
+test('a failed apply cannot claim rollback when status is unavailable or remains pending', async () => {
+  for (const code of [8, 9]) {
+    for (const run of [
+      async () => ({ code: 14, stdout: '' }),
+      async () => ({
+        code: 0,
+        stdout: statusJson({
+          pending: { present: true, valid: true, target: ETH, differsFromCurrent: true }
+        })
+      })
+    ]) {
+      const { instance } = control({ run, runElevated: async () => ({ code, cancelled: false }) })
+      const result = await instance.setPrimary(ETH)
+      assert.equal(result.ok, false)
+      assert.equal(result.code, 'READBACK_FAILED')
+    }
+  }
 })
 
 test('declining the UAC prompt is a clean cancellation with a fresh status', async () => {

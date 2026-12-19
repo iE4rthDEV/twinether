@@ -168,7 +168,13 @@ export function parseStatus(text: string): RouteStatus | null {
       interfaces.push({ id, index, metric, automatic: row.automatic, routeMetric, effective })
     }
   }
-  const rawPending = isRecord(doc.pending) ? doc.pending : { present: false }
+  if (!isRecord(doc.pending) || typeof doc.pending.present !== 'boolean') return null
+  if (
+    doc.autoPending !== undefined &&
+    (!isRecord(doc.autoPending) || typeof doc.autoPending.present !== 'boolean')
+  )
+    return null
+  const rawPending = doc.pending
   const pending: RoutePending = { present: rawPending.present === true }
   if (pending.present) {
     pending.valid = rawPending.valid === true
@@ -304,6 +310,15 @@ export class RouteControl {
     // The prompt may still be open; if it is approved later the change will show up in status.
     if (launched.timedOut) return { ok: false, code: 'UAC_TIMEOUT', status }
     if (launched.code === 0) {
+      // A successful process exit is not proof that Windows reflects the requested state.
+      // Recovery must also leave no applicable journal pending before the UI claims success.
+      if (
+        !status.available ||
+        (expectedWinner !== null && !status.winnerId) ||
+        (command === 'restore' && status.pending.present) ||
+        (command === 'auto-restore' && (!status.autoPending || status.autoPending.present))
+      )
+        return { ok: false, code: 'READBACK_FAILED', status }
       const last = status.lastResult
       const code =
         last && last.command === command && SUCCESS_CODES.has(last.code as RouteResultCode)
@@ -315,6 +330,12 @@ export class RouteControl {
       return { ok: true, code, status }
     }
     const code = (launched.code !== null && EXIT_CODES[launched.code]) || 'FAILED'
+    if (
+      (code === 'APPLY_FAILED' || code === 'VERIFY_FAILED') &&
+      (!status.available || status.pending.present)
+    ) {
+      return { ok: false, code: 'READBACK_FAILED', status }
+    }
     return { ok: false, code, status }
   }
 }

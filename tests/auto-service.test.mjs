@@ -123,6 +123,26 @@ test('unavailable Monitoring and existing M8 recovery block elevation', async (t
   await assert.rejects(f.service.start(A, B), /START_MONITORING/)
   assert.equal(f.calls.length, 0)
 })
+test('missing Auto recovery readback cannot authorize start or claim successful stop', async (t) => {
+  const f = fixture(t)
+  await f.service.start(A, B)
+  delete f.route.autoPending
+  await f.service.stop()
+  assert.equal(f.service.status().phase, 'recovery')
+  assert.equal(f.service.locked, true)
+  f.service.recovered(structuredClone(f.route))
+  assert.equal(f.service.status().phase, 'recovery')
+  f.route.autoPending = { present: false }
+})
+
+test('missing Auto pending state blocks Helper startup', async (t) => {
+  const f = fixture(t)
+  delete f.route.autoPending
+  await assert.rejects(f.service.start(A, B), /PENDING_STATE/)
+  assert.equal(f.service.status().phase, 'recovery')
+  f.route.autoPending = { present: false }
+})
+
 test('state pending is checked before Helper startup', async (t) => {
   let starts = 0
   const f = fixture(t, {

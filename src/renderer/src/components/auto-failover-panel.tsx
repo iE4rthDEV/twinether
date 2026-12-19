@@ -15,7 +15,7 @@ const PHASES = {
   switching: 'กำลังสลับและตรวจ Internet',
   paused: 'พักการสลับอัตโนมัติ',
   stopping: 'กำลังคืนค่าเดิม',
-  recovery: 'ต้องกู้ค่าเดิม'
+  recovery: 'ต้องตรวจสอบ'
 }
 const REASONS: Record<string, string> = {
   AWAITING_HEALTH: 'กำลังสะสมผลตรวจใหม่',

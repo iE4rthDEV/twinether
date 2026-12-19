@@ -390,7 +390,7 @@ try {
     .waitFor()
   await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
   const routeSummary = page.getByRole('region', { name: 'เส้นทางและการสลับ' })
-  await routeSummary.getByText('ไม่ตรงกับเป้าหมาย', { exact: true }).waitFor({ timeout: 2000 })
+  await routeSummary.getByText('ไม่ตรงกัน', { exact: true }).waitFor({ timeout: 2000 })
   assert.match(await routeSummary.innerText(), /Default route ของ Windows[\s\S]*Wi-Fi/)
   assert.match(await routeSummary.innerText(), /เป้าหมาย TwinEther[\s\S]*Ethernet/)
   await page.getByRole('button', { name: 'เส้นทาง', exact: true }).click()

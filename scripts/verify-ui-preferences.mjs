@@ -303,7 +303,7 @@ try {
       )
     )
     await page.goto(url)
-    await page.getByText('ไม่พบ Wi-Fi ที่เลือก', { exact: true }).waitFor()
+    await page.getByText('ไม่พบ Wi-Fi ที่เลือก · ตรวจการเชื่อมต่อหรือเลือกคู่ในตั้งค่า', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'ตั้งค่า', exact: true }).click()
     assert.equal(await page.getByLabel('Wi-Fi คู่หลัก').inputValue(), 'missing')
     await context.close()
@@ -316,7 +316,7 @@ try {
     await page.getByRole('button', { name: 'ถัดไป', exact: true }).click()
     await page.getByText('ยังอ่านรายการการ์ดไม่ได้ ข้ามและเลือกภายหลังในตั้งค่าได้').waitFor()
     await page.getByRole('button', { name: 'เริ่มใช้งาน', exact: true }).click()
-    await page.getByText('ยังเชื่อมต่อ Agent ไม่ได้', { exact: true }).waitFor()
+    await page.getByText('ยังเริ่มติดตามไม่ได้ ตรวจ Agent และเลือก adapter ที่พร้อมก่อน', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'ตั้งค่า', exact: true }).click()
     await page.getByRole('heading', { name: 'ตั้งค่า', exact: true }).waitFor()
     assert.deepEqual(await page.evaluate(() => window.fixture), { starts: 0, routeWrites: 0 })
@@ -421,7 +421,7 @@ try {
     )
     await page.goto(url)
     await page.getByText('กำลังเชื่อมต่อ Agent…', { exact: true }).waitFor()
-    assert.equal(await page.getByText('ยังเชื่อมต่อ Agent ไม่ได้', { exact: true }).count(), 0)
+    assert.equal(await page.getByText('ยังเริ่มติดตามไม่ได้ ตรวจ Agent และเลือก adapter ที่พร้อมก่อน', { exact: true }).count(), 0)
     assert.equal(
       await page.getByRole('button', { name: 'เริ่มติดตาม', exact: true }).isDisabled(),
       true

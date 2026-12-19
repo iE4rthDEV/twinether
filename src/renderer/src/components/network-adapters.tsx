@@ -288,7 +288,9 @@ export function NetworkAdapters({
       )}
       {section === 'overview' && !backendReady && (
         <p role="status" className="info-banner">
-          {agentStatus === 'starting' ? 'กำลังเชื่อมต่อ Agent…' : 'ยังเชื่อมต่อ Agent ไม่ได้'}
+          {agentStatus === 'starting'
+            ? 'กำลังเชื่อมต่อ Agent…'
+            : 'ยังเริ่มติดตามไม่ได้ ตรวจ Agent และเลือก adapter ที่พร้อมก่อน'}
         </p>
       )}
       {section === 'routing' && !backendReady && (
@@ -321,9 +323,9 @@ export function NetworkAdapters({
             )}
             {!monitoring && selection !== null && !monitoringCandidates.length && (
               <p className="info-banner">
-                ยังไม่มีการ์ดที่เลือกติดตาม{' '}
-                <button type="button" className="text-link" onClick={() => onNavigate('adapters')}>
-                  ไปเลือกการ์ดในหน้าวินิจฉัย
+                ไม่พบ adapter ตัวอย่าง · ตรวจสอบการเชื่อมต่อหรือเลือกคู่ในตั้งค่า{' '}
+                <button type="button" className="text-link" onClick={() => onNavigate('settings')}>
+                  ไปตั้งค่า →
                 </button>
               </p>
             )}
@@ -352,7 +354,7 @@ export function NetworkAdapters({
                               ? `กำลังอ่าน ${title}`
                               : loadError
                                 ? `อ่านข้อมูล ${title} ไม่ได้`
-                                : `ไม่พบ ${title} ที่เลือก`
+                                : `ไม่พบ ${title} ที่เลือก · ตรวจการเชื่อมต่อหรือเลือกคู่ในตั้งค่า`
                       }
                       linkStatus="unknown"
                       points={[]}

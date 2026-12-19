@@ -1,10 +1,10 @@
 import { useEffect, useRef, type JSX } from 'react'
-import { CircleHelp, LoaderCircle, Route, RotateCcw, ShieldAlert } from 'lucide-react'
+import { CircleHelp, LoaderCircle, RotateCcw, ShieldAlert } from 'lucide-react'
 import type { NetworkInterface } from '../../../shared/backend'
 import { pendingNotice, UNAVAILABLE_TEXT } from '../lib/route-control'
 import type { RouteControlState } from './use-route-control'
 import { Button } from './ui/button'
-import { Card } from './ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 
 const PENDING_TEXT = {
   active:
@@ -35,11 +35,13 @@ export function RoutePanel({
   route,
   adapters,
   confirmingId,
+  canConfirm,
   onCancel
 }: {
   route: RouteControlState
   adapters: NetworkInterface[]
   confirmingId: string | null
+  canConfirm: boolean
   onCancel: () => void
 }): JSX.Element | null {
   const { status } = route
@@ -81,41 +83,65 @@ export function RoutePanel({
           )}
         </div>
       )}
-      {confirming && (
-        <Card className="route-confirm" role="alertdialog" aria-labelledby="route-confirm-title">
-          <h3 id="route-confirm-title" ref={headingRef} tabIndex={-1}>
-            <Route aria-hidden /> ตั้ง “{confirming.name}” เป็นเส้นหลัก?
-          </h3>
-          <ul>
-            <li>เส้นหลักตอนนี้: {current?.name ?? 'ไม่ทราบ'}</li>
-            <li>
-              Metric ของการ์ดอื่นที่เชื่อมต่ออยู่จะถูกปรับขึ้นให้ห่างอย่างน้อย 50
-              โดยไม่แตะการ์ดที่เลือก ค่าเดิมถูกเก็บไว้ให้คืนได้
-            </li>
-            <li>Windows จะขอสิทธิ์ Administrator (UAC) หนึ่งครั้ง</li>
-            <li>
-              Connection ที่เปิดอยู่แล้ว (ดาวน์โหลดยาว เกม) จะยังใช้เส้นเดิมจนปิด เฉพาะ Connection
-              ใหม่เท่านั้นที่ใช้เส้นที่เลือก
-            </li>
-            <li>ถ้าตรวจแล้วผลไม่ตรง ระบบคืนค่าเดิมให้อัตโนมัติ</li>
-          </ul>
-          <div className="route-confirm-actions">
-            <Button
-              disabled={route.busy}
-              onClick={() => {
-                onCancel()
-                void route.setPrimary(confirming.id)
-              }}
+      <Dialog
+        open={!!confirming}
+        onOpenChange={(open) => {
+          if (!open) onCancel()
+        }}
+      >
+        {confirming && (
+          <DialogContent
+            role="alertdialog"
+            aria-labelledby="route-confirm-title"
+            className="max-w-[450px]"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              document.getElementById('route-preview')?.focus()
+            }}
+          >
+            <DialogTitle
+              id="route-confirm-title"
+              ref={headingRef}
+              tabIndex={-1}
+              className="flex items-center gap-2 pr-10 text-lg font-bold"
             >
-              {route.busy ? <LoaderCircle className="spin" aria-hidden /> : null}
-              ยืนยันและขอสิทธิ์
-            </Button>
-            <Button variant="secondary" disabled={route.busy} onClick={onCancel}>
-              ยกเลิก
-            </Button>
-          </div>
-        </Card>
-      )}
+              ยืนยันการเปลี่ยนเส้นทาง
+            </DialogTitle>
+            <DialogDescription className="mt-3 text-sm text-[var(--ink-3)]">
+              เลือก {confirming.name} เป็นเส้นทางที่ต้องการ ตรวจรายละเอียดก่อนยืนยัน
+            </DialogDescription>
+            <ul className="my-4 list-disc space-y-2 pl-5 text-sm text-[var(--ink-2)]">
+              <li>เส้นหลักตอนนี้: {current?.name ?? 'ไม่ทราบ'}</li>
+              <li>
+                Metric ของการ์ดอื่นที่เชื่อมต่ออยู่จะถูกปรับขึ้นให้ห่างอย่างน้อย 50
+                โดยไม่แตะการ์ดที่เลือก ค่าเดิมถูกเก็บไว้ให้คืนได้
+              </li>
+              <li>Windows จะขอสิทธิ์ Administrator (UAC) หนึ่งครั้ง</li>
+              <li>
+                Connection ที่เปิดอยู่แล้ว (ดาวน์โหลดยาว เกม) จะยังใช้เส้นเดิมจนปิด เฉพาะ Connection
+                ใหม่เท่านั้นที่ใช้เส้นที่เลือก
+              </li>
+              <li>ถ้าตรวจแล้วผลไม่ตรง ระบบคืนค่าเดิมให้อัตโนมัติ</li>
+            </ul>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={onCancel}>
+                ยกเลิก
+              </Button>
+              <Button
+                disabled={!canConfirm}
+                onClick={() => {
+                  if (!canConfirm) return
+                  onCancel()
+                  void route.setPrimary(confirming.id)
+                }}
+              >
+                {route.busy ? <LoaderCircle className="spin" aria-hidden /> : null}
+                ยืนยันและขอสิทธิ์
+              </Button>
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
       <RouteFeedback route={route} />
     </div>
   )

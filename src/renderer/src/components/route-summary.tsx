@@ -1,19 +1,19 @@
 import type { JSX } from 'react'
+import { ArrowLeftRight } from 'lucide-react'
 import type { AutoFailoverStatus, NetworkInterface, RouteStatus } from '../../../shared/backend'
 import { autoReasonText } from '../../../shared/auto-messages'
 import { Card } from './ui/card'
 
 const phases: Record<AutoFailoverStatus['phase'], string> = {
   off: 'ปิดอยู่',
-  arming: 'รอสิทธิ์และผลตรวจทั้งสองเส้น',
-  preferred: 'กำลังเฝ้าเส้นหลัก',
-  backup: 'กำลังใช้เส้นสำรอง',
-  switching: 'กำลังสลับและตรวจ Internet',
-  paused: 'พักการสลับอัตโนมัติ',
-  stopping: 'กำลังคืนค่าเดิม',
+  arming: 'รอผลตรวจ',
+  preferred: 'เฝ้าเส้นหลัก',
+  backup: 'ใช้เส้นสำรอง',
+  switching: 'กำลังสลับ',
+  paused: 'พักอัตโนมัติ',
+  stopping: 'กำลังคืนค่า',
   recovery: 'ต้องกู้ค่าเดิม'
 }
-
 export function RouteSummary({
   route,
   auto,
@@ -43,34 +43,108 @@ export function RouteSummary({
         ? 'ตรงกับเป้าหมาย'
         : 'ไม่ตรงกับเป้าหมาย'
       : 'ยังเปรียบเทียบไม่ได้'
-  return (
-    <section aria-labelledby="route-summary-heading" className="route-summary">
-      <div className="section-heading">
-        <h2 id="route-summary-heading">สถานะเส้นทาง</h2>
+  const targetName =
+    target === null &&
+    autoAvailable &&
+    auto.phase === 'off' &&
+    route?.available &&
+    !route.pending.present &&
+    route.autoPending?.present === false
+      ? 'ยังไม่มีเป้าหมาย'
+      : name(target)
+  const currentRoute = (
+    <Card className="prototype-card prototype-summary-card !shadow-none">
+      <div className="prototype-card-title">
+        <h3>
+          {onDetails ? (
+            <>
+              <ArrowLeftRight aria-hidden="true" /> เส้นทางปัจจุบัน
+            </>
+          ) : (
+            'สถานะเส้นทาง'
+          )}
+        </h3>
+        {onDetails && <span className="prototype-badge">{comparison}</span>}
+      </div>
+      {!onDetails && (
+        <p className="mb-3 text-xs text-[var(--ink-3)]">แยกผลที่รายงานกับเป้าหมายที่ตั้งไว้</p>
+      )}
+      <div className="prototype-line">
+        <span>Default route ของ Windows</span>
+        <strong>{name(winner)}</strong>
+      </div>
+      <div className="prototype-line">
+        <span>เป้าหมาย TwinEther</span>
+        <strong>{targetName}</strong>
+      </div>
+      {!onDetails && (
+        <div className="prototype-line">
+          <span>ผลเปรียบเทียบ</span>
+          <strong>{comparison}</strong>
+        </div>
+      )}
+      <div className="prototype-summary-foot">
+        <span>ปลายทางอื่นอาจใช้ route ต่างกัน</span>
         {onDetails && (
           <button type="button" className="text-link" onClick={onDetails}>
-            ดูหน้าเส้นทาง
+            ดูเส้นทาง →
           </button>
         )}
       </div>
-      <Card className="route-summary-card">
-        <p>Windows เลือก: {name(winner)}</p>
-        <p>เป้าหมาย: {name(target)}</p>
-        <p>
-          <strong>{comparison}</strong>
-        </p>
-        <p>Auto Failover: {autoAvailable ? phases[auto.phase] : 'อ่านสถานะไม่ได้'}</p>
-        {autoAvailable && auto.reason && <p>{autoReasonText(auto.reason)}</p>}
-        {autoAvailable && auto.cooldownRemainingMs > 0 && (
-          <p>รอก่อนสลับอีกครั้ง: {Math.ceil(auto.cooldownRemainingMs / 1000)} วินาที</p>
-        )}
-        {autoAvailable && auto.preferredId && <p>เส้นหลักที่ต้องการ: {name(auto.preferredId)}</p>}
-        {autoAvailable && auto.backupId && <p>เส้นสำรอง: {name(auto.backupId)}</p>}
-        <p className="muted small">
-          เส้นทางที่แสดงเป็น default route ที่ Windows รายงาน
-          ไม่รับประกันทุกปลายทางหรือการเชื่อมต่อเดิม
-        </p>
-      </Card>
+    </Card>
+  )
+  return (
+    <section
+      aria-labelledby="route-summary-heading"
+      className={onDetails ? 'route-summary' : undefined}
+    >
+      {onDetails ? (
+        <>
+          <div className="section-heading">
+            <h2 id="route-summary-heading">เส้นทางและการสลับ</h2>
+          </div>
+          <div className="prototype-summary">
+            {currentRoute}
+            <Card className="prototype-card prototype-summary-card !shadow-none">
+              <div className="prototype-card-title">
+                <h3>
+                  <ArrowLeftRight aria-hidden="true" /> Auto failover
+                </h3>
+                <span className="prototype-badge">
+                  {autoAvailable ? phases[auto.phase] : 'อ่านสถานะไม่ได้'}
+                </span>
+              </div>
+              <div className="prototype-line">
+                <span>เส้นสำรอง</span>
+                <strong>{autoAvailable ? name(auto.backupId) : 'ยังไม่ทราบ'}</strong>
+              </div>
+              <div className="prototype-line">
+                <span>การควบคุม</span>
+                <strong>
+                  {autoAvailable && auto.reason
+                    ? autoReasonText(auto.reason)
+                    : autoAvailable
+                      ? phases[auto.phase]
+                      : 'ยังไม่ทราบ'}
+                </strong>
+              </div>
+              <div className="prototype-summary-foot">
+                <span>ตั้งค่าและประวัติการสลับ</span>
+                <button type="button" className="text-link" onClick={onDetails}>
+                  ดูรายละเอียด →
+                </button>
+              </div>
+            </Card>
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 id="route-summary-heading" className="sr-only">
+            สถานะเส้นทาง
+          </h2>
+          {currentRoute}
+        </>
+      )}
     </section>
   )
 }

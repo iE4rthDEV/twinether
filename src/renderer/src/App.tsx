@@ -1,28 +1,22 @@
 import { useEffect, useState, type JSX } from 'react'
-import { Activity, Cable, History, Layers3, Route, RotateCw, Settings } from 'lucide-react'
+import { ArrowLeftRight, ChartNoAxesCombined, History, House, Settings } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import type { BackendStatus } from '../../shared/backend'
-import { Button } from './components/ui/button'
 import { TooltipProvider } from './components/ui/tooltip'
 import { NetworkAdapters, type WorkspaceSection } from './components/network-adapters'
 import { ThemeSwitch } from './components/theme-switch'
-import { DetailChoice, Onboarding, PairChoice } from './components/ui-preferences'
+import { Onboarding, PairChoice } from './components/ui-preferences'
+import { Card } from './components/ui/card'
+import { Button } from './components/ui/button'
 import { usePreferenceAdapters } from './components/use-preference-adapters'
 import { readUiPreferences, saveUiPreferences, type UiPreferences } from './lib/ui-preferences'
 import { saveTheme, type Theme } from './lib/theme'
-
-const labels: Record<BackendStatus, string> = {
-  starting: 'กำลังเริ่มต้น',
-  ready: 'พร้อมทำงาน',
-  unavailable: 'ไม่พร้อมใช้งาน'
-}
 
 function App(): JSX.Element {
   const [section, setSection] = useState<WorkspaceSection>(() =>
     new URLSearchParams(window.location.search).get('view') === 'portal' ? 'adapters' : 'overview'
   )
   const [status, setStatus] = useState<BackendStatus>('starting')
-  const [workspaceAvailable, setWorkspaceAvailable] = useState(false)
   const [workspaceVersion, setWorkspaceVersion] = useState(0)
   const [restarting, setRestarting] = useState(false)
   const [error, setError] = useState(false)
@@ -37,6 +31,7 @@ function App(): JSX.Element {
   }
   const [initialPreferences] = useState(readUiPreferences)
   const [preferences, setPreferences] = useState(initialPreferences.preferences)
+  const [showOnboarding, setShowOnboarding] = useState(false)
   const [preferenceError, setPreferenceError] = useState(initialPreferences.error)
   const preferenceAdapters = usePreferenceAdapters(status)
 
@@ -51,19 +46,19 @@ function App(): JSX.Element {
     let receivedUpdate = false
     const unsubscribe = window.backend.onBackendStatusChanged((next) => {
       receivedUpdate = true
-      if (next === 'ready') setWorkspaceAvailable(true)
       setStatus(next)
     })
     void window.backend
       .getBackendStatus()
       .then((current) => {
         if (active && !receivedUpdate) {
-          if (current === 'ready') setWorkspaceAvailable(true)
           setStatus(current)
         }
       })
       .catch(() => {
-        if (active && !receivedUpdate) setStatus('unavailable')
+        if (active && !receivedUpdate) {
+          setStatus('unavailable')
+        }
       })
     return () => {
       active = false
@@ -99,7 +94,7 @@ function App(): JSX.Element {
         <a className="skip-link" href="#workspace-content">
           ข้ามไปเนื้อหาหลัก
         </a>
-        <div className="app-shell" inert={!preferences.completed}>
+        <div className="app-shell" inert={!preferences.completed || showOnboarding}>
           <aside className="sidebar" aria-label="แถบเครื่องมือ">
             <button
               type="button"
@@ -107,11 +102,9 @@ function App(): JSX.Element {
               className="brand"
               aria-label="TwinEther ภาพรวม"
             >
-              <span className="brand-mark">
-                <Cable aria-hidden />
-              </span>
-              <span className="brand-name">TwinEther</span>
+              T
             </button>
+            <div className="rail-separator" aria-hidden="true" />
             <nav className="navigation" aria-label="ไปยังส่วนต่าง ๆ">
               <button
                 type="button"
@@ -119,7 +112,7 @@ function App(): JSX.Element {
                 onClick={() => navigate('overview')}
               >
                 <span className="nav-icon">
-                  <Activity aria-hidden />
+                  <House aria-hidden />
                 </span>
                 <span>ภาพรวม</span>
               </button>
@@ -129,7 +122,7 @@ function App(): JSX.Element {
                 onClick={() => navigate('routing')}
               >
                 <span className="nav-icon">
-                  <Route aria-hidden />
+                  <ArrowLeftRight aria-hidden />
                 </span>
                 <span>เส้นทาง</span>
               </button>
@@ -139,52 +132,22 @@ function App(): JSX.Element {
                 onClick={() => navigate('adapters')}
               >
                 <span className="nav-icon">
-                  <Layers3 aria-hidden />
+                  <ChartNoAxesCombined aria-hidden />
                 </span>
                 <span>วินิจฉัย</span>
               </button>
-              {status === 'ready' && (
-                <button
-                  type="button"
-                  aria-current={section === 'events' ? 'page' : undefined}
-                  onClick={() => navigate('events')}
-                >
-                  <span className="nav-icon">
-                    <History aria-hidden />
-                  </span>
-                  <span>เหตุการณ์</span>
-                </button>
-              )}
+              <button
+                type="button"
+                aria-current={section === 'events' ? 'page' : undefined}
+                onClick={() => navigate('events')}
+              >
+                <span className="nav-icon">
+                  <History aria-hidden />
+                </span>
+                <span>เหตุการณ์</span>
+              </button>
             </nav>
             <div className="sidebar-bottom">
-              <section className="agent-panel" aria-labelledby="agent-heading">
-                <div className="agent-title">
-                  <span className="agent-icon">
-                    <Activity aria-hidden />
-                  </span>
-                  <h2 id="agent-heading">Network agent</h2>
-                </div>
-                <p role="status" className={'agent-state state-' + status}>
-                  <span className="status-dot" />
-                  {labels[status]}
-                </p>
-                <Button
-                  variant="secondary"
-                  className="restart-button"
-                  title="เริ่ม Network agent ใหม่"
-                  aria-label="เริ่ม Network agent ใหม่"
-                  disabled={restarting || status === 'starting'}
-                  onClick={() => void restartBackend()}
-                >
-                  <RotateCw className={restarting ? 'spin' : ''} aria-hidden />
-                  <span>{restarting ? 'กำลังเริ่ม…' : 'เริ่มใหม่'}</span>
-                </Button>
-                {error && (
-                  <p role="alert" className="error-text small">
-                    เริ่ม Agent ใหม่ไม่สำเร็จ ลองอีกครั้ง
-                  </p>
-                )}
-              </section>
               <nav className="navigation settings-navigation" aria-label="การตั้งค่า">
                 <button
                   type="button"
@@ -207,14 +170,14 @@ function App(): JSX.Element {
                 </span>{' '}
                 <strong>
                   {section === 'overview'
-                    ? 'Network overview'
+                    ? 'ภาพรวม'
                     : section === 'settings'
-                      ? 'Settings'
+                      ? 'ตั้งค่า'
                       : section === 'events'
-                        ? 'Network events'
+                        ? 'เหตุการณ์'
                         : section === 'routing'
-                          ? 'Network routing'
-                          : 'Network diagnostics'}
+                          ? 'เส้นทาง'
+                          : 'วินิจฉัย'}
                 </strong>
               </span>
               <div className="topbar-actions">
@@ -222,73 +185,104 @@ function App(): JSX.Element {
               </div>
             </header>
             <main id="workspace-content" className="main-content" tabIndex={-1}>
-              {(workspaceAvailable || section === 'routing' || section === 'adapters') && (
-                <div
-                  hidden={
-                    section === 'settings' ||
-                    (status !== 'ready' && section !== 'routing' && section !== 'adapters')
-                  }
-                >
-                  <NetworkAdapters
-                    key={workspaceVersion}
-                    section={section}
-                    onNavigate={navigate}
-                    preferences={preferences}
-                    backendReady={status === 'ready'}
-                  />
-                </div>
-              )}
-              {status !== 'ready' &&
-              section !== 'settings' &&
-              section !== 'routing' &&
-              section !== 'adapters' ? (
-                <section
-                  className="connection-state surface-card"
-                  aria-busy={status === 'starting'}
-                >
-                  <span className="empty-icon">
-                    <Cable aria-hidden />
-                  </span>
-                  <h1>
-                    {status === 'starting'
-                      ? 'กำลังเตรียมเครือข่ายของคุณ'
-                      : 'ยังเชื่อมต่อ Agent ไม่ได้'}
-                  </h1>
-                  <p className="muted">
-                    {status === 'starting'
-                      ? 'รอสักครู่ กำลังเชื่อมต่อกับตัวอ่านข้อมูลเครือข่าย'
-                      : 'ลองกด “เริ่ม Agent ใหม่” เพื่อเชื่อมต่ออีกครั้ง'}
-                  </p>
-                </section>
-              ) : null}
+              <div hidden={section === 'settings'}>
+                <NetworkAdapters
+                  key={workspaceVersion}
+                  section={section}
+                  onNavigate={navigate}
+                  preferences={preferences}
+                  backendReady={status === 'ready'}
+                  onboardingOpen={!preferences.completed || showOnboarding}
+                  agentStatus={status}
+                  restarting={restarting}
+                  restartError={error}
+                  onRestart={() => void restartBackend()}
+                />
+              </div>
               {section === 'settings' && (
-                <section className="settings-page" aria-labelledby="settings-title">
-                  <h1 id="settings-title">ตั้งค่า</h1>
-                  <p className="muted">
-                    เปลี่ยนธีมได้จากปุ่มโหมดมืดที่มุมขวาบน โดยไม่หยุดการติดตาม
-                  </p>
-                  <div className="settings-theme">
-                    <span>โหมดมืด</span>
-                    <ThemeSwitch
-                      theme={theme}
-                      saved={themeSaved}
-                      onToggle={toggleTheme}
-                      label="โหมดมืดในตั้งค่า"
-                    />
+                <section aria-labelledby="settings-title">
+                  <div className="page-heading">
+                    <div>
+                      <p className="eyebrow">PREFERENCES</p>
+                      <h1 id="settings-title">ตั้งค่า</h1>
+                      <p className="muted">ปรับรูปแบบการแสดงผลและคู่เครือข่ายที่ต้องการดู</p>
+                    </div>
                   </div>
-                  <DetailChoice
-                    value={preferences.detail}
-                    onChange={(detail) => updatePreferences({ ...preferences, detail })}
-                  />
-                  <h2>คู่เครือข่ายที่แสดง</h2>
-                  {preferenceAdapters.failed && (
-                    <p role="status">อ่านรายการการ์ดไม่ได้ ลองเริ่ม Agent ใหม่</p>
-                  )}
-                  <PairChoice
-                    preferences={preferences}
-                    adapters={preferenceAdapters.adapters}
-                    onChange={updatePreferences}
-                  />
+                  <div className="grid grid-cols-1 gap-4 min-[851px]:grid-cols-[minmax(0,1.5fr)_minmax(260px,1fr)]">
+                    <div className="grid gap-4">
+                      <Card className="prototype-card px-[22px] py-[21px]">
+                        <h2 className="text-base font-bold">การแสดงผล</h2>
+                        <p className="mb-4 mt-[5px] text-xs leading-[1.7] text-[var(--ink-3)]">
+                          เลือกมุมมองที่ใช้งานสะดวก
+                        </p>
+                        <label className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] py-4">
+                          <span>
+                            ธีม
+                            <small className="mt-1 block text-xs leading-[normal] text-[var(--ink-3)]">
+                              เลือกโหมดสว่างหรือมืด
+                            </small>
+                          </span>
+                          <select
+                            aria-label="ธีม"
+                            value={theme}
+                            onChange={(event) => {
+                              if (event.target.value !== theme) toggleTheme()
+                            }}
+                            className="rounded-lg border border-[var(--line)] bg-[var(--raised)] px-3 py-2 text-sm"
+                          >
+                            <option value="dark">มืด</option>
+                            <option value="light">สว่าง</option>
+                          </select>
+                        </label>
+                        <label className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] py-4">
+                          <span>
+                            รายละเอียดหน้าภาพรวม
+                            <small className="mt-1 block text-xs leading-[normal] text-[var(--ink-3)]">
+                              แบบละเอียดแสดง latency และ packet loss เพิ่ม
+                            </small>
+                          </span>
+                          <select
+                            aria-label="รายละเอียดหน้าภาพรวม"
+                            value={preferences.detail}
+                            onChange={(event) =>
+                              updatePreferences({
+                                ...preferences,
+                                detail: event.target.value === 'detailed' ? 'detailed' : 'summary'
+                              })
+                            }
+                            className="rounded-lg border border-[var(--line)] bg-[var(--raised)] px-3 py-2 text-sm"
+                          >
+                            <option value="summary">แบบสรุป</option>
+                            <option value="detailed">แบบละเอียด</option>
+                          </select>
+                        </label>
+                      </Card>
+                      <Card className="prototype-card px-[22px] py-[21px]">
+                        <h2 className="text-base font-bold">คู่เครือข่ายหลัก</h2>
+                        <p className="mb-4 mt-[5px] text-xs leading-[1.7] text-[var(--ink-3)]">
+                          เลือก adapter ที่แสดงคู่กันบน Dashboard
+                        </p>
+                        {preferenceAdapters.failed && (
+                          <p role="status">อ่านรายการการ์ดไม่ได้ ลองเริ่ม Agent ใหม่</p>
+                        )}
+                        <PairChoice
+                          settings
+                          preferences={preferences}
+                          adapters={preferenceAdapters.adapters}
+                          onChange={updatePreferences}
+                        />
+                      </Card>
+                    </div>
+                    <Card className="prototype-card px-[22px] py-[21px]">
+                      <h2 className="text-base font-bold">เกี่ยวกับ TwinEther</h2>
+                      <p className="my-3 text-sm text-[var(--ink-3)]">
+                        เลือกวิธีแสดงผลและคู่เครือข่ายใหม่ได้ทุกเมื่อ โดยไม่เปลี่ยนเส้นทางเครือข่าย
+                      </p>
+                      <Button variant="secondary" onClick={() => setShowOnboarding(true)}>
+                        ดูขั้นตอนเริ่มต้นอีกครั้ง
+                      </Button>
+                    </Card>
+                  </div>
                 </section>
               )}
               {preferenceError && (
@@ -296,23 +290,22 @@ function App(): JSX.Element {
                   บันทึกหรืออ่านการตั้งค่าไม่สำเร็จ ค่าอาจไม่อยู่หลังปิดแอป
                 </p>
               )}
-              <footer className="workspace-footer">
-                <span>
-                  TwinEther <span className="muted">/</span> Network workspace
-                </span>
-                <span>Two links. A little more clarity.</span>
-              </footer>
             </main>
           </div>
         </div>
-        {!preferences.completed && (
+        {(!preferences.completed || showOnboarding) && (
           <Onboarding
             preferences={preferences}
             adapters={preferenceAdapters.adapters}
             unavailable={status === 'unavailable' || preferenceAdapters.failed}
             onFinish={(next) => {
               updatePreferences(next)
-              requestAnimationFrame(() => document.getElementById('workspace-content')?.focus())
+              setShowOnboarding(false)
+              requestAnimationFrame(() => {
+                if (!document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+                  document.getElementById('workspace-content')?.focus()
+                }
+              })
             }}
           />
         )}

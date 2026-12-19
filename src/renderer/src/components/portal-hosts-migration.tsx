@@ -5,11 +5,15 @@ import { Button } from './ui/button'
 export function PortalHostsMigration({
   status,
   disabled,
-  canStart
+  canStart,
+  onStatusChange,
+  onBusyChange
 }: {
   status?: PortalDnsStatus
   disabled: boolean
   canStart: boolean
+  onStatusChange?: (info: { state: string; candidate?: string } | undefined) => void
+  onBusyChange: (busy: boolean) => void
 }): JSX.Element | null {
   const [info, setInfo] = useState<{ state: string; candidate?: string }>()
   const [busy, setBusy] = useState(false)
@@ -17,6 +21,10 @@ export function PortalHostsMigration({
   const [confirming, setConfirming] = useState(false)
   const revision = useRef(0)
   const changingStatus = useRef(false)
+
+  useEffect(() => {
+    if (info) onStatusChange?.(info)
+  }, [info, onStatusChange])
 
   useEffect(() => {
     if (!window.backend.getPortalHostsStatus) return
@@ -42,9 +50,11 @@ export function PortalHostsMigration({
   }, [])
 
   async function run(action: () => Promise<string>): Promise<void> {
+    if (changingStatus.current || disabled) return
     revision.current++
     changingStatus.current = true
     setBusy(true)
+    onBusyChange(true)
     setMessage('')
     try {
       const result = await action()
@@ -72,6 +82,7 @@ export function PortalHostsMigration({
       revision.current++
       changingStatus.current = false
       setBusy(false)
+      onBusyChange(false)
     }
   }
 

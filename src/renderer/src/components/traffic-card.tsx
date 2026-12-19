@@ -1,46 +1,65 @@
 import { useId, type JSX } from 'react'
-import {
-  CartesianGrid,
-  Area,
-  AreaChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis
-} from 'recharts'
-import { Activity, ArrowDown, ArrowUp, Clock3 } from 'lucide-react'
+import { Cable, Wifi } from 'lucide-react'
+import { Line, LineChart, ResponsiveContainer, XAxis } from 'recharts'
 import type {
-  GatewayHealth,
   DnsHealth,
+  GatewayHealth,
   InternetHealth,
-  CaptivePortalHealth,
   NetworkInterface
 } from '../../../shared/backend'
 import type { PacketLoss } from '../lib/packet-loss'
-import { DiagnosticsStatus } from './diagnostics-status'
-import { AdapterStatus } from './adapter-status'
-import { GatewayStatus } from './gateway-status'
-import { InternetStatus } from './internet-status'
-import { Badge } from './ui/badge'
-import { Card } from './ui/card'
-import { WINDOW_MS, type TrafficPoint } from '../lib/traffic-history'
+import type { TrafficPoint } from '../lib/traffic-history'
 import { formatRate } from '../lib/format-rate'
+import { Card } from './ui/card'
 import {
-  healthIsStale,
-  GATEWAY_MAX_AGE_MS,
   DNS_MAX_AGE_MS,
+  GATEWAY_MAX_AGE_MS,
   INTERNET_MAX_AGE_MS,
-  PORTAL_MAX_AGE_MS
+  healthIsStale
 } from '../lib/health-freshness'
 
-const statuses = {
-  sampling: 'รอข้อมูล',
-  live: 'กำลังรับข้อมูล',
-  offline: 'การ์ดออฟไลน์',
-  unavailable: 'อ่านข้อมูลไม่ได้'
+const linkLabels: Record<NetworkInterface['status'], string> = {
+  connected: 'เชื่อมต่อแล้ว',
+  disconnected: 'ไม่ได้เชื่อมต่อ',
+  disabled: 'ปิดใช้งาน',
+  unknown: 'ไม่ทราบสถานะ'
 }
+const gatewayLabels: Record<GatewayHealth['status'], string> = {
+  unknown: 'ยังไม่ทราบ',
+  reachable: 'ตอบสนอง',
+  no_reply: 'ไม่ตอบ ping',
+  unreachable: 'เข้าถึงไม่ได้',
+  disconnected: 'ออฟไลน์',
+  no_ipv4: 'ไม่มี IPv4',
+  no_gateway: 'ไม่มี Gateway',
+  unsupported: 'ไม่รองรับ',
+  error: 'ตรวจไม่ได้'
+}
+const dnsLabels: Record<DnsHealth['status'], string> = {
+  unknown: 'ยังไม่ทราบ',
+  reachable: 'DNS OK',
+  no_reply: 'ไม่ตอบ DNS',
+  resolution_failed: 'Resolve ไม่สำเร็จ',
+  truncated: 'คำตอบถูกตัด',
+  disconnected: 'ออฟไลน์',
+  no_ipv4: 'ไม่มี IPv4',
+  no_dns: 'ไม่มี DNS',
+  unsupported: 'ไม่รองรับ',
+  error: 'ตรวจไม่ได้'
+}
+const internetLabels: Record<InternetHealth['status'], string> = {
+  ok: 'ตรวจผ่าน',
+  unknown: 'ยังไม่ทราบ',
+  timeout: 'หมดเวลา',
+  probe_failed: 'ตรวจไม่สำเร็จ',
+  disconnected: 'ออฟไลน์',
+  unsupported: 'ไม่รองรับ'
+}
+
 export function TrafficCard({
+  type,
   name,
+  unavailableLabel,
   linkStatus,
   points,
   active,
@@ -51,11 +70,12 @@ export function TrafficCard({
   dnsHealth,
   internetHealth,
   packetLoss,
-  captivePortal,
   detailed,
   onDetails
 }: {
+  type: 'wifi' | 'ethernet'
   name: string
+  unavailableLabel?: string
   linkStatus: NetworkInterface['status']
   points: TrafficPoint[]
   active: boolean
@@ -66,213 +86,168 @@ export function TrafficCard({
   dnsHealth?: DnsHealth
   internetHealth?: InternetHealth
   packetLoss?: PacketLoss
-  captivePortal?: CaptivePortalHealth
   detailed: boolean
   onDetails: () => void
 }): JSX.Element {
-  const gradientId = useId().replace(/:/g, '')
-  const gatewayStale = healthIsStale(gatewayHealth, now, GATEWAY_MAX_AGE_MS)
-  const dnsStale = healthIsStale(dnsHealth, now, DNS_MAX_AGE_MS)
-  const internetStale = healthIsStale(internetHealth, now, INTERNET_MAX_AGE_MS)
-  const portalStale = healthIsStale(captivePortal, now, PORTAL_MAX_AGE_MS)
-  const idleLabel = monitoring ? 'ไม่ได้ติดตามการ์ดนี้' : 'เริ่มติดตามเพื่อตรวจ'
-  const latest = stale ? undefined : points.at(-1)
-  const elapsedMs = latest?.elapsedMs ?? 0
-  const hasRates =
-    !stale && points.some((point) => point.downloadMbps != null || point.uploadMbps != null)
+  const labelId = useId()
+  const latest = active && !stale ? points.at(-1) : undefined
+  const recent = latest
+    ? points.filter((point) => point.elapsedMs >= latest.elapsedMs - 60_000)
+    : []
+  const gatewayOld = active && healthIsStale(gatewayHealth, now, GATEWAY_MAX_AGE_MS)
+  const dnsOld = active && healthIsStale(dnsHealth, now, DNS_MAX_AGE_MS)
+  const internetOld = active && healthIsStale(internetHealth, now, INTERNET_MAX_AGE_MS)
+  const gateway = !active
+    ? 'ยังไม่ทราบ'
+    : gatewayOld
+      ? 'ข้อมูลเก่า'
+      : gatewayHealth
+        ? gatewayLabels[gatewayHealth.status]
+        : 'ยังไม่ทราบ'
+  const dns = !active
+    ? 'ยังไม่ทราบ'
+    : dnsOld
+      ? 'ข้อมูลเก่า'
+      : dnsHealth
+        ? dnsLabels[dnsHealth.status]
+        : 'ยังไม่ทราบ'
+  const internet = !active
+    ? 'ยังไม่ทราบ'
+    : internetOld
+      ? 'ข้อมูลเก่า'
+      : internetHealth
+        ? internetLabels[internetHealth.status]
+        : 'ยังไม่ทราบ'
+  const Icon = type === 'wifi' ? Wifi : Cable
   return (
-    <Card className="traffic-card">
-      <div className="traffic-card-heading">
-        <div>
-          <span className="mini-label">TRAFFIC MONITOR</span>
-          <h3>{name}</h3>
+    <Card
+      className="prototype-card prototype-network traffic-card !shadow-none"
+      aria-labelledby={labelId}
+    >
+      <div className="prototype-network-head">
+        <div className="prototype-network-identity">
+          <span className="prototype-network-icon">
+            <Icon aria-hidden="true" />
+          </span>
+          <div>
+            <h2 id={labelId}>{type === 'wifi' ? 'Wi-Fi' : 'Ethernet'}</h2>
+            <small>{unavailableLabel ?? `${name} · คู่หลัก`}</small>
+          </div>
         </div>
-        <Badge
-          className={
-            'traffic-state ' +
-            (stale ? 'traffic-stale' : active ? 'traffic-' + (latest?.state ?? 'sampling') : '')
-          }
-        >
+        <span className={'prototype-badge ' + (linkStatus === 'connected' ? 'good' : 'muted')}>
           <span className="status-dot" />
-          {stale
-            ? 'ข้อมูล traffic เก่า'
-            : active
-              ? statuses[latest?.state ?? 'sampling']
-              : monitoring
-                ? 'ไม่ได้ติดตามการ์ดนี้'
-                : 'หยุดอยู่'}
-        </Badge>
+          {unavailableLabel ? 'ยังตรวจไม่ได้' : linkLabels[linkStatus]}
+        </span>
       </div>
-      <p className="traffic-link-status">
-        สถานะการเชื่อมต่อ: <AdapterStatus status={linkStatus} />
-      </p>
-      <div className="health-bento" role="group" aria-label={'Network Health ของ ' + name}>
-        <GatewayStatus
-          idleLabel={idleLabel}
-          active={active}
-          health={gatewayHealth}
-          dnsHealth={dnsHealth}
-          showLatency={detailed}
-          gatewayStale={gatewayStale}
-          dnsStale={dnsStale}
-        />
-        <InternetStatus
-          active={active}
-          health={internetHealth}
-          showLatency={detailed}
-          idleLabel={idleLabel}
-          stale={internetStale}
-        />
-      </div>
-      {detailed && (
-        <DiagnosticsStatus
-          active={active}
-          packetLoss={packetLoss}
-          captivePortal={captivePortal}
-          idleLabel={idleLabel}
-          packetLossStale={gatewayStale}
-          portalStale={portalStale}
-        />
-      )}
-      <button
-        type="button"
-        className="text-link"
-        onClick={onDetails}
-        aria-label={'ดูรายละเอียด ' + name}
-      >
-        ดูรายละเอียดการ์ด
-      </button>
-      <dl className="traffic-rates">
+      <div className="prototype-throughput">
         <div>
-          <dt>
-            <ArrowDown aria-hidden />
-            ดาวน์โหลด
-          </dt>
-          <dd data-rate="download">
+          <div className="prototype-metric-name">↓ ดาวน์โหลด</div>
+          <div className="prototype-metric-number" data-rate="download">
             {formatRate(latest?.downloadMbps)}
             <span>Mbps</span>
-          </dd>
+          </div>
         </div>
         <div>
-          <dt>
-            <ArrowUp aria-hidden />
-            อัปโหลด
-          </dt>
-          <dd data-rate="upload">
+          <div className="prototype-metric-name">↑ อัปโหลด</div>
+          <div className="prototype-metric-number" data-rate="upload">
             {formatRate(latest?.uploadMbps)}
             <span>Mbps</span>
-          </dd>
+          </div>
         </div>
-      </dl>
-      <figure className="chart-figure" aria-label={'ประวัติความเร็ว 5 นาทีของ ' + name}>
-        <div className="chart-container">
+      </div>
+      <div
+        className="prototype-chart"
+        role="img"
+        aria-label={latest ? 'ประวัติ traffic 60 วินาทีของ ' + name : 'ไม่มีข้อมูล traffic'}
+      >
+        {latest && (
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <AreaChart
-              data={stale ? [] : points}
-              margin={{ top: 12, right: 6, bottom: 0, left: 0 }}
-            >
-              <defs>
-                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--brand)" stopOpacity={0.16} />
-                  <stop offset="100%" stopColor="var(--brand)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid stroke="var(--line)" strokeDasharray="3 5" vertical={false} />
+            <LineChart data={recent}>
               <XAxis
                 dataKey="elapsedMs"
                 type="number"
-                domain={[elapsedMs - WINDOW_MS, elapsedMs]}
-                ticks={[elapsedMs - WINDOW_MS, elapsedMs - WINDOW_MS / 2, elapsedMs]}
-                tickFormatter={(time: number) =>
-                  time === elapsedMs ? 'ตอนนี้' : '-' + (elapsedMs - time) / 60_000 + 'm'
-                }
+                domain={[latest.elapsedMs - 60_000, latest.elapsedMs]}
                 allowDataOverflow
-                tick={{ fontSize: 12, fill: 'var(--ink-3)' }}
-                axisLine={false}
-                tickLine={false}
-                tickMargin={10}
+                hide
               />
-              <YAxis
-                domain={[0, 'auto']}
-                allowDecimals
-                width={64}
-                tick={{ fontSize: 12, fill: 'var(--ink-3)' }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                labelFormatter={(time) =>
-                  Math.round((elapsedMs - Number(time)) / 1000) + ' วินาทีก่อน'
-                }
-                formatter={(value) =>
-                  typeof value === 'number' ? formatRate(value) + ' Mbps' : '—'
-                }
-                contentStyle={{
-                  background: 'var(--solid)',
-                  borderColor: 'var(--line)',
-                  color: 'var(--ink)',
-                  borderRadius: 12,
-                  fontSize: 14
-                }}
-                labelStyle={{ color: 'var(--ink-2)' }}
-              />
-              <Area
-                name="ดาวน์โหลด"
-                type="linear"
+              <Line
                 dataKey="downloadMbps"
-                stroke="var(--brand)"
-                fill={'url(#' + gradientId + ')'}
+                stroke="var(--action)"
                 strokeWidth={2}
                 dot={false}
                 isAnimationActive={false}
+                connectNulls={false}
               />
-              <Area
-                name="อัปโหลด"
-                type="linear"
+              <Line
                 dataKey="uploadMbps"
-                stroke="var(--upload)"
-                fill="transparent"
-                strokeDasharray="5 4"
-                strokeWidth={2}
+                stroke="var(--ink-2)"
+                strokeDasharray="4 4"
+                strokeWidth={1.5}
                 dot={false}
                 isAnimationActive={false}
+                connectNulls={false}
               />
-            </AreaChart>
+            </LineChart>
           </ResponsiveContainer>
-          {!hasRates && (
-            <div className="chart-placeholder">
-              <Activity aria-hidden />
-              <span>
-                {stale
-                  ? 'ข้อมูล traffic เก่า รอข้อมูลใหม่'
-                  : !active
-                    ? 'กราฟจะแสดงเมื่อเริ่มติดตาม'
-                    : latest?.state === 'offline'
-                      ? 'การ์ดไม่ได้เชื่อมต่อ'
-                      : latest?.state === 'unavailable'
-                        ? 'ไม่สามารถอ่านข้อมูลจากการ์ดนี้ได้'
-                        : 'กำลังรอข้อมูลจากการ์ด…'}
-              </span>
-            </div>
-          )}
+        )}
+      </div>
+      <div className="prototype-chart-labels">
+        <span>60 วินาทีที่แล้ว</span>
+        <span>ตอนนี้</span>
+      </div>
+      <div className="prototype-chart-labels">
+        <span>━ ดาวน์โหลด &nbsp; ┄ อัปโหลด</span>
+        <button
+          type="button"
+          className="text-link !p-0 !text-xs"
+          aria-label={unavailableLabel ? `ไปตั้งค่า ${name}` : 'ดูรายละเอียด ' + name}
+          onClick={onDetails}
+        >
+          {unavailableLabel ? 'ไปตั้งค่า →' : 'ดูรายละเอียด →'}
+        </button>
+      </div>
+      {stale && (
+        <p role="status" className="prototype-data-note">
+          ข้อมูล traffic เก่า
+        </p>
+      )}
+      {!active && monitoring && <p className="prototype-data-note">ไม่ได้ติดตามการ์ดนี้</p>}
+      <div className="prototype-health" role="group" aria-label={'Network Health ของ ' + name}>
+        <span data-health="gateway">
+          Gateway <strong>{gateway}</strong>
+        </span>
+        <span data-health="dns">
+          DNS <strong>{dns}</strong>
+        </span>
+        <span data-health="internet">
+          Internet <strong>{internet}</strong>
+        </span>
+      </div>
+      {detailed && (
+        <div className="prototype-details">
+          <div>
+            HTTPS latency
+            <strong>
+              {active &&
+              !internetOld &&
+              internetHealth?.status === 'ok' &&
+              internetHealth.httpsLatencyMs != null
+                ? `${internetHealth.httpsLatencyMs} ms`
+                : '—'}
+            </strong>
+          </div>
+          <div className="packet-loss-health">
+            Gateway packet loss
+            <strong>
+              {gatewayOld
+                ? 'ข้อมูลเก่า'
+                : active && packetLoss?.percent != null
+                  ? `${packetLoss.percent.toLocaleString('th-TH', { maximumFractionDigits: 1 })}%`
+                  : 'Unknown'}
+            </strong>
+          </div>
         </div>
-        <figcaption>
-          <span>
-            <Clock3 aria-hidden />
-            ย้อนหลัง 5 นาที
-          </span>
-          <span className="chart-legend">
-            <span>
-              <i className="legend-download" />
-              ดาวน์โหลด
-            </span>
-            <span>
-              <i className="legend-upload" />
-              อัปโหลด
-            </span>
-          </span>
-        </figcaption>
-      </figure>
+      )}
     </Card>
   )
 }

@@ -1,7 +1,6 @@
-import type { JSX } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine, History, Router, Globe2 } from 'lucide-react'
-import { EVENT_LOG_LIMIT, type NetworkEvent } from '../lib/network-events'
-import { Badge } from './ui/badge'
+import { useState, type JSX } from 'react'
+import { Clock3 } from 'lucide-react'
+import type { NetworkEvent } from '../lib/network-events'
 import { Card } from './ui/card'
 
 const timeFormat = new Intl.DateTimeFormat('th-TH', {
@@ -9,14 +8,6 @@ const timeFormat = new Intl.DateTimeFormat('th-TH', {
   minute: '2-digit',
   second: '2-digit'
 })
-const labels = {
-  connected: 'Connected',
-  disconnected: 'Disconnected',
-  gateway_lost: 'Gateway Lost',
-  gateway_restored: 'Gateway Restored',
-  internet_lost: 'Internet Probe Failed',
-  internet_restored: 'Internet Probe Restored'
-}
 
 export function EventLog({
   events,
@@ -25,82 +16,78 @@ export function EventLog({
   events: readonly NetworkEvent[]
   active: boolean
 }): JSX.Element {
+  const [filter, setFilter] = useState('all')
+  const visibleEvents = [...events].reverse().filter((event) => {
+    const connection = event.type === 'connected' || event.type === 'disconnected'
+    return filter === 'all' || (filter === 'connection' ? connection : !connection)
+  })
   return (
-    <section aria-labelledby="event-log-heading">
-      <div className="section-heading">
-        <div>
-          <div className="section-title">
-            <History aria-hidden />
-            <h2 id="event-log-heading">ประวัติเหตุการณ์</h2>
-            <Badge>
-              {events.length} / {EVENT_LOG_LIMIT}
-            </Badge>
-          </div>
-          <p className="muted small">
-            {active
-              ? 'กำลังบันทึกเฉพาะตอนสถานะเปลี่ยน'
-              : 'หยุดบันทึกแล้ว · เริ่มติดตามรอบใหม่เพื่อล้างประวัติ'}
-          </p>
-        </div>
-      </div>
-      <p className="info-banner event-log-hint">
-        เก็บ 500 รายการล่าสุดของการ์ดที่ติดตามในรอบนี้ · ปิดแอปแล้วประวัติหาย
-        <br />
-        ผล Internet Probe บอกสถานะของปลายทางที่ตรวจ ไม่ได้ยืนยันว่า Internet ทุกปลายทางเสีย
-      </p>
-      {events.length ? (
-        <Card className="event-log-card">
-          <ol className="event-log-list" aria-label="เหตุการณ์ล่าสุดก่อน">
-            {[...events].reverse().map((event) => {
-              const restored = event.type === 'connected' || event.type.endsWith('_restored')
-              const Icon = event.type.startsWith('gateway')
-                ? Router
-                : event.type.startsWith('internet')
-                  ? Globe2
-                  : restored
-                    ? ArrowUpFromLine
-                    : ArrowDownToLine
-              return (
-                <li
-                  key={event.id}
-                  className={'event-log-row ' + (restored ? 'event-restored' : 'event-lost')}
-                >
-                  <span className="event-log-icon">
-                    <Icon aria-hidden />
-                  </span>
-                  <div className="event-log-details">
-                    <div className="event-log-title">
-                      <strong>{event.interfaceName}</strong>
-                      <span>{labels[event.type]}</span>
-                    </div>
-                    <p className="muted small">{event.message}</p>
-                  </div>
-                  <time
-                    dateTime={event.timestamp}
-                    title={new Date(event.timestamp).toLocaleString('th-TH')}
-                  >
-                    {timeFormat.format(new Date(event.timestamp))}
-                  </time>
-                </li>
-              )
-            })}
-          </ol>
-        </Card>
-      ) : (
-        <div className="empty-traffic">
-          <span className="empty-icon">
-            <History aria-hidden />
-          </span>
+    <Card className="prototype-card px-[22px] py-[21px]">
+      <section aria-labelledby="event-log-heading">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h3>ยังไม่มีเหตุการณ์ในรอบนี้</h3>
-            <p className="muted small">
-              {active
-                ? 'สถานะแรกเป็นค่าเริ่มต้น เมื่อการเชื่อมต่อหรือผลตรวจเปลี่ยนจะบันทึกที่นี่'
-                : 'เริ่มติดตามจากหน้าภาพรวม เพื่อบันทึกเหตุการณ์ของการ์ดที่เลือก'}
+            <h2 id="event-log-heading" className="text-base font-bold">
+              เหตุการณ์ล่าสุด
+            </h2>
+            <p className="muted text-xs">
+              เรียงจากใหม่ไปเก่า · {active ? 'กำลังติดตาม' : 'หยุดติดตาม'}
             </p>
           </div>
+          <label className="flex items-center gap-2 text-sm text-[var(--ink-3)]">
+            ประเภท
+            <select
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              className="rounded-lg border border-[var(--line)] bg-[var(--solid)] px-3 py-2 text-[var(--ink)]"
+            >
+              <option value="all">ทั้งหมด</option>
+              <option value="connection">การเชื่อมต่อ</option>
+              <option value="probe">การตรวจ</option>
+            </select>
+          </label>
         </div>
-      )}
-    </section>
+        {visibleEvents.length ? (
+          <ol className="mt-4 list-none p-0" aria-label="เหตุการณ์ล่าสุดก่อน">
+            {visibleEvents.map((event) => (
+              <li
+                key={event.id}
+                data-event-row
+                className="flex items-center gap-3 border-t border-[var(--line)] py-[18px]"
+              >
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--tint)] text-[var(--brand)]">
+                  <Clock3 aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <strong className="block text-sm">
+                    {event.interfaceName} · {event.message}
+                  </strong>
+                  <span className="muted text-xs">
+                    {event.type === 'connected' || event.type === 'disconnected'
+                      ? 'การเชื่อมต่อ'
+                      : 'การตรวจ'}
+                  </span>
+                </div>
+                <time
+                  className="muted shrink-0 text-xs"
+                  dateTime={event.timestamp}
+                  title={new Date(event.timestamp).toLocaleString('th-TH')}
+                >
+                  {timeFormat.format(new Date(event.timestamp))}
+                </time>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="my-5 text-sm text-[var(--ink-3)]">
+            ยังไม่มีเหตุการณ์{events.length ? 'ประเภทนี้' : 'ในรอบนี้'}
+          </p>
+        )}
+        <p className="mt-4 border-t border-[var(--line)] pt-3 text-xs text-[var(--ink-3)]">
+          ประวัติเก็บเฉพาะ session · หยุดติดตามจะคงประวัติไว้ และเริ่ม session
+          ใหม่สำเร็จจะล้างประวัติเดิม · ปิดแอปหรือเริ่ม Agent ใหม่จะรีเซ็ต · ผล Internet probe
+          เป็นสถานะของปลายทางที่ตรวจ
+        </p>
+      </section>
+    </Card>
   )
 }

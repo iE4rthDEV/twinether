@@ -267,7 +267,12 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
   if (clock) await page.clock.install()
   await page.goto(`http://127.0.0.1:${server.address().port}`)
   await page.getByRole('button', { name: section, exact: true }).click()
-  await page.locator('.adapter-card').first().waitFor()
+  if (section === 'วินิจฉัย') {
+    await page.getByRole('tabpanel').waitFor()
+    await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
+  } else {
+    await page.locator('[data-route-choice]').first().waitFor()
+  }
   return { page, errors, context }
 }
 
@@ -277,6 +282,10 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
   try {
     {
       const { page, errors, context } = await open(browser, {}, 'วินิจฉัย')
+      assert.equal(await page.getByRole('dialog', { name: 'Portal DNS' }).isVisible(), true)
+      await page.keyboard.press('Escape')
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'portal-preview')
+      await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
       for (const [ssid, hostname] of [
         ['Dorm', 'portal.example'],
         ['Office', 'login.example']
@@ -284,7 +293,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
         await page.evaluate((name) => {
           window.portalFixture.ssid = name
         }, ssid)
-        await page.getByLabel(/^Wi-Fi/).selectOption('wifi')
+        await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
         await page.getByText(`SSID ${ssid} · AP`, { exact: false }).waitFor()
         if (ssid === 'Dorm') {
           const check = page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' })
@@ -396,9 +405,23 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       await page.getByRole('button', { name: 'เตรียมย้ายรายการ' }).click()
       assert.equal(await page.evaluate(() => window.portalFixture.hosts.state), 'candidate')
       await page.evaluate(() => {
-        window.portalFixture.hostsStartResult = 'UAC_TIMEOUT'
+        window.originalHostsStart = window.backend.startPortalHostsMigration
+        window.backend.startPortalHostsMigration = () => {
+          window.portalFixture.hostsStartCalls++
+          return new Promise((resolve) => {
+            window.resolveHostsStart = resolve
+          })
+        }
       })
       await page.getByRole('button', { name: 'ยืนยันย้ายรายการ (UAC)' }).click()
+      await page.waitForFunction(() => typeof window.resolveHostsStart === 'function')
+      await page.keyboard.press('Escape')
+      assert.equal(await page.getByRole('dialog', { name: 'Portal DNS' }).isVisible(), true)
+      assert.equal(await page.getByRole('button', { name: 'ปิด', exact: true }).count(), 0)
+      await page.evaluate(() => {
+        window.backend.startPortalHostsMigration = window.originalHostsStart
+        window.resolveHostsStart('UAC_TIMEOUT')
+      })
       await page.getByText('หมดเวลารอ UAC ตรวจสถานะล่าสุดก่อนทำต่อ', { exact: true }).waitFor()
       assert.equal(await page.evaluate(() => window.portalFixture.hosts.state), 'candidate')
       await page.evaluate(() => {
@@ -429,8 +452,10 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       await page.getByRole('button', { name: 'ยืนยันย้ายรายการ (UAC)' }).click()
       await page.getByRole('button', { name: 'ล็อกอินผ่านและยืนยัน (UAC)' }).waitFor()
       await page.getByText(/เมื่อ Helper ทำงานครั้งถัดไป/).waitFor({ timeout: 2000 })
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
       await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+      await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
       await page.getByRole('button', { name: 'ล็อกอินผ่านและยืนยัน (UAC)' }).waitFor()
       assert.equal(await page.evaluate(() => window.portalFixture.hostsStartCalls), 5)
       assert.equal(await page.evaluate(() => window.portalFixture.hostsRollbackCalls), 0)
@@ -439,23 +464,29 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       await page.evaluate(() => {
         window.portalFixture.hosts = { state: 'awaiting-login' }
       })
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
       await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+      await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
       await page.getByRole('button', { name: 'คืนรายการ hosts (UAC)' }).click()
       await page.getByText('คืนรายการ hosts ทดลองแล้ว', { exact: true }).waitFor()
       await page.evaluate(() => {
         window.portalFixture.hosts = { state: 'conflict' }
       })
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
       await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+      await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
       await page.getByText(/รายการทดลองซ้ำหรือรูปแบบเปลี่ยน/).waitFor()
       assert.equal(await page.getByRole('button', { name: 'เตรียมย้ายรายการ' }).count(), 0)
       await page.evaluate(() => {
         window.portalFixture.hosts = { state: 'rollback-failed' }
         window.portalFixture.hostsRollbackResult = 'PORTAL_CHANGE_FAILED'
       })
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
       await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+      await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
       await page.getByText('คืนรายการไม่ได้ ตรวจไฟล์ hosts ก่อนใช้ Portal ต่อ').waitFor()
       await page.getByRole('button', { name: 'คืนรายการ hosts (UAC)' }).click()
       await page.getByText('ย้ายรายการไม่สำเร็จ ตรวจสถานะก่อนลองใหม่').waitFor()
@@ -480,8 +511,10 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       await page.evaluate(() => {
         window.portalFixture.omitStatusTime = true
       })
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
       await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+      await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
       await page.getByText(/ตัวจัดการยังไม่ส่งสถานะล่าสุด อาจมีกฎค้าง/).waitFor({ timeout: 2000 })
       assert.deepEqual(errors, [])
       await context.close()
@@ -504,8 +537,10 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
           }
         ]
       })
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
       await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+      await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
       await page
         .getByText('ยังยืนยันสถานะเครือข่ายหรือกฎ Portal DNS ไม่ได้', { exact: true })
         .waitFor({ timeout: 2000 })
@@ -517,7 +552,10 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // A route poll started before a command cannot replace its authoritative readback.
     {
       const { page, errors, context } = await open(browser, {}, 'เส้นทาง', true)
-      await page.locator('.adapter-card', { hasText: 'Wi-Fi' }).locator('.route-badge').waitFor()
+      await page
+        .locator('[data-route-choice]', { hasText: 'Wi-Fi' })
+        .locator('[data-route-current]')
+        .waitFor()
       await page.evaluate(() => {
         window.fixture.deferNextRouteRead = true
       })
@@ -535,20 +573,27 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
           })
         }
       })
-      await page.getByRole('button', { name: 'ตั้ง Ethernet เป็นเส้นหลัก' }).click()
+      await page.getByRole('radio', { name: 'เลือก Ethernet เป็นเส้นหลัก' }).check()
+      await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).click()
       await page.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
-      await page.locator('.adapter-card', { hasText: 'Ethernet' }).locator('.route-badge').waitFor()
+      await page
+        .locator('[data-route-choice]', { hasText: 'Ethernet' })
+        .locator('[data-route-current]')
+        .waitFor()
       await page.evaluate(() => window.resolveOldRouteStatus())
       await page.clock.runFor(100)
       assert.equal(
         await page
-          .locator('.adapter-card', { hasText: 'Ethernet' })
-          .locator('.route-badge')
+          .locator('[data-route-choice]', { hasText: 'Ethernet' })
+          .locator('[data-route-current]')
           .count(),
         1
       )
       assert.equal(
-        await page.locator('.adapter-card', { hasText: 'Wi-Fi' }).locator('.route-badge').count(),
+        await page
+          .locator('[data-route-choice]', { hasText: 'Wi-Fi' })
+          .locator('[data-route-current]')
+          .count(),
         0
       )
       assert.deepEqual(errors, [])
@@ -558,7 +603,10 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // Overlapping background reads cannot replace a newer route snapshot.
     {
       const { page, errors, context } = await open(browser, {}, 'เส้นทาง', true)
-      await page.locator('.adapter-card', { hasText: 'Wi-Fi' }).locator('.route-badge').waitFor()
+      await page
+        .locator('[data-route-choice]', { hasText: 'Wi-Fi' })
+        .locator('[data-route-current]')
+        .waitFor()
       await page.evaluate(() => {
         window.fixture.deferNextRouteRead = true
       })
@@ -568,13 +616,16 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
         window.fixture.current = window.makeStatus('lan')
         window.triggerAutoRefresh()
       })
-      await page.locator('.adapter-card', { hasText: 'Ethernet' }).locator('.route-badge').waitFor()
+      await page
+        .locator('[data-route-choice]', { hasText: 'Ethernet' })
+        .locator('[data-route-current]')
+        .waitFor()
       await page.evaluate(() => window.resolveOldRouteStatus())
       await page.clock.runFor(100)
       assert.equal(
         await page
-          .locator('.adapter-card', { hasText: 'Ethernet' })
-          .locator('.route-badge')
+          .locator('[data-route-choice]', { hasText: 'Ethernet' })
+          .locator('[data-route-current]')
           .count(),
         1
       )
@@ -588,8 +639,10 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       await page.evaluate(() => {
         window.portalFixture.hosts = { state: 'candidate', candidate: 'login.example' }
       })
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
       await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+      await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
       await page.getByText(/พบรายการทดลองสำหรับ login.example/).waitFor()
       await page.evaluate(() => {
         window.portalFixture.deferNextStatus = true
@@ -672,8 +725,10 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
           }
         ]
       })
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
       await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+      await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
       await page.getByRole('button', { name: 'เตรียมย้ายรายการ' }).click()
       await page.evaluate(() => {
         window.portalFixture.failHostsStatus = true
@@ -694,7 +749,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // When the Agent disappears, old Wi-Fi observations are not current; hosts recovery remains available.
     {
       const { page, errors, context } = await open(browser, {}, 'วินิจฉัย')
-      await page.getByLabel(/^Wi-Fi/).selectOption('wifi')
+      await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
       await page.getByText('SSID Dorm · AP', { exact: false }).waitFor()
       await page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' }).click()
       await page.getByText('ตรวจพบสัญญาณว่าต้องล็อกอิน', { exact: true }).waitFor()
@@ -709,15 +764,17 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
         /ยังยืนยันไม่ได้/
       )
       await page.evaluate(() => window.emitAgentStatus('ready'))
-      await page.getByText('พร้อมทำงาน', { exact: true }).waitFor()
+      await page.getByText(/Agent ไม่พร้อม จึงยังตรวจการ์ดไม่ได้/).waitFor({ state: 'detached' })
       assert.equal(await page.getByText('SSID Dorm · AP', { exact: false }).count(), 0)
       assert.match(
         await page.getByLabel('ผลตรวจ Portal DNS').locator('dd').nth(2).innerText(),
         /ยังยืนยันไม่ได้/
       )
       await page.evaluate(() => window.emitAgentStatus('unavailable'))
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
       await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+      await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
       await page.getByRole('button', { name: 'คืนรายการ hosts (UAC)' }).waitFor()
       assert.deepEqual(errors, [])
       await context.close()
@@ -726,7 +783,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // An observation resolving after Agent loss cannot trigger a configuration command.
     {
       const { page, errors, context } = await open(browser, {}, 'วินิจฉัย')
-      await page.getByLabel(/^Wi-Fi/).selectOption('wifi')
+      await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
       await page.getByText('SSID Dorm · AP', { exact: false }).waitFor()
       await page.getByLabel('ชื่อ Portal', { exact: true }).fill('portal.example')
       await page.getByLabel(/^DNS จาก DHCP/).selectOption('192.0.2.1')
@@ -749,7 +806,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // Reconnecting the Agent does not validate an observation from its previous generation.
     {
       const { page, errors, context } = await open(browser, {}, 'วินิจฉัย')
-      await page.getByLabel(/^Wi-Fi/).selectOption('wifi')
+      await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
       await page.getByText('SSID Dorm · AP', { exact: false }).waitFor()
       await page.getByLabel('ชื่อ Portal', { exact: true }).fill('portal.example')
       await page.getByLabel(/^DNS จาก DHCP/).selectOption('192.0.2.1')
@@ -761,7 +818,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       await page.evaluate(() => window.emitAgentStatus('unavailable'))
       await page.getByText(/Agent ไม่พร้อม จึงยังตรวจการ์ดไม่ได้/).waitFor()
       await page.evaluate(() => window.emitAgentStatus('ready'))
-      await page.getByText('พร้อมทำงาน', { exact: true }).waitFor()
+      await page.getByText(/Agent ไม่พร้อม จึงยังตรวจการ์ดไม่ได้/).waitFor({ state: 'detached' })
       await page.evaluate(() => window.resolveOldObservation())
       await page
         .getByText('Agent เปลี่ยนสถานะ กรุณาตรวจ Wi-Fi อีกครั้งก่อนบันทึก', { exact: true })
@@ -777,7 +834,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       await page.evaluate(() => {
         window.portalFixture.futureEvidence = true
       })
-      await page.getByLabel(/^Wi-Fi/).selectOption('wifi')
+      await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
       await page.getByText('SSID Dorm · AP', { exact: false }).waitFor()
       await page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' }).click()
       await page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' }).waitFor()
@@ -791,7 +848,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // Old Portal evidence expires even when subsequent status reads fail.
     {
       const { page, errors, context } = await open(browser, {}, 'วินิจฉัย', true)
-      await page.getByLabel(/^Wi-Fi/).selectOption('wifi')
+      await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
       await page.getByText('SSID Dorm · AP', { exact: false }).waitFor()
       await page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' }).click()
       const portalResult = page.getByLabel('ผลตรวจ Portal DNS').locator('dd').nth(2)
@@ -808,10 +865,11 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // 1. Normal flow: cancel the confirmation, then confirm, then restore.
     {
       const { page, errors, context } = await open(browser, {})
-      const card = (name) => page.locator('.adapter-card', { hasText: name })
-      await card('Wi-Fi').locator('.route-badge').waitFor()
-      assert.equal(await card('Ethernet').locator('.route-badge').count(), 0)
-      await page.getByRole('button', { name: 'ตั้ง Ethernet เป็นเส้นหลัก' }).click()
+      const card = (name) => page.locator('[data-route-choice]', { hasText: name })
+      await card('Wi-Fi').locator('[data-route-current]').waitFor()
+      assert.equal(await card('Ethernet').locator('[data-route-current]').count(), 0)
+      await page.getByRole('radio', { name: 'เลือก Ethernet เป็นเส้นหลัก' }).check()
+      await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).click()
       const dialog = page.getByRole('alertdialog')
       await dialog.waitFor()
       const text = await dialog.innerText()
@@ -837,6 +895,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       })
       await dialog.getByRole('button', { name: 'ยกเลิก' }).click()
       assert.equal(await dialog.count(), 0)
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'route-preview')
       assert.equal(await page.evaluate(() => window.calls.set.length), 0, 'cancel changes nothing')
 
       await page.evaluate(() => {
@@ -851,9 +910,10 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
           })
         }
       })
-      await page.getByRole('button', { name: 'ตั้ง Ethernet เป็นเส้นหลัก' }).click()
+      await page.getByRole('radio', { name: 'เลือก Ethernet เป็นเส้นหลัก' }).check()
+      await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).click()
       await dialog.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
-      await card('Ethernet').locator('.route-badge').waitFor()
+      await card('Ethernet').locator('[data-route-current]').waitFor()
       assert.deepEqual(await page.evaluate(() => window.calls.set), ['lan'])
       assert.match(await page.locator('.info-banner').first().innerText(), /ตั้งเป็นเส้นหลักแล้ว/)
       assert.match(await page.getByRole('alert').first().innerText(), /ค้างอยู่/)
@@ -874,7 +934,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
         window.fixture.next = { ok: true, code: 'RESTORED', status: window.makeStatus('wifi') }
       })
       await page.getByRole('button', { name: /คืนค่า Metric เดิม/ }).click()
-      await card('Wi-Fi').locator('.route-badge').waitFor()
+      await card('Wi-Fi').locator('[data-route-current]').waitFor()
       assert.equal(await page.evaluate(() => window.calls.restore), 1)
       assert.equal(await page.locator('.route-pending').count(), 0)
       assert.deepEqual(errors, [])
@@ -891,11 +951,15 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
           status: window.makeStatus('wifi')
         }
       })
-      await page.getByRole('button', { name: 'ตั้ง Ethernet เป็นเส้นหลัก' }).click()
+      await page.getByRole('radio', { name: 'เลือก Ethernet เป็นเส้นหลัก' }).check()
+      await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).click()
       await page.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
       await page.getByText('ยกเลิกการขอสิทธิ์ Administrator').waitFor()
       assert.equal(
-        await page.locator('.adapter-card', { hasText: 'Wi-Fi' }).locator('.route-badge').count(),
+        await page
+          .locator('[data-route-choice]', { hasText: 'Wi-Fi' })
+          .locator('[data-route-current]')
+          .count(),
         1
       )
       assert.equal(await page.locator('.route-pending').count(), 0)
@@ -913,11 +977,15 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
           status: window.makeStatus('wifi')
         }
       })
-      await page.getByRole('button', { name: 'ตั้ง Ethernet เป็นเส้นหลัก' }).click()
+      await page.getByRole('radio', { name: 'เลือก Ethernet เป็นเส้นหลัก' }).check()
+      await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).click()
       await page.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
       assert.match(await page.getByRole('alert').first().innerText(), /คืนค่าเดิมให้แล้ว/)
       assert.equal(
-        await page.locator('.adapter-card', { hasText: 'Wi-Fi' }).locator('.route-badge').count(),
+        await page
+          .locator('[data-route-choice]', { hasText: 'Wi-Fi' })
+          .locator('[data-route-current]')
+          .count(),
         1
       )
       assert.deepEqual(errors, [])
@@ -941,10 +1009,55 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
           }
         }
       })
-      await page.getByRole('button', { name: 'ตั้ง Ethernet เป็นเส้นหลัก' }).click()
+      await page.getByRole('radio', { name: 'เลือก Ethernet เป็นเส้นหลัก' }).check()
+      await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).click()
       await page.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
       await page.getByText(/ยังตรวจยืนยันสถานะจาก Windows ไม่ได้/).waitFor()
       assert.equal(await page.getByText(/ตั้งเป็นเส้นหลักแล้ว/).count(), 0)
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
+
+    // A newly observed pending route invalidates an already open confirmation.
+    {
+      const { page, errors, context } = await open(browser, {})
+      await page.getByRole('radio', { name: 'เลือก Ethernet เป็นเส้นหลัก' }).check()
+      await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).click()
+      const dialog = page.getByRole('alertdialog')
+      await dialog.waitFor()
+      await page.evaluate(() => {
+        window.fixture.current = window.makeStatus('wifi', {
+          present: true,
+          valid: true,
+          differsFromCurrent: true,
+          target: 'lan'
+        })
+        window.triggerAutoRefresh()
+      })
+      await dialog.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).waitFor()
+      await page.waitForFunction(
+        () => document.querySelector('[role=alertdialog] button:last-child')?.disabled === true
+      )
+      assert.equal(
+        await dialog.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).isDisabled(),
+        true
+      )
+      assert.deepEqual(await page.evaluate(() => window.calls.set), [])
+      await dialog.getByRole('button', { name: 'ยกเลิก' }).click()
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
+
+    // Agent loss while confirming must close the dialog without sending a route command.
+    {
+      const { page, errors, context } = await open(browser, {})
+      await page.getByRole('radio', { name: 'เลือก Ethernet เป็นเส้นหลัก' }).check()
+      await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).click()
+      await page.getByRole('alertdialog').waitFor()
+      await page.evaluate(() => window.emitAgentStatus('unavailable'))
+      await page.getByRole('alertdialog').waitFor({ state: 'detached' })
+      assert.deepEqual(await page.evaluate(() => window.calls.set), [])
+      assert.equal(await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).isDisabled(), true)
       assert.deepEqual(errors, [])
       await context.close()
     }
@@ -955,13 +1068,14 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       await page.evaluate(() => {
         window.fixture.next = { ok: false, code: 'READBACK_FAILED', status: null }
       })
-      await page.getByRole('button', { name: 'ตั้ง Ethernet เป็นเส้นหลัก' }).click()
+      await page.getByRole('radio', { name: 'เลือก Ethernet เป็นเส้นหลัก' }).check()
+      await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).click()
       await page.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
       await page.getByText(/ยังตรวจยืนยันสถานะจาก Windows ไม่ได้/).waitFor()
-      assert.equal(await page.locator('.route-badge').count(), 0)
+      assert.equal(await page.locator('[data-route-current]').count(), 0)
       assert.match(
         await page.getByRole('region', { name: 'สถานะเส้นทาง' }).innerText(),
-        /Windows เลือก: ยังไม่ทราบ/
+        /Default route ของ Windows[\s\S]*ยังไม่ทราบ/
       )
       assert.deepEqual(errors, [])
       await context.close()
@@ -987,7 +1101,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
         await page.getByRole('button', { name: /คืนค่า Metric เดิม/ }).count(),
         canRestore ? 1 : 0
       )
-      assert.equal(await page.getByRole('button', { name: /ตั้ง .* เป็นเส้นหลัก/ }).count(), 0)
+      assert.equal(await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).isDisabled(), true)
       assert.deepEqual(errors, [])
       await context.close()
     }
@@ -1010,7 +1124,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
         .getByText('ยังตรวจสถานะ Auto recovery ไม่ได้', { exact: true })
         .first()
         .waitFor({ timeout: 2000 })
-      assert.equal(await page.getByRole('button', { name: /ตั้ง .* เป็นเส้นหลัก/ }).count(), 0)
+      assert.equal(await page.getByRole('button', { name: 'ตรวจสอบก่อนสลับ →' }).isDisabled(), true)
       assert.deepEqual(errors, [])
       await context.close()
     }

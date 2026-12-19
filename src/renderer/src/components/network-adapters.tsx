@@ -1,30 +1,11 @@
 import { useEffect, useState, type JSX } from 'react'
-import {
-  Activity,
-  ArrowDown,
-  ArrowUp,
-  Cable,
-  Check,
-  CircleHelp,
-  Eye,
-  EyeOff,
-  Layers3,
-  LoaderCircle,
-  Play,
-  RefreshCw,
-  Pause,
-  Route,
-  Wifi
-} from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
-import type { NetworkInterface } from '../../../shared/backend'
+import { Cable, Clock3, LoaderCircle, Route, Wifi } from 'lucide-react'
+import type { BackendStatus, NetworkInterface } from '../../../shared/backend'
 import { AdapterStatus } from './adapter-status'
-import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card } from './ui/card'
 import { Checkbox } from './ui/checkbox'
 import { TrafficCard } from './traffic-card'
-import { formatRate } from '../lib/format-rate'
 import {
   healthIsStale,
   GATEWAY_MAX_AGE_MS,
@@ -32,15 +13,12 @@ import {
   INTERNET_MAX_AGE_MS,
   PORTAL_MAX_AGE_MS
 } from '../lib/health-freshness'
-import { SystemInterfaces } from './system-interfaces'
 import { useTrafficMonitor } from './use-traffic-monitor'
 import { useLocalHealth } from './use-local-health'
 import { GatewayStatus } from './gateway-status'
 import { InternetStatus } from './internet-status'
 import { useInternetHealth } from './use-internet-health'
 import { startInterfaceDiscovery } from '../lib/interface-discovery'
-import { summarizeAdapterConnections } from '../lib/adapter-connections'
-import { summarizeTraffic } from '../lib/traffic-totals'
 import { useNetworkEvents } from './use-network-events'
 import { EventLog } from './event-log'
 import { useCaptivePortal } from './use-captive-portal'
@@ -61,12 +39,22 @@ export function NetworkAdapters({
   section,
   onNavigate,
   preferences,
-  backendReady
+  backendReady,
+  onboardingOpen,
+  agentStatus,
+  restarting,
+  restartError,
+  onRestart
 }: {
   section: WorkspaceSection
   onNavigate: (section: WorkspaceSection) => void
   preferences: UiPreferences
   backendReady: boolean
+  onboardingOpen: boolean
+  agentStatus: BackendStatus
+  restarting: boolean
+  restartError: boolean
+  onRestart: () => void
 }): JSX.Element {
   const monitor = useTrafficMonitor()
   const internetHealth = useInternetHealth(
@@ -77,7 +65,6 @@ export function NetworkAdapters({
     backendReady ? monitor.monitoredIds : [],
     backendReady ? monitor.sessionId : null
   )
-  const reducedMotion = useReducedMotion()
   const auto = useAutoFailover()
   const routeState = useRouteControl()
   const route = {
@@ -89,19 +76,26 @@ export function NetworkAdapters({
       routeState.status?.autoPending?.present !== false
   }
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
+  const [routeChoice, setRouteChoice] = useState<string>('')
   const [diagnosticId, setDiagnosticId] = useState<string | null>(null)
+  const [diagnosticFocusId, setDiagnosticFocusId] = useState<string | null>(null)
+  const [diagnosticTab, setDiagnosticTab] = useState<'wifi' | 'ethernet' | 'other'>('wifi')
+  const [showPortal, setShowPortal] = useState(
+    () => new URLSearchParams(window.location.search).get('view') === 'portal'
+  )
+  useEffect(() => window.backend.onPortalDnsFocus?.(() => setShowPortal(true)), [])
   useEffect(() => {
-    if (section !== 'adapters' || !diagnosticId) return
+    if (section !== 'adapters' || !diagnosticFocusId) return
     const frame = requestAnimationFrame(() => {
-      document.getElementById('adapter-detail-' + diagnosticId)?.focus()
+      document.getElementById('adapter-detail-' + diagnosticFocusId)?.focus()
+      setDiagnosticFocusId(null)
     })
     return () => cancelAnimationFrame(frame)
-  }, [section, diagnosticId])
+  }, [section, diagnosticFocusId])
   const monitoring = monitor.monitoredIds.length > 0
   const [result, setResult] = useState<{ round: number; adapters: NetworkInterface[] | null }>()
   const [selection, setSelection] = useState<string[] | null>(null)
   const [refresh, setRefresh] = useState(0)
-  const [expandedAddresses, setExpandedAddresses] = useState(() => new Set<string>())
   const [saving, setSaving] = useState(false)
   const [selectionError, setSelectionError] = useState<string | null>(null)
 
@@ -137,6 +131,10 @@ export function NetworkAdapters({
   const systemAdapters = adapters.filter(
     (adapter) => !adapter.isPhysical || adapter.type === 'other'
   )
+  const routeChoices = [...primaryAdapters].sort((a, b) =>
+    a.type === b.type ? 0 : a.type === 'wifi' ? -1 : 1
+  )
+  const selectedRoute = routeChoice || routeChoices[0]?.id || ''
   const healthTargets =
     !backendReady || !monitoring || loadError || loading
       ? []
@@ -157,6 +155,12 @@ export function NetworkAdapters({
   const effectiveAdapters = adapters.map(
     (adapter) => healthTargets.find((item) => item.id === adapter.id) ?? adapter
   )
+  const routeEligibility = (adapter: NetworkInterface): ReturnType<typeof adapterRoute> =>
+    adapterRoute(
+      effectiveAdapters.find((item) => item.id === adapter.id) ?? adapter,
+      route.status,
+      route.busy || !backendReady
+    )
   const localHealth = useLocalHealth(
     healthTargets,
     refresh,
@@ -183,26 +187,6 @@ export function NetworkAdapters({
   const monitoringCandidates = [...primaryAdapters, ...systemAdapters]
     .filter((adapter) => selection?.includes(adapter.id))
     .map((adapter) => adapter.id)
-  const visibleIds = monitoring ? monitor.monitoredIds : monitoringCandidates
-  const samples = monitor.monitoredIds.map((id) =>
-    monitor.staleIds.includes(id) ? undefined : monitor.history[id]?.at(-1)
-  )
-  const trafficTotals = summarizeTraffic(samples)
-  const download = monitoring ? trafficTotals.downloadMbps : null
-  const upload = monitoring ? trafficTotals.uploadMbps : null
-  const totalHint = !monitoring
-    ? 'เริ่มติดตามเพื่อดูความเร็ว'
-    : trafficTotals.liveCount === 0
-      ? 'ยังไม่มีข้อมูลความเร็วจากการ์ดที่ติดตาม'
-      : trafficTotals.liveCount < trafficTotals.totalCount
-        ? `รวมการ์ดที่มีข้อมูล ${trafficTotals.liveCount}/${trafficTotals.totalCount} การ์ด`
-        : 'รวมการ์ดที่กำลังติดตาม'
-  const connections = summarizeAdapterConnections(
-    adapters,
-    monitoring ? monitor.monitoredIds : (selection ?? [])
-  )
-  const connectionsReady = !loading && !loadError && (monitoring || selection !== null)
-
   async function select(id: string, checked: boolean): Promise<void> {
     if (!selection || selectionLocked) return
     const next = checked ? [...selection, id] : selection.filter((item) => item !== id)
@@ -224,12 +208,12 @@ export function NetworkAdapters({
         <div>
           <p className="eyebrow">
             {section === 'overview'
-              ? 'YOUR NETWORK, AT A GLANCE'
+              ? 'NETWORK WORKSPACE'
               : section === 'events'
-                ? 'YOUR NETWORK HISTORY'
+                ? 'SESSION ACTIVITY'
                 : section === 'routing'
-                  ? 'YOUR NETWORK ROUTING'
-                  : 'YOUR NETWORK DIAGNOSTICS'}
+                  ? 'ROUTING & CONTROL'
+                  : 'NETWORK DIAGNOSTICS'}
           </p>
           <h1>
             {section === 'overview'
@@ -239,137 +223,92 @@ export function NetworkAdapters({
                 : section === 'routing'
                   ? 'เส้นทางเครือข่าย'
                   : 'วินิจฉัยเครือข่าย'}
-            <span className="heading-dot" aria-hidden="true">
-              .
-            </span>
           </h1>
           <p className="muted">
             {section === 'overview'
-              ? 'รู้ทันทุกการเชื่อมต่อ ดูความเร็วได้ในที่เดียว'
+              ? 'ดูสองการเชื่อมต่อ และสิ่งที่กำลังเกิดขึ้นในเครื่อง'
               : section === 'events'
-                ? 'ย้อนดูการเปลี่ยนแปลงของการ์ด Gateway และ Internet Probe'
+                ? 'ดูการเปลี่ยนแปลงที่เกิดขึ้นระหว่าง session นี้'
                 : section === 'routing'
-                  ? 'ดูและจัดการเส้นทางที่ Windows ใช้งาน'
-                  : 'ตรวจสุขภาพและดูรายละเอียดการเชื่อมต่อ'}
+                  ? 'ดูเส้นทางที่ Windows รายงาน และจัดการการสลับเครือข่าย'
+                  : 'ตรวจแต่ละชั้นของการเชื่อมต่อและดูรายละเอียด adapter'}
           </p>
         </div>
-        <Badge className={monitoring ? 'monitor-indicator is-live' : 'monitor-indicator'}>
-          <span className="status-dot" />
-          {!backendReady ? 'Agent ไม่พร้อม' : monitoring ? 'กำลังติดตาม' : 'ยังไม่ได้ติดตาม'}
-        </Badge>
+        {(section === 'overview' || !backendReady) && (
+          <div className="prototype-session">
+            <span
+              className={agentStatus === 'ready' ? 'status-dot is-ready' : 'status-dot'}
+              aria-hidden="true"
+            />
+            <span>
+              Agent:{' '}
+              {agentStatus === 'ready'
+                ? 'พร้อม'
+                : agentStatus === 'starting'
+                  ? 'กำลังเริ่ม'
+                  : 'ไม่พร้อม'}
+            </span>
+            {section === 'overview' && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{monitoring && backendReady ? 'กำลังติดตาม' : 'หยุดติดตาม'}</span>
+                <Button
+                  variant="secondary"
+                  disabled={
+                    !backendReady ||
+                    monitor.busy ||
+                    saving ||
+                    (!monitoring && (loading || loadError || !monitoringCandidates.length))
+                  }
+                  onClick={() =>
+                    void (monitoring ? monitor.stop() : monitor.start(monitoringCandidates))
+                  }
+                >
+                  {monitor.busy ? 'กำลังดำเนินการ…' : monitoring ? 'หยุดติดตาม' : 'เริ่มติดตาม'}
+                </Button>
+              </>
+            )}
+            {agentStatus === 'unavailable' && (
+              <Button
+                variant="secondary"
+                aria-label="เริ่ม Network agent ใหม่"
+                disabled={restarting}
+                onClick={onRestart}
+              >
+                {restarting ? 'กำลังเริ่ม…' : 'ลองเริ่มใหม่'}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
+      {restartError && (
+        <p role="alert" className="error-banner">
+          เริ่ม Agent ใหม่ไม่สำเร็จ ลองอีกครั้ง
+        </p>
+      )}
+      {section === 'overview' && !backendReady && (
+        <p role="status" className="info-banner">
+          {agentStatus === 'starting' ? 'กำลังเชื่อมต่อ Agent…' : 'ยังเชื่อมต่อ Agent ไม่ได้'}
+        </p>
+      )}
       {section === 'routing' && !backendReady && (
         <p role="status" className="info-banner">
-          Agent ไม่พร้อม หยุดหรือกู้ Auto ได้ที่หน้านี้ก่อนเริ่ม Agent ใหม่
+          {agentStatus === 'starting'
+            ? 'กำลังเชื่อมต่อ Agent…'
+            : 'Agent ไม่พร้อม หยุดหรือกู้ Auto ได้ที่หน้านี้ก่อนเริ่ม Agent ใหม่'}
         </p>
       )}
       {section === 'adapters' && !backendReady && (
         <p role="status" className="info-banner">
-          Agent ไม่พร้อม จึงยังตรวจการ์ดไม่ได้ แต่ยังตรวจสถานะและกู้ Portal DNS หรือ hosts ผ่าน
-          Helper ได้
+          {agentStatus === 'starting'
+            ? 'กำลังเชื่อมต่อ Agent…'
+            : 'Agent ไม่พร้อม จึงยังตรวจการ์ดไม่ได้ แต่ยังตรวจสถานะและกู้ Portal DNS หรือ hosts ผ่าน Helper ได้'}
         </p>
       )}
       {section === 'events' && <EventLog events={events} active={monitoring} />}
       {section === 'overview' && (
         <>
-          <motion.section
-            className="summary-grid"
-            aria-label="สรุปเครือข่าย"
-            initial={{ opacity: 0, y: reducedMotion ? 0 : 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-          >
-            <Card className="summary-card summary-download">
-              <div className="metric-label">
-                <span className="metric-icon">
-                  <ArrowDown aria-hidden />
-                </span>
-                ดาวน์โหลด<span className="metric-english">DOWNLOAD</span>
-              </div>
-              <p className="metric-value">
-                {formatRate(download)}
-                <span>Mbps</span>
-              </p>
-              <p className="metric-caption">{totalHint}</p>
-            </Card>
-            <Card className="summary-card">
-              <div className="metric-label">
-                <span className="metric-icon upload-icon">
-                  <ArrowUp aria-hidden />
-                </span>
-                อัปโหลด<span className="metric-english">UPLOAD</span>
-              </div>
-              <p className="metric-value">
-                {formatRate(upload)}
-                <span>Mbps</span>
-              </p>
-              <p className="metric-caption">{totalHint}</p>
-            </Card>
-            <Card className="summary-card">
-              <div className="metric-label">
-                <span className="metric-icon neutral-icon">
-                  <Cable aria-hidden />
-                </span>
-                การ์ดที่เชื่อมต่อ
-              </div>
-              <p className="metric-value">
-                {connectionsReady ? connections.connected : '—'}
-                <span>
-                  {connectionsReady && connections.disconnectedSelected > 0
-                    ? `/ ${connections.total} `
-                    : ''}
-                  การ์ด
-                </span>
-              </p>
-              <p className="metric-caption">
-                {connectionsReady && connections.disconnectedSelected > 0
-                  ? `เลือกติดตามไว้แต่ยังไม่เชื่อมต่อ ${connections.disconnectedSelected} การ์ด`
-                  : 'สถานะการเชื่อมต่อจาก Windows'}
-              </p>
-            </Card>
-          </motion.section>
-          <motion.section
-            aria-labelledby="traffic-heading"
-            className="traffic-section"
-            initial={{ opacity: 0, y: reducedMotion ? 0 : 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, delay: 0.06 }}
-          >
-            <div className="section-heading">
-              <div>
-                <div className="section-title">
-                  <Activity aria-hidden />
-                  <h2 id="traffic-heading">การรับส่งข้อมูล</h2>
-                  <Badge>
-                    {visibleIds.length} การ์ด{monitoring ? 'ที่ติดตาม' : 'ที่เลือกติดตาม'}
-                  </Badge>
-                </div>
-                <p className="muted small">
-                  {monitoring
-                    ? 'ข้อมูลระหว่างติดตาม · ประวัติย้อนหลังสูงสุด 5 นาที'
-                    : 'เลือกการ์ดที่ต้องการจากหน้าวินิจฉัย แล้วเริ่มติดตามความเร็ว'}
-                </p>
-              </div>
-              <Button
-                disabled={
-                  monitor.busy ||
-                  saving ||
-                  (!monitoring && (loading || loadError || !monitoringCandidates.length))
-                }
-                onClick={() =>
-                  void (monitoring ? monitor.stop() : monitor.start(monitoringCandidates))
-                }
-              >
-                {monitor.busy ? (
-                  <LoaderCircle className="spin" aria-hidden />
-                ) : monitoring ? (
-                  <Pause aria-hidden />
-                ) : (
-                  <Play aria-hidden />
-                )}
-                {monitor.busy ? 'กำลังดำเนินการ…' : monitoring ? 'หยุดติดตาม' : 'เริ่มติดตาม'}
-              </Button>
-            </div>
+          <section className="traffic-section" aria-label="การรับส่งข้อมูล">
             {monitor.error && (
               <p role="alert" className="error-banner">
                 {monitor.error}
@@ -400,42 +339,48 @@ export function NetworkAdapters({
                 )
                 if (!adapter)
                   return (
-                    <Card key={type} className="empty-traffic">
-                      <div>
-                        <h3>
-                          {!id
-                            ? `ยังไม่ได้เลือก ${title}`
-                            : loading
+                    <TrafficCard
+                      key={type}
+                      type={type}
+                      name={title}
+                      unavailableLabel={
+                        !id
+                          ? `ยังไม่ได้เลือก ${title}`
+                          : agentStatus === 'unavailable'
+                            ? `อ่านข้อมูล ${title} ไม่ได้`
+                            : !backendReady || loading
                               ? `กำลังอ่าน ${title}`
                               : loadError
                                 ? `อ่านข้อมูล ${title} ไม่ได้`
-                                : `ไม่พบ ${title} ที่เลือก`}
-                        </h3>
-                        <p className="muted small">เลือกหรือเปลี่ยนการ์ดได้ในตั้งค่า</p>
-                        <button
-                          type="button"
-                          className="text-link"
-                          onClick={() => onNavigate('settings')}
-                        >
-                          ไปตั้งค่า
-                        </button>
-                      </div>
-                    </Card>
+                                : `ไม่พบ ${title} ที่เลือก`
+                      }
+                      linkStatus="unknown"
+                      points={[]}
+                      active={false}
+                      monitoring={false}
+                      stale={false}
+                      now={monitor.now}
+                      detailed={preferences.detail === 'detailed'}
+                      onDetails={() => onNavigate('settings')}
+                    />
                   )
-                const active = monitor.monitoredIds.includes(adapter.id)
+                const active = backendReady && monitor.monitoredIds.includes(adapter.id)
                 const stale = active && monitor.staleIds.includes(adapter.id)
                 const sampleState =
                   active && !stale ? monitor.history[adapter.id]?.at(-1)?.state : undefined
                 return (
                   <TrafficCard
                     key={type}
+                    type={type}
                     name={adapter.name}
                     linkStatus={
-                      sampleState === 'offline'
-                        ? 'disconnected'
-                        : sampleState === 'live'
-                          ? 'connected'
-                          : adapter.status
+                      !backendReady
+                        ? 'unknown'
+                        : sampleState === 'offline'
+                          ? 'disconnected'
+                          : sampleState === 'live'
+                            ? 'connected'
+                            : adapter.status
                     }
                     points={active ? (monitor.history[adapter.id] ?? []) : []}
                     active={active}
@@ -446,17 +391,18 @@ export function NetworkAdapters({
                     dnsHealth={localHealth[adapter.id]?.dns}
                     internetHealth={internetHealth[adapter.id]}
                     packetLoss={packetLoss[adapter.id]}
-                    captivePortal={captivePortal[adapter.id]}
                     detailed={preferences.detail === 'detailed'}
                     onDetails={() => {
                       setDiagnosticId(adapter.id)
+                      setDiagnosticFocusId(adapter.id)
+                      setDiagnosticTab(type)
                       onNavigate('adapters')
                     }}
                   />
                 )
               })}
             </div>
-          </motion.section>
+          </section>
           <RouteSummary
             route={route.status}
             auto={auto.status}
@@ -468,22 +414,32 @@ export function NetworkAdapters({
             <div className="section-heading">
               <div>
                 <h2 id="recent-events-heading">เหตุการณ์ล่าสุด</h2>
-                <p className="muted small">ประวัติเฉพาะรอบการติดตามนี้ · ปิดแอปแล้วประวัติหาย</p>
               </div>
               <button type="button" className="text-link" onClick={() => onNavigate('events')}>
                 ดูเหตุการณ์ทั้งหมด
               </button>
             </div>
             {events.length ? (
-              <Card>
-                <ol className="recent-event-list">
+              <Card className="prototype-card px-5">
+                <ol className="list-none p-0">
                   {[...events]
                     .slice(-3)
                     .reverse()
                     .map((event) => (
-                      <li key={event.id}>
-                        <strong>{event.interfaceName}</strong> · {event.message}{' '}
-                        <time dateTime={event.timestamp}>
+                      <li
+                        key={event.id}
+                        className="flex items-center gap-3 border-b border-[var(--line)] py-3 last:border-0"
+                      >
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--tint)] text-[var(--brand)]">
+                          <Clock3 aria-hidden />
+                        </span>
+                        <strong className="min-w-0 flex-1 text-sm">
+                          {event.interfaceName} · {event.message}
+                        </strong>
+                        <time
+                          className="shrink-0 text-xs text-[var(--ink-3)]"
+                          dateTime={event.timestamp}
+                        >
                           {new Date(event.timestamp).toLocaleTimeString('th-TH')}
                         </time>
                       </li>
@@ -491,262 +447,357 @@ export function NetworkAdapters({
                 </ol>
               </Card>
             ) : (
-              <p className="muted">ยังไม่มีเหตุการณ์ในรอบนี้</p>
+              <Card className="prototype-card px-5 py-4">
+                <p className="text-sm text-[var(--ink-3)]">
+                  ยังไม่มีเหตุการณ์ในรอบนี้ · เริ่มติดตามเพื่อดูเหตุการณ์
+                </p>
+              </Card>
             )}
+            <p className="mt-3 text-xs text-[var(--ink-3)]">
+              ประวัติเฉพาะรอบการติดตามนี้ · ปิดแอปแล้วประวัติหาย
+            </p>
           </section>
         </>
       )}
-      {(section === 'adapters' || section === 'routing') && (
-        <section id="adapters" aria-labelledby="adapter-heading" className="adapters-section">
-          <div className="section-heading">
-            <div>
-              <div className="section-title">
-                <Layers3 aria-hidden />
-                <h2 id="adapter-heading">
-                  {section === 'routing' ? 'จัดการเส้นทาง' : 'การ์ดเครือข่าย'}
-                </h2>
+      {section === 'routing' && (
+        <div className="grid grid-cols-1 items-start gap-4 min-[851px]:grid-cols-[minmax(0,1.5fr)_minmax(260px,1fr)]">
+          <div className="grid gap-4">
+            <Card className="prototype-card px-[22px] py-[21px]">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold">สลับเส้นทางด้วยตัวเอง</h2>
+                  <p className="mt-[5px] text-xs text-[var(--ink-3)]">
+                    เลือกเส้นทางที่ต้องการ แล้วตรวจรายละเอียดก่อนยืนยัน
+                  </p>
+                </div>
+                <Route aria-hidden />
               </div>
-              <p className="muted small">
-                {section === 'routing'
-                  ? 'เลือกเส้นทางและจัดการ Auto Failover'
-                  : 'เลือกการ์ดที่จะติดตาม · จำรายการที่เลือกไว้ให้ครั้งถัดไป'}
+              <div className="mt-4 grid gap-[9px]">
+                {routeChoices.map((adapter) => {
+                  const current =
+                    effectiveAdapters.find((item) => item.id === adapter.id) ?? adapter
+                  const state = routeEligibility(adapter)
+                  const Icon = adapter.type === 'wifi' ? Wifi : Cable
+                  return (
+                    <label
+                      key={adapter.id}
+                      data-route-choice={adapter.id}
+                      className="flex items-center gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--raised)] p-[14px]"
+                    >
+                      <input
+                        type="radio"
+                        name="route-choice"
+                        value={adapter.id}
+                        checked={selectedRoute === adapter.id}
+                        onChange={() => setRouteChoice(adapter.id)}
+                        disabled={!state.canSwitch}
+                        aria-label={`เลือก ${adapter.name} เป็นเส้นหลัก`}
+                      />
+                      <span className="grid h-[42px] w-[42px] place-items-center rounded-lg bg-[var(--tint)] text-[var(--brand)]">
+                        <Icon aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <strong className="block text-sm">{types[adapter.type]}</strong>
+                        <small className="mt-[3px] block text-[var(--ink-3)]">{adapter.name}</small>
+                        {state.hint && (
+                          <small className="block text-[var(--ink-3)]">{state.hint}</small>
+                        )}
+                      </span>
+                      <AdapterStatus status={backendReady ? current.status : 'unknown'} />
+                      {state.isPrimary && (
+                        <span data-route-current className="text-xs text-[var(--ink-3)]">
+                          เส้นหลักตอนนี้
+                        </span>
+                      )}
+                    </label>
+                  )
+                })}
+              </div>
+              <p className="my-4 text-xs leading-[1.7] text-[var(--ink-3)]">
+                ตรวจผลกระทบและความพร้อมของ adapter ก่อนสั่งงาน การเลือกเส้นทางอาจต้องใช้สิทธิ์
+                Administrator และขึ้นอยู่กับ route ที่ Windows ใช้จริง
               </p>
-            </div>
-            <Button
-              variant="secondary"
-              disabled={loading || saving}
-              onClick={() => setRefresh((value) => value + 1)}
-            >
-              <RefreshCw className={loading ? 'spin' : ''} aria-hidden />
-              {loading ? 'กำลังอ่าน…' : 'รีเฟรช'}
-            </Button>
-          </div>
-          {section === 'adapters' && monitoring && (
-            <p className="info-banner">
-              <CircleHelp aria-hidden />
-              หยุดติดตามก่อนเปลี่ยนการ์ด · สถานะจาก Windows อัปเดตอัตโนมัติทุก 15 วินาที
-            </p>
-          )}
-          {section === 'adapters' && selectionError && (
-            <p role="alert" className="error-banner">
-              {selectionError}
-            </p>
-          )}
-          {section === 'routing' && (
-            <>
-              <RouteSummary
-                route={route.status}
-                auto={auto.status}
-                autoAvailable={auto.available}
-                adapters={adapters}
-              />
-              <AutoFailoverPanel
-                auto={auto}
-                adapters={effectiveAdapters}
-                route={route.status}
-                monitoredIds={backendReady ? monitor.monitoredIds : []}
-              />
+              <Button
+                id="route-preview"
+                disabled={
+                  !selectedRoute ||
+                  !primaryAdapters.some(
+                    (adapter) => adapter.id === selectedRoute && routeEligibility(adapter).canSwitch
+                  )
+                }
+                onClick={() => setConfirmingId(selectedRoute)}
+              >
+                ตรวจสอบก่อนสลับ →
+              </Button>
               <RoutePanel
                 route={route}
                 adapters={adapters}
                 confirmingId={backendReady ? confirmingId : null}
+                canConfirm={primaryAdapters.some(
+                  (adapter) => adapter.id === confirmingId && routeEligibility(adapter).canSwitch
+                )}
                 onCancel={() => setConfirmingId(null)}
               />
-            </>
-          )}
-          {section === 'adapters' && (
-            <PortalDnsPanel
-              adapters={backendReady ? adapters : []}
-              internet={internetHealth}
-              networkAvailable={backendReady}
+            </Card>
+            <AutoFailoverPanel
+              auto={auto}
+              adapters={effectiveAdapters}
+              route={route.status}
+              monitoredIds={backendReady ? monitor.monitoredIds : []}
             />
+          </div>
+          <div className="grid gap-4">
+            <RouteSummary
+              route={route.status}
+              auto={auto.status}
+              autoAvailable={auto.available}
+              adapters={adapters}
+            />
+            <Card className="prototype-card px-[22px] py-[21px]">
+              <h2 className="text-base font-bold">สิ่งที่ควรรู้</h2>
+              <p className="mt-3 text-xs leading-[1.7] text-[var(--ink-3)]">
+                การสลับเส้นทางไม่ใช่การรวมความเร็วของสองเส้น และอาจส่งผลต่อการเชื่อมต่อที่ใช้อยู่
+              </p>
+            </Card>
+          </div>
+        </div>
+      )}
+      {section === 'adapters' && (
+        <section aria-label="วินิจฉัยการ์ดเครือข่าย">
+          <div role="tablist" aria-label="เลือก adapter" className="mb-[18px] flex flex-wrap gap-2">
+            {(
+              [
+                ['wifi', 'Wi-Fi'],
+                ['ethernet', 'Ethernet'],
+                ['other', 'Adapter อื่น']
+              ] as const
+            ).map(([tab, label]) => (
+              <button
+                key={tab}
+                role="tab"
+                id={`tab-${tab}`}
+                aria-controls="diagnostic-panel"
+                aria-selected={diagnosticTab === tab}
+                tabIndex={diagnosticTab === tab ? 0 : -1}
+                className={
+                  'rounded-lg border px-[15px] py-2 text-sm ' +
+                  (diagnosticTab === tab
+                    ? 'border-[var(--brand)] bg-[var(--tint)] text-[var(--brand)]'
+                    : 'border-[var(--line)] bg-[var(--solid)] text-[var(--ink)]')
+                }
+                onClick={() => {
+                  setDiagnosticTab(tab)
+                  setDiagnosticId(null)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+                  event.preventDefault()
+                  const tabs = ['wifi', 'ethernet', 'other'] as const
+                  const next =
+                    tabs[(tabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : 2)) % tabs.length]
+                  setDiagnosticTab(next)
+                  setDiagnosticId(null)
+                  document.getElementById(`tab-${next}`)?.focus()
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {selectionError && (
+            <p role="alert" className="error-banner">
+              {selectionError}
+            </p>
           )}
           {backendReady && loading && (
-            <div className="loading-panel" role="status">
+            <p role="status" className="loading-panel">
               <LoaderCircle className="spin" aria-hidden />
               กำลังอ่านการ์ดเครือข่ายจาก Windows…
-            </div>
+            </p>
           )}
           {backendReady && loadError && (
             <p role="alert" className="error-banner">
-              อ่านการ์ดเครือข่ายไม่สำเร็จ กดรีเฟรชเพื่อลองอีกครั้ง
+              อ่านการ์ดเครือข่ายไม่สำเร็จ{' '}
+              <Button variant="secondary" onClick={() => setRefresh((value) => value + 1)}>
+                รีเฟรช
+              </Button>
             </p>
           )}
-          {backendReady && !loading && !loadError && primaryAdapters.length === 0 && (
-            <p className="info-banner">
-              {adapters.length
-                ? 'ไม่พบการ์ด Ethernet หรือ Wi-Fi จริง ดูรายการระบบด้านล่างได้'
-                : 'Windows ไม่พบการ์ดเครือข่าย'}
-            </p>
-          )}
-          {backendReady && !loading && !loadError && (
-            <div className="adapter-grid">
-              {primaryAdapters.map((adapter) => {
-                const showAddresses = expandedAddresses.has(adapter.id)
-                const selected = selection?.includes(adapter.id) ?? false
-                const Icon = adapter.type === 'wifi' ? Wifi : Cable
-                const liveAdapter =
-                  effectiveAdapters.find((item) => item.id === adapter.id) ?? adapter
-                const primary = adapterRoute(liveAdapter, route.status, route.busy || !backendReady)
-                const gatewayStale = healthIsStale(
-                  localHealth[adapter.id]?.gateway,
-                  monitor.now,
-                  GATEWAY_MAX_AGE_MS
-                )
-                const dnsStale = healthIsStale(
-                  localHealth[adapter.id]?.dns,
-                  monitor.now,
-                  DNS_MAX_AGE_MS
-                )
-                const internetStale = healthIsStale(
-                  internetHealth[adapter.id],
-                  monitor.now,
-                  INTERNET_MAX_AGE_MS
-                )
-                const portalStale = healthIsStale(
-                  captivePortal[adapter.id],
-                  monitor.now,
-                  PORTAL_MAX_AGE_MS
-                )
-                return (
-                  <Card
-                    key={adapter.id}
-                    id={'adapter-detail-' + adapter.id}
-                    tabIndex={-1}
-                    className={'adapter-card' + (selected ? ' is-selected' : '')}
-                  >
-                    <div className="adapter-card-top">
-                      <span className="adapter-type-icon">
-                        <Icon aria-hidden />
-                      </span>
-                      <span className="adapter-type-label">{types[adapter.type]}</span>
-                      <AdapterStatus status={liveAdapter.status} />
+          {(() => {
+            const preferredId =
+              diagnosticTab === 'wifi'
+                ? preferences.wifiId
+                : diagnosticTab === 'ethernet'
+                  ? preferences.ethernetId
+                  : null
+            const choices =
+              diagnosticTab === 'other'
+                ? systemAdapters
+                : primaryAdapters.filter((item) => item.type === diagnosticTab)
+            const adapter =
+              choices.find((item) => item.id === diagnosticId) ??
+              choices.find((item) => item.id === preferredId) ??
+              choices[0]
+            const liveAdapter = effectiveAdapters.find((item) => item.id === adapter?.id) ?? adapter
+            const active = backendReady && !!adapter && monitor.monitoredIds.includes(adapter.id)
+            const idleLabel = monitoring ? 'ไม่ได้ติดตามการ์ดนี้' : undefined
+            const gatewayStale = healthIsStale(
+              adapter && localHealth[adapter.id]?.gateway,
+              monitor.now,
+              GATEWAY_MAX_AGE_MS
+            )
+            const dnsStale = healthIsStale(
+              adapter && localHealth[adapter.id]?.dns,
+              monitor.now,
+              DNS_MAX_AGE_MS
+            )
+            const internetStale = healthIsStale(
+              adapter && internetHealth[adapter.id],
+              monitor.now,
+              INTERNET_MAX_AGE_MS
+            )
+            const portalStale = healthIsStale(
+              adapter && captivePortal[adapter.id],
+              monitor.now,
+              PORTAL_MAX_AGE_MS
+            )
+            return (
+              <div
+                role="tabpanel"
+                id="diagnostic-panel"
+                aria-labelledby={`tab-${diagnosticTab}`}
+                className="grid grid-cols-1 items-start gap-4 min-[851px]:grid-cols-[minmax(0,1.5fr)_minmax(260px,1fr)]"
+              >
+                <Card
+                  className="prototype-card px-[22px] py-[21px] min-[851px]:min-h-[387px]"
+                  id={adapter ? `adapter-detail-${adapter.id}` : undefined}
+                  tabIndex={-1}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-bold">
+                        {diagnosticTab === 'wifi'
+                          ? 'Wi-Fi'
+                          : diagnosticTab === 'ethernet'
+                            ? 'Ethernet'
+                            : 'Adapter อื่น'}
+                      </h2>
+                      <p className="text-xs text-[var(--ink-3)]">
+                        {adapter?.name ?? 'ไม่พบ adapter'}
+                      </p>
                     </div>
-                    <h3>{adapter.name}</h3>
-                    <p className="adapter-description muted">{adapter.description}</p>
-                    {section === 'adapters' && (
-                      <>
-                        <GatewayStatus
-                          active={monitor.monitoredIds.includes(adapter.id)}
-                          idleLabel={monitoring ? 'ไม่ได้ติดตามการ์ดนี้' : undefined}
-                          health={localHealth[adapter.id]?.gateway}
-                          dnsHealth={localHealth[adapter.id]?.dns}
-                          gatewayStale={gatewayStale}
-                          dnsStale={dnsStale}
-                        />
-                        <InternetStatus
-                          active={monitor.monitoredIds.includes(adapter.id)}
-                          idleLabel={monitoring ? 'ไม่ได้ติดตามการ์ดนี้' : undefined}
-                          health={internetHealth[adapter.id]}
-                          stale={internetStale}
-                        />
-                        <DiagnosticsStatus
-                          active={monitor.monitoredIds.includes(adapter.id)}
-                          idleLabel={monitoring ? 'ไม่ได้ติดตามการ์ดนี้' : undefined}
-                          packetLoss={packetLoss[adapter.id]}
-                          captivePortal={captivePortal[adapter.id]}
-                          packetLossStale={gatewayStale}
-                          portalStale={portalStale}
-                        />
-                      </>
+                    {liveAdapter && (
+                      <AdapterStatus status={backendReady ? liveAdapter.status : 'unknown'} />
                     )}
-                    {section === 'routing' && route.status?.available && (
-                      <div className="route-row">
-                        {primary.isPrimary ? (
-                          <Badge className="route-badge">
-                            <Route aria-hidden /> เส้นหลักตอนนี้
-                          </Badge>
-                        ) : primary.canSwitch ? (
-                          <Button
-                            variant="secondary"
-                            className="route-button"
-                            aria-label={'ตั้ง ' + adapter.name + ' เป็นเส้นหลัก'}
-                            onClick={() => setConfirmingId(adapter.id)}
-                          >
-                            <Route aria-hidden /> ตั้งเป็นเส้นหลัก
-                          </Button>
-                        ) : (
-                          <span className="muted small">{primary.hint}</span>
-                        )}
-                      </div>
-                    )}
-                    {section === 'adapters' && (
-                      <>
-                        <div className="adapter-card-actions">
-                          <label htmlFor={adapter.id} className="selection-label">
-                            <Checkbox
-                              id={adapter.id}
-                              checked={selected}
-                              disabled={selectionLocked}
-                              onCheckedChange={(checked) =>
-                                void select(adapter.id, checked === true)
-                              }
-                              aria-label={'ติดตาม ' + adapter.name}
-                            />
-                            <span>{selected ? 'เลือกติดตามแล้ว' : 'เลือกติดตาม'}</span>
-                            {selected && <Check aria-hidden className="selection-check" />}
-                          </label>
-                          <Button
-                            variant="ghost"
-                            className="details-button"
-                            aria-expanded={showAddresses}
-                            aria-controls={'ip-' + adapter.id}
-                            aria-label={
-                              (showAddresses ? 'ซ่อน' : 'แสดง') + ' IP ของ ' + adapter.name
-                            }
-                            title={showAddresses ? 'ซ่อนรายละเอียด IP' : 'แสดงรายละเอียด IP'}
-                            onClick={() =>
-                              setExpandedAddresses((current) => {
-                                const next = new Set(current)
-                                if (next.has(adapter.id)) next.delete(adapter.id)
-                                else next.add(adapter.id)
-                                return next
-                              })
-                            }
-                          >
-                            {showAddresses ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-                            <span>IP</span>
-                          </Button>
+                  </div>
+                  {choices.length > 1 && (
+                    <label className="my-4 block text-sm">
+                      เลือก adapter
+                      <select
+                        aria-label="เลือก adapter"
+                        className="ml-2 max-w-full rounded-lg border border-[var(--line)] bg-[var(--solid)] px-3 py-2"
+                        value={adapter?.id ?? ''}
+                        onChange={(event) => setDiagnosticId(event.target.value)}
+                      >
+                        {choices.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <div className="mt-4">
+                    <GatewayStatus
+                      active={active}
+                      idleLabel={adapter ? idleLabel : 'ไม่ทราบ'}
+                      health={adapter && localHealth[adapter.id]?.gateway}
+                      dnsHealth={adapter && localHealth[adapter.id]?.dns}
+                      gatewayStale={gatewayStale}
+                      dnsStale={dnsStale}
+                    />
+                    <InternetStatus
+                      active={active}
+                      idleLabel={adapter ? idleLabel : 'ไม่ทราบ'}
+                      health={adapter && internetHealth[adapter.id]}
+                      stale={internetStale}
+                    />
+                    <DiagnosticsStatus
+                      active={active}
+                      idleLabel={adapter ? idleLabel : 'ไม่ทราบ'}
+                      packetLoss={adapter && packetLoss[adapter.id]}
+                      packetLossStale={gatewayStale}
+                      showPortal={false}
+                    />
+                  </div>
+                </Card>
+                <div className="grid gap-4">
+                  <Card className="prototype-card px-[22px] py-[21px]">
+                    <h2 className="text-base font-bold">รายละเอียด adapter</h2>
+                    <dl className="mt-4 text-sm">
+                      {[
+                        ['ชื่อ', adapter?.name],
+                        ['IPv4', backendReady ? adapter?.ipv4 : undefined],
+                        [
+                          'HTTPS latency',
+                          active &&
+                          !internetStale &&
+                          internetHealth[adapter!.id]?.status === 'ok' &&
+                          internetHealth[adapter!.id]?.httpsLatencyMs != null
+                            ? `${internetHealth[adapter!.id].httpsLatencyMs} ms`
+                            : undefined
+                        ]
+                      ].map(([label, value]) => (
+                        <div
+                          key={label}
+                          className="flex justify-between gap-3 border-t border-[var(--line)] py-3"
+                        >
+                          <dt className="text-[var(--ink-3)]">{label}</dt>
+                          <dd className="break-all text-right font-semibold">{value || '—'}</dd>
                         </div>
-                        {showAddresses && (
-                          <dl id={'ip-' + adapter.id} className="address-details">
-                            <div>
-                              <dt>IPv4</dt>
-                              <dd>{adapter.ipv4 ?? '—'}</dd>
-                            </div>
-                            <div>
-                              <dt>Gateway</dt>
-                              <dd>{adapter.gateway ?? '—'}</dd>
-                            </div>
-                            <div>
-                              <dt>DNS</dt>
-                              <dd>{adapter.dns.join(', ') || '—'}</dd>
-                            </div>
-                          </dl>
+                      ))}
+                    </dl>
+                    {adapter && (
+                      <>
+                        <label className="mt-4 flex items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={selection?.includes(adapter.id) ?? false}
+                            disabled={selectionLocked || !backendReady}
+                            onCheckedChange={(checked) => void select(adapter.id, checked === true)}
+                            aria-label={'ติดตาม ' + adapter.name}
+                          />
+                          เลือกติดตาม adapter นี้
+                        </label>
+                        {monitoring && (
+                          <p className="mt-2 text-xs text-[var(--ink-3)]">
+                            หยุดติดตามก่อนเปลี่ยนการ์ด
+                          </p>
                         )}
                       </>
                     )}
                   </Card>
-                )
-              })}
-            </div>
-          )}
-          {section === 'adapters' &&
-            backendReady &&
-            !loading &&
-            !loadError &&
-            systemAdapters.length > 0 && (
-              <SystemInterfaces
-                adapters={systemAdapters}
-                selectedIds={selection ?? []}
-                disabled={selectionLocked}
-                onSelect={(id, checked) => void select(id, checked)}
-              />
-            )}
-          <p className="section-footnote">
-            <CircleHelp aria-hidden />
-            ค่าที่แสดงคือข้อมูลที่วิ่งผ่านการ์ด ไม่ใช่ผลทดสอบความเร็วอินเทอร์เน็ต
-          </p>
+                  <PortalDnsPanel
+                    adapters={backendReady ? adapters : []}
+                    internet={internetHealth}
+                    networkAvailable={backendReady}
+                    expanded={showPortal && !onboardingOpen}
+                    onToggle={() => setShowPortal((visible) => !visible)}
+                    diagnostic={
+                      adapter && (
+                        <DiagnosticsStatus
+                          active={active}
+                          idleLabel={idleLabel}
+                          captivePortal={captivePortal[adapter.id]}
+                          portalStale={portalStale}
+                          showLoss={false}
+                        />
+                      )
+                    }
+                  />
+                </div>
+              </div>
+            )
+          })()}
         </section>
       )}
     </>

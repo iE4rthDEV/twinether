@@ -59,10 +59,17 @@ export function GatewayStatus({
         : 'ตรวจ Gateway IPv4 ทุกประมาณ 5 วินาที แยกจากสถานะการเชื่อมต่อของการ์ด'
   return (
     <>
-      <div className={'gateway-health gateway-' + (status ?? (active ? 'checking' : 'idle'))}>
+      <div
+        className={
+          'gateway-health !m-0 !grid !grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] max-[850px]:!grid-cols-[minmax(0,1fr)_auto] !gap-3 !rounded-none !border-0 !border-t !border-[var(--line)] !bg-transparent !px-0 !py-4 gateway-' +
+          (status ?? (active ? 'checking' : 'idle'))
+        }
+      >
         <HealthLabel name="Gateway" icon={<Router aria-hidden />} content={hint} />
-        <span className="gateway-target">{health?.gateway ?? '—'}</span>
-        <span className="gateway-result">
+        <span className="gateway-target max-[850px]:col-span-2 max-[850px]:row-start-2">
+          ตรวจการตอบสนองของ gateway
+        </span>
+        <span className="gateway-result max-[850px]:col-start-2 max-[850px]:row-start-1">
           <span className="status-dot" />
           {status ? labels[status] : gatewayPending}
           {showLatency && status === 'reachable' && health?.latencyMs != null && (
@@ -72,7 +79,7 @@ export function GatewayStatus({
       </div>
       <div
         className={
-          'gateway-health dns-health gateway-' +
+          'gateway-health dns-health !m-0 !grid !grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] max-[850px]:!grid-cols-[minmax(0,1fr)_auto] !gap-3 !rounded-none !border-0 !border-t !border-[var(--line)] !bg-transparent !px-0 !py-4 gateway-' +
           (dnsHealth?.status ?? (active ? 'checking' : 'idle'))
         }
       >
@@ -86,8 +93,10 @@ export function GatewayStatus({
             (dnsHealth?.responseCode != null ? ' · RCODE ' + dnsHealth.responseCode : '')
           }
         />
-        <span className="gateway-target">{dnsHealth?.server ?? '—'}</span>
-        <span className="gateway-result">
+        <span className="gateway-target max-[850px]:col-span-2 max-[850px]:row-start-2">
+          ตรวจการ resolve ผ่าน interface นี้
+        </span>
+        <span className="gateway-result max-[850px]:col-start-2 max-[850px]:row-start-1">
           <span className="status-dot" />
           {dnsHealth ? dnsLabels[dnsHealth.status] : dnsPending}
           {showLatency && dnsHealth?.status === 'reachable' && dnsHealth.latencyMs != null && (

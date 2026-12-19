@@ -27,7 +27,7 @@ export function ThemeSwitch({
           className="theme-switch"
           onClick={onToggle}
         >
-          {theme === 'dark' ? <Moon aria-hidden /> : <Sun aria-hidden />}
+          {theme === 'dark' ? <Sun aria-hidden /> : <Moon aria-hidden />}
         </button>
       </Tooltip>
       {!saved && (

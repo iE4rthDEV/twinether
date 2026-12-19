@@ -467,7 +467,7 @@ const server = http.createServer((req, res) => {
     await page.getByText('ยังไม่มีเหตุการณ์ในรอบนี้').waitFor()
     await page.evaluate(() => window.fixture.emitBackendStatus('unavailable'))
     await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
-    await page.getByText('ยังเชื่อมต่อ Agent ไม่ได้', { exact: true }).waitFor()
+    await page.getByText('ยังเริ่มติดตามไม่ได้ ตรวจ Agent และเลือก adapter ที่พร้อมก่อน', { exact: true }).waitFor()
     for (const card of await page.locator('.traffic-card').all()) {
       assert.match(await card.innerText(), /ไม่ทราบสถานะ/)
       assert.doesNotMatch(await card.innerText(), /เชื่อมต่อแล้ว/)

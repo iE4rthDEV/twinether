@@ -12,7 +12,7 @@ const phases: Record<AutoFailoverStatus['phase'], string> = {
   switching: 'กำลังสลับ',
   paused: 'พักอัตโนมัติ',
   stopping: 'กำลังคืนค่า',
-  recovery: 'ต้องกู้ค่าเดิม'
+  recovery: 'ต้องตรวจสอบ'
 }
 export function RouteSummary({
   route,
@@ -40,8 +40,8 @@ export function RouteSummary({
   const comparison =
     winner && target
       ? winner === target
-        ? 'ตรงกับเป้าหมาย'
-        : 'ไม่ตรงกับเป้าหมาย'
+        ? 'ตรงกัน'
+        : 'ไม่ตรงกัน'
       : 'ยังเปรียบเทียบไม่ได้'
   const targetName =
     target === null &&

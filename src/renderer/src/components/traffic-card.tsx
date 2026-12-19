@@ -13,16 +13,25 @@ import type {
   GatewayHealth,
   DnsHealth,
   InternetHealth,
-  CaptivePortalHealth
+  CaptivePortalHealth,
+  NetworkInterface
 } from '../../../shared/backend'
 import type { PacketLoss } from '../lib/packet-loss'
 import { DiagnosticsStatus } from './diagnostics-status'
+import { AdapterStatus } from './adapter-status'
 import { GatewayStatus } from './gateway-status'
 import { InternetStatus } from './internet-status'
 import { Badge } from './ui/badge'
 import { Card } from './ui/card'
 import { WINDOW_MS, type TrafficPoint } from '../lib/traffic-history'
 import { formatRate } from '../lib/format-rate'
+import {
+  healthIsStale,
+  GATEWAY_MAX_AGE_MS,
+  DNS_MAX_AGE_MS,
+  INTERNET_MAX_AGE_MS,
+  PORTAL_MAX_AGE_MS
+} from '../lib/health-freshness'
 
 const statuses = {
   sampling: 'รอข้อมูล',
@@ -32,27 +41,45 @@ const statuses = {
 }
 export function TrafficCard({
   name,
+  linkStatus,
   points,
   active,
+  monitoring,
+  stale,
+  now,
   gatewayHealth,
   dnsHealth,
   internetHealth,
   packetLoss,
-  captivePortal
+  captivePortal,
+  detailed,
+  onDetails
 }: {
   name: string
+  linkStatus: NetworkInterface['status']
   points: TrafficPoint[]
   active: boolean
+  monitoring: boolean
+  stale: boolean
+  now: number
   gatewayHealth?: GatewayHealth
   dnsHealth?: DnsHealth
   internetHealth?: InternetHealth
   packetLoss?: PacketLoss
   captivePortal?: CaptivePortalHealth
+  detailed: boolean
+  onDetails: () => void
 }): JSX.Element {
   const gradientId = useId().replace(/:/g, '')
-  const latest = points.at(-1)
+  const gatewayStale = healthIsStale(gatewayHealth, now, GATEWAY_MAX_AGE_MS)
+  const dnsStale = healthIsStale(dnsHealth, now, DNS_MAX_AGE_MS)
+  const internetStale = healthIsStale(internetHealth, now, INTERNET_MAX_AGE_MS)
+  const portalStale = healthIsStale(captivePortal, now, PORTAL_MAX_AGE_MS)
+  const idleLabel = monitoring ? 'ไม่ได้ติดตามการ์ดนี้' : 'เริ่มติดตามเพื่อตรวจ'
+  const latest = stale ? undefined : points.at(-1)
   const elapsedMs = latest?.elapsedMs ?? 0
-  const hasRates = points.some((point) => point.downloadMbps != null || point.uploadMbps != null)
+  const hasRates =
+    !stale && points.some((point) => point.downloadMbps != null || point.uploadMbps != null)
   return (
     <Card className="traffic-card">
       <div className="traffic-card-heading">
@@ -61,17 +88,60 @@ export function TrafficCard({
           <h3>{name}</h3>
         </div>
         <Badge
-          className={'traffic-state ' + (active ? 'traffic-' + (latest?.state ?? 'sampling') : '')}
+          className={
+            'traffic-state ' +
+            (stale ? 'traffic-stale' : active ? 'traffic-' + (latest?.state ?? 'sampling') : '')
+          }
         >
           <span className="status-dot" />
-          {active ? statuses[latest?.state ?? 'sampling'] : 'หยุดอยู่'}
+          {stale
+            ? 'ข้อมูล traffic เก่า'
+            : active
+              ? statuses[latest?.state ?? 'sampling']
+              : monitoring
+                ? 'ไม่ได้ติดตามการ์ดนี้'
+                : 'หยุดอยู่'}
         </Badge>
       </div>
+      <p className="traffic-link-status">
+        สถานะการเชื่อมต่อ: <AdapterStatus status={linkStatus} />
+      </p>
       <div className="health-bento" role="group" aria-label={'Network Health ของ ' + name}>
-        <GatewayStatus active={active} health={gatewayHealth} dnsHealth={dnsHealth} />
-        <InternetStatus active={active} health={internetHealth} />
+        <GatewayStatus
+          idleLabel={idleLabel}
+          active={active}
+          health={gatewayHealth}
+          dnsHealth={dnsHealth}
+          showLatency={detailed}
+          gatewayStale={gatewayStale}
+          dnsStale={dnsStale}
+        />
+        <InternetStatus
+          active={active}
+          health={internetHealth}
+          showLatency={detailed}
+          idleLabel={idleLabel}
+          stale={internetStale}
+        />
       </div>
-      <DiagnosticsStatus active={active} packetLoss={packetLoss} captivePortal={captivePortal} />
+      {detailed && (
+        <DiagnosticsStatus
+          active={active}
+          packetLoss={packetLoss}
+          captivePortal={captivePortal}
+          idleLabel={idleLabel}
+          packetLossStale={gatewayStale}
+          portalStale={portalStale}
+        />
+      )}
+      <button
+        type="button"
+        className="text-link"
+        onClick={onDetails}
+        aria-label={'ดูรายละเอียด ' + name}
+      >
+        ดูรายละเอียดการ์ด
+      </button>
       <dl className="traffic-rates">
         <div>
           <dt>
@@ -97,7 +167,10 @@ export function TrafficCard({
       <figure className="chart-figure" aria-label={'ประวัติความเร็ว 5 นาทีของ ' + name}>
         <div className="chart-container">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <AreaChart data={points} margin={{ top: 12, right: 6, bottom: 0, left: 0 }}>
+            <AreaChart
+              data={stale ? [] : points}
+              margin={{ top: 12, right: 6, bottom: 0, left: 0 }}
+            >
               <defs>
                 <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="var(--brand)" stopOpacity={0.16} />
@@ -170,13 +243,15 @@ export function TrafficCard({
             <div className="chart-placeholder">
               <Activity aria-hidden />
               <span>
-                {!active
-                  ? 'กราฟจะแสดงเมื่อเริ่มติดตาม'
-                  : latest?.state === 'offline'
-                    ? 'การ์ดไม่ได้เชื่อมต่อ'
-                    : latest?.state === 'unavailable'
-                      ? 'ไม่สามารถอ่านข้อมูลจากการ์ดนี้ได้'
-                      : 'กำลังรอข้อมูลจากการ์ด…'}
+                {stale
+                  ? 'ข้อมูล traffic เก่า รอข้อมูลใหม่'
+                  : !active
+                    ? 'กราฟจะแสดงเมื่อเริ่มติดตาม'
+                    : latest?.state === 'offline'
+                      ? 'การ์ดไม่ได้เชื่อมต่อ'
+                      : latest?.state === 'unavailable'
+                        ? 'ไม่สามารถอ่านข้อมูลจากการ์ดนี้ได้'
+                        : 'กำลังรอข้อมูลจากการ์ด…'}
               </span>
             </div>
           )}

@@ -49,6 +49,9 @@ const server = http.createServer((req, res) => {
         gateway: 'reachable',
         internet: 'ok',
         failStart: false,
+        pauseTraffic: false,
+        healthTimestamp: null,
+        omitHealthTimestamp: false,
         session: null,
         elapsed: 0
       }
@@ -65,7 +68,12 @@ const server = http.createServer((req, res) => {
           dns: ['192.0.2.1']
         }))
       let listener, timer
+      const backendListeners = new Set()
+      window.fixture.emitBackendStatus = (status) => {
+        for (const callback of backendListeners) callback(status)
+      }
       const emit = () =>
+        !window.fixture.pauseTraffic &&
         listener?.({
           sessionId: window.fixture.session,
           elapsedMs: (window.fixture.elapsed += 1000),
@@ -78,7 +86,10 @@ const server = http.createServer((req, res) => {
         })
       window.backend = {
         getBackendStatus: async () => 'ready',
-        onBackendStatusChanged: () => () => {},
+        onBackendStatusChanged: (fn) => {
+          backendListeners.add(fn)
+          return () => backendListeners.delete(fn)
+        },
         restartBackend: async () => {},
         getSavedSelection: async () => ids,
         saveSelection: async () => {},
@@ -103,7 +114,9 @@ const server = http.createServer((req, res) => {
           gateway: '192.0.2.1',
           status: interfaceId === 'lan' ? window.fixture.gateway : 'reachable',
           latencyMs: 1,
-          checkedAt: Date.now(),
+          checkedAt: window.fixture.omitHealthTimestamp
+            ? undefined
+            : (window.fixture.healthTimestamp ?? Date.now()),
           errorCode: null
         }),
         getDnsHealth: async (interfaceId) => ({
@@ -113,7 +126,9 @@ const server = http.createServer((req, res) => {
           probeName: 'example.com',
           status: 'reachable',
           latencyMs: 1,
-          checkedAt: Date.now(),
+          checkedAt: window.fixture.omitHealthTimestamp
+            ? undefined
+            : (window.fixture.healthTimestamp ?? Date.now()),
           responseCode: 0
         }),
         getCaptivePortal: async (sessionId, interfaceId) => ({
@@ -127,7 +142,9 @@ const server = http.createServer((req, res) => {
               status: interfaceId === 'wifi' ? window.fixture.portal : 'not_detected',
               reason: 'fixture',
               httpStatus: window.fixture.portalHttp,
-              checkedAt: Date.now()
+              checkedAt: window.fixture.omitHealthTimestamp
+                ? undefined
+                : (window.fixture.healthTimestamp ?? Date.now())
             }
           ]
         }),
@@ -142,7 +159,9 @@ const server = http.createServer((req, res) => {
               status: interfaceId === 'lan' ? window.fixture.internet : 'ok',
               reason: 'interface_bound',
               httpsLatencyMs: 20,
-              checkedAt: Date.now()
+              checkedAt: window.fixture.omitHealthTimestamp
+                ? undefined
+                : (window.fixture.healthTimestamp ?? Date.now())
             }
           ]
         })
@@ -150,27 +169,84 @@ const server = http.createServer((req, res) => {
     })
     await page.clock.install()
     await page.goto(`http://127.0.0.1:${server.address().port}`)
+    await page.getByRole('heading', { name: 'เลือกรูปแบบการแสดงผล' }).waitFor()
+    await page.getByLabel('แบบละเอียด').check()
+    await page.getByRole('button', { name: 'ถัดไป', exact: true }).click()
+    await page.getByRole('heading', { name: 'เลือกคู่เครือข่าย' }).waitFor()
+    await page.getByRole('button', { name: 'ย้อนกลับ', exact: true }).click()
+    assert.equal(await page.getByLabel('แบบละเอียด').isChecked(), true)
+    await page.getByRole('button', { name: 'ถัดไป', exact: true }).click()
+    await page.getByRole('button', { name: 'เริ่มใช้งาน', exact: true }).click()
+    assert.equal(await page.evaluate(() => window.fixture.session), null)
     await page.getByRole('button', { name: 'เริ่มติดตาม', exact: true }).click()
     await page.getByRole('button', { name: 'หยุดติดตาม', exact: true }).waitFor()
+    assert.deepEqual(await page.locator('.traffic-card h3').allTextContents(), [
+      'Wi-Fi',
+      'Ethernet'
+    ])
+    const sessionBeforeSettings = await page.evaluate(() => window.fixture.session)
+    await page.getByRole('button', { name: 'เส้นทาง', exact: true }).click()
+    await page.getByRole('heading', { name: 'เส้นทางเครือข่าย', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+    await page.getByRole('heading', { name: 'วินิจฉัยเครือข่าย', exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => window.fixture.session), sessionBeforeSettings)
+    await page.getByRole('button', { name: 'ตั้งค่า', exact: true }).click()
+    await page.getByRole('heading', { name: 'ตั้งค่า', exact: true }).waitFor()
+    await page.getByRole('switch', { name: 'โหมดมืดในตั้งค่า' }).click()
+    assert.equal(await page.evaluate(() => window.fixture.session), sessionBeforeSettings)
+    await page.getByLabel('แบบสรุป').check()
+    await page.getByLabel('Wi-Fi บนหน้าภาพรวม').selectOption('')
+    await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
+    await page.getByText('ยังไม่ได้เลือก Wi-Fi', { exact: true }).waitFor()
+    assert.equal(await page.locator('.traffic-card').count(), 1)
+    assert.equal(await page.locator('.packet-loss-health').count(), 0)
+    assert.equal(await page.evaluate(() => window.fixture.session), sessionBeforeSettings)
+    await page.getByRole('button', { name: 'ตั้งค่า', exact: true }).click()
+    await page.getByLabel('แบบละเอียด').check()
+    await page.getByLabel('Wi-Fi บนหน้าภาพรวม').selectOption('wifi')
+    await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
+    await page.getByRole('button', { name: 'หยุดติดตาม', exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => window.fixture.session), sessionBeforeSettings)
     await page.clock.runFor(46000)
     const loss = page.locator('.packet-loss-health')
-    const portal = page.locator('.captive-portal-health')
+    const wifiCard = page
+      .locator('.traffic-card')
+      .filter({ has: page.getByRole('heading', { name: 'Wi-Fi', exact: true }) })
+    const lanCard = page
+      .locator('.traffic-card')
+      .filter({ has: page.getByRole('heading', { name: 'Ethernet', exact: true }) })
+    const wifiLoss = wifiCard.locator('.packet-loss-health')
+    const lanLoss = lanCard.locator('.packet-loss-health')
+    const wifiPortal = wifiCard.locator('.captive-portal-health')
+    const lanPortal = lanCard.locator('.captive-portal-health')
     assert.equal(await loss.count(), 2)
     await page.waitForFunction(() =>
       [...document.querySelectorAll('.packet-loss-health')].every((e) =>
         e.textContent.includes('0%')
       )
     )
+    const wallBeforeRewind = await page.evaluate(() => Date.now())
+    await page.clock.setSystemTime(wallBeforeRewind - 3600000)
+    await page.evaluate(() => {
+      window.fixture.pauseTraffic = true
+    })
+    await page.clock.runFor(7000)
+    await lanCard.getByText('ข้อมูล traffic เก่า', { exact: true }).waitFor({ timeout: 2000 })
+    assert.match(await lanCard.locator('[data-rate=download]').innerText(), /—/)
+    await page.clock.setSystemTime(wallBeforeRewind + 7000)
+    await page.evaluate(() => {
+      window.fixture.pauseTraffic = false
+    })
+    await page.clock.runFor(1100)
+    await lanCard.getByText('กำลังรับข้อมูล', { exact: true }).waitFor()
     await page.evaluate(() => {
       window.fixture.portal = 'login_required'
       window.fixture.portalHttp = 302
     })
     await page.clock.runFor(30000)
-    await page.waitForFunction(() =>
-      document.querySelectorAll('.captive-portal-health')[1].textContent.includes('Login Required')
-    )
-    assert.match(await portal.nth(0).innerText(), /ไม่พบ Portal/)
-    assert.doesNotMatch(await portal.nth(1).innerText(), /Adapter Offline/)
+    await wifiPortal.getByText('Login Required', { exact: false }).waitFor()
+    assert.match(await lanPortal.innerText(), /ไม่พบ Portal/)
+    assert.doesNotMatch(await wifiPortal.innerText(), /Adapter Offline/)
     await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()))
     fs.mkdirSync(screenshots, { recursive: true })
     await page.screenshot({
@@ -187,9 +263,7 @@ const server = http.createServer((req, res) => {
       window.fixture.portalHttp = 503
     })
     await page.clock.runFor(30000)
-    await page.waitForFunction(() =>
-      document.querySelectorAll('.captive-portal-health')[1].textContent.includes('Unknown')
-    )
+    await wifiPortal.getByText('Unknown', { exact: false }).waitFor()
     await page.evaluate(() => {
       window.fixture.portal = 'not_detected'
       window.fixture.portalHttp = 200
@@ -206,15 +280,14 @@ const server = http.createServer((req, res) => {
       window.fixture.offline = ['lan']
     })
     await page.clock.runFor(1100)
-    await page.waitForFunction(() =>
-      document.querySelectorAll('.packet-loss-health')[0].textContent.includes('Unknown')
-    )
-    assert.match(await loss.nth(1).innerText(), /0%/)
+    await lanLoss.getByText('Unknown', { exact: false }).waitFor()
+    await lanCard.getByText('ไม่ได้เชื่อมต่อ', { exact: true }).waitFor({ timeout: 2000 })
+    assert.match(await wifiLoss.innerText(), /0%/)
     await page.evaluate(() => {
       window.fixture.offline = []
     })
     await page.clock.runFor(1100)
-    assert.match(await loss.nth(0).innerText(), /Unknown/)
+    assert.match(await lanLoss.innerText(), /Unknown/)
     await page.clock.runFor(50000)
     await page.waitForFunction(() =>
       [...document.querySelectorAll('.packet-loss-health')].every((e) =>
@@ -225,19 +298,22 @@ const server = http.createServer((req, res) => {
       window.fixture.gateway = 'no_reply'
     })
     await page.clock.runFor(11000)
-    assert.doesNotMatch(await loss.nth(0).locator('strong').innerText(), /^(0%|Unknown)$/)
-    assert.match(await loss.nth(1).innerText(), /0%/)
+    assert.doesNotMatch(await lanLoss.locator('strong').innerText(), /^(0%|Unknown)$/)
+    assert.match(await wifiLoss.innerText(), /0%/)
     await page.evaluate(() => {
       window.fixture.gateway = 'reachable'
     })
     await page.clock.runFor(6000)
     // Session changes reset Packet Loss, including when the previous session
     // had enough data; theme/section changes do not reset it.
-    const before = await loss.nth(0).innerText()
+    const recentEvents = page.getByRole('region', { name: 'เหตุการณ์ล่าสุด' })
+    assert.ok((await recentEvents.locator('li').count()) >= 2)
+    assert.ok((await recentEvents.locator('li').count()) <= 3)
+    const before = await lanLoss.innerText()
     await page.getByRole('button', { name: 'เหตุการณ์', exact: true }).click()
     assert.ok((await page.locator('.event-log-row').count()) >= 2)
     await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
-    assert.equal(await loss.nth(0).innerText(), before)
+    assert.equal(await lanLoss.innerText(), before)
     await page.clock.runFor(1000)
     await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()))
     assert.ok(
@@ -276,15 +352,73 @@ const server = http.createServer((req, res) => {
     }
     console.log(JSON.stringify({ accessibility: checks }))
     assert.ok(checks.every((c) => c.violations.length === 0))
+    await page.evaluate(() => {
+      window.fixture.healthTimestamp = Date.now()
+    })
+    await page.clock.runFor(70000)
+    for (const selector of [
+      '.gateway-health:not(.dns-health):not(.internet-health):not(.packet-loss-health):not(.captive-portal-health)',
+      '.dns-health',
+      '.internet-health',
+      '.packet-loss-health',
+      '.captive-portal-health'
+    ]) {
+      assert.match(await lanCard.locator(selector).first().innerText(), /ข้อมูลเก่า/)
+    }
+    await page.evaluate(() => {
+      window.fixture.omitHealthTimestamp = true
+      window.fixture.healthTimestamp = null
+    })
+    await page.clock.runFor(70000)
+    assert.match(await lanCard.locator('.dns-health').innerText(), /ข้อมูลเก่า/)
+    assert.match(await lanCard.locator('.internet-health').innerText(), /ข้อมูลเก่า/)
+    assert.match(await lanCard.locator('.captive-portal-health').innerText(), /ข้อมูลเก่า/)
+    await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
+    const lanDetails = page
+      .locator('.adapter-card')
+      .filter({ has: page.getByRole('heading', { name: 'Ethernet', exact: true }) })
+    for (const selector of [
+      '.dns-health',
+      '.internet-health',
+      '.packet-loss-health',
+      '.captive-portal-health'
+    ]) {
+      assert.match(await lanDetails.locator(selector).innerText(), /ข้อมูลเก่า/)
+    }
+    await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
+    await page.evaluate(() => {
+      window.fixture.healthTimestamp = null
+      window.fixture.omitHealthTimestamp = false
+    })
+    const recentBeforeStop = await recentEvents.locator('li').allTextContents()
     await page.getByRole('button', { name: 'หยุดติดตาม', exact: true }).click()
-    assert.ok((await loss.nth(0).innerText()).includes('เริ่มติดตาม'))
-    assert.ok(!(await portal.nth(1).innerText()).includes('Login Required'))
+    assert.deepEqual(await recentEvents.locator('li').allTextContents(), recentBeforeStop)
+    assert.ok((await lanLoss.innerText()).includes('เริ่มติดตาม'))
+    assert.match(await lanCard.locator('[data-rate=download]').innerText(), /—/)
+    assert.ok(!(await wifiPortal.innerText()).includes('Login Required'))
+    await page.evaluate(() => {
+      window.fixture.failStart = true
+    })
+    await page.getByRole('button', { name: 'เริ่มติดตาม', exact: true }).click()
+    await page.getByText('เริ่มติดตามไม่สำเร็จ ลองอีกครั้ง').waitFor()
+    assert.deepEqual(await recentEvents.locator('li').allTextContents(), recentBeforeStop)
+    await page.evaluate(() => {
+      window.fixture.failStart = false
+    })
     await page.getByRole('button', { name: 'เริ่มติดตาม', exact: true }).click()
     await page.getByRole('button', { name: 'หยุดติดตาม', exact: true }).waitFor()
     await page.clock.runFor(1500)
-    assert.match(await loss.nth(0).innerText(), /Unknown/)
+    assert.equal(await recentEvents.locator('li').count(), 0)
+    assert.match(await lanLoss.innerText(), /Unknown/)
     await page.getByRole('button', { name: 'เหตุการณ์', exact: true }).click()
     await page.getByText('ยังไม่มีเหตุการณ์ในรอบนี้').waitFor()
+    await page.evaluate(() => window.fixture.emitBackendStatus('unavailable'))
+    await page.getByRole('heading', { name: 'ยังเชื่อมต่อ Agent ไม่ได้' }).waitFor()
+    await page.getByRole('button', { name: 'ตั้งค่า', exact: true }).click()
+    assert.equal(
+      await page.getByRole('heading', { name: 'ตั้งค่า', exact: true }).isVisible(),
+      true
+    )
     assert.deepEqual(errors, [])
     console.log(
       'PASS: packet loss warmup/loss/reconnect reset, portal login/unknown/recovery per interface, navigation/session continuity, no page errors'

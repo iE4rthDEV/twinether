@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type JSX } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type JSX } from 'react'
 import type { InternetHealth, NetworkInterface } from '../../../shared/backend'
 import type {
   PortalDnsObservation,
@@ -10,6 +10,11 @@ import { Button } from './ui/button'
 import { portalProblemText } from '../../../shared/portal-dns'
 import { Card } from './ui/card'
 import { PortalHostsMigration } from './portal-hosts-migration'
+import { healthIsStale, INTERNET_MAX_AGE_MS } from '../lib/health-freshness'
+
+function currentWallTime(): number {
+  return Date.now()
+}
 
 const PHASE_TEXT: Record<string, string> = {
   off: 'ปิด',
@@ -33,12 +38,18 @@ const ACTION_TEXT: Record<string, string> = {
 
 export function PortalDnsPanel({
   adapters,
-  internet
+  internet,
+  networkAvailable
 }: {
   adapters: NetworkInterface[]
   internet: Record<string, InternetHealth>
+  networkAvailable: boolean
 }): JSX.Element {
   const [status, setStatus] = useState<PortalDnsStatus>()
+  const statusRevision = useRef(0)
+  const networkAvailableRef = useRef(networkAvailable)
+  const networkRevision = useRef(0)
+  const changingStatus = useRef(false)
   const [checkedAt, setCheckedAt] = useState(0)
   const [id, setId] = useState('')
   const [observation, setObservation] = useState<PortalDnsObservation>()
@@ -55,38 +66,83 @@ export function PortalDnsPanel({
   const wifi = adapters.filter(
     (item) => item.isPhysical && item.type === 'wifi' && item.status === 'connected'
   )
-  const ssid = editing?.ssid ?? observation?.ssid
-  const dnsOptions = [
-    ...new Set([...(editing ? [editing.dnsServer] : []), ...(observation?.dhcpDnsServers ?? [])])
-  ]
+  const liveObservation = networkAvailable ? observation : undefined
+  const ssid = editing?.ssid ?? liveObservation?.ssid
+  const dnsOptions = [...new Set(liveObservation?.dhcpDnsServers ?? [])]
   const approvedPoints = accessPoints.trim().split(/\s+/).filter(Boolean)
   const validPoints =
     approvedPoints.length > 0 &&
     approvedPoints.length <= 16 &&
     approvedPoints.every((ap) => /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(ap)) &&
     new Set(approvedPoints.map((ap) => ap.toLowerCase())).size === approvedPoints.length
+  const cleanHostname = hostname.trim()
+  const validHostname =
+    cleanHostname.length > 0 &&
+    cleanHostname.length <= 253 &&
+    cleanHostname.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
   const canConfigure = Boolean(
-    id && hostname.trim() && dnsOptions.includes(dns) && ssid && validPoints
+    networkAvailable &&
+    id &&
+    validHostname &&
+    dnsOptions.includes(dns) &&
+    ssid &&
+    liveObservation?.ssid === ssid &&
+    validPoints
   )
+
+  useLayoutEffect(() => {
+    if (!networkAvailable && networkAvailableRef.current) networkRevision.current++
+    networkAvailableRef.current = networkAvailable
+  }, [networkAvailable])
+
+  useEffect(
+    () =>
+      window.backend.onBackendStatusChanged((next) => {
+        if (next !== 'ready' && networkAvailableRef.current) {
+          networkRevision.current++
+          setObservation(undefined)
+          setEvidence(undefined)
+          setChoiceMade(false)
+          setId('')
+          setMessage('Agent เปลี่ยนสถานะ กรุณาเลือก Wi-Fi และตรวจใหม่')
+        }
+        networkAvailableRef.current = next === 'ready'
+      }),
+    []
+  )
+
+  function networkError(since: number): string | null {
+    if (!networkAvailableRef.current) return 'Agent ไม่พร้อม กรุณาตรวจ Wi-Fi อีกครั้งก่อนบันทึก'
+    if (networkRevision.current !== since)
+      return 'Agent เปลี่ยนสถานะ กรุณาตรวจ Wi-Fi อีกครั้งก่อนบันทึก'
+    return null
+  }
 
   useEffect(() => {
     if (!window.backend?.getPortalDnsStatus) return
     let mounted = true
     const refresh = (): void => {
+      if (changingStatus.current) return
+      const requestedAt = ++statusRevision.current
       void window.backend
         .getPortalDnsStatus()
         .then((next) => {
-          if (mounted) {
+          if (mounted && statusRevision.current === requestedAt) {
             setStatus(next)
             setCheckedAt(Date.now())
           }
         })
         .catch(() => {
-          if (mounted) setStatus(undefined)
+          if (mounted && statusRevision.current === requestedAt) setStatus(undefined)
         })
     }
     refresh()
-    const timer = setInterval(refresh, 10000)
+    // Evidence ages even when the Helper stops answering. Otherwise the last
+    // successful read would make an old Portal result look fresh indefinitely.
+    const timer = setInterval(() => {
+      setCheckedAt(Date.now())
+      refresh()
+    }, 10000)
     return () => {
       mounted = false
       clearInterval(timer)
@@ -105,9 +161,18 @@ export function PortalDnsPanel({
     setMessage('')
     if (!nextId) return
     setBusy(true)
+    const requestedAt = networkRevision.current
     try {
       const next = await window.backend.observePortalDns(nextId)
-      if (profile && next.ssid !== profile.ssid) return
+      const error = networkError(requestedAt)
+      if (error) {
+        setMessage(error)
+        return
+      }
+      if (profile && next.ssid !== profile.ssid) {
+        setMessage('Wi-Fi ปัจจุบันไม่ตรงกับเครือข่ายที่กำลังแก้ไข')
+        return
+      }
       setObservation(next)
       if (!profile) setAccessPoints(next.accessPoint)
       if (!next.dhcpDnsServers?.length) setMessage('ยืนยัน DNS จาก DHCP ของ Wi-Fi นี้ไม่ได้')
@@ -119,6 +184,8 @@ export function PortalDnsPanel({
   }
 
   async function change(action: () => Promise<string>, reset = false): Promise<void> {
+    statusRevision.current++
+    changingStatus.current = true
     setBusy(true)
     setMessage('')
     try {
@@ -127,44 +194,87 @@ export function PortalDnsPanel({
         result === 'OK' ? 'บันทึกแล้ว' : (ACTION_TEXT[result] ?? 'เปลี่ยนการตั้งค่าไม่สำเร็จ')
       )
       setStatus(await window.backend.getPortalDnsStatus())
+      setCheckedAt(currentWallTime())
       if (result === 'OK') {
         setRemoving(undefined)
         if (reset) await choose('')
         setMessage('บันทึกแล้ว')
       }
     } catch {
-      setMessage('ตรวจข้อมูลและลองใหม่อีกครั้ง')
+      setStatus(undefined)
+      setMessage('ยังตรวจสถานะ Portal DNS หลังส่งคำสั่งไม่ได้ กรุณาตรวจอีกครั้ง')
     } finally {
+      // A poll started before or during a command cannot replace its readback.
+      statusRevision.current++
+      changingStatus.current = false
       setBusy(false)
     }
   }
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
-    if (!canConfigure || !ssid) return
-    void change(
-      () =>
-        window.backend.configurePortalDns({
-          interfaceId: id,
-          ssid,
-          dnsServer: dns,
-          hostname: hostname.trim(),
-          accessPoints: approvedPoints
-        }),
-      true
-    )
+    if (!canConfigure || !ssid || !observation) return
+    const observed = observation
+    const requestedAt = networkRevision.current
+    setBusy(true)
+    setMessage('')
+    void (async () => {
+      try {
+        const latest = await window.backend.observePortalDns(id)
+        const error = networkError(requestedAt)
+        if (error) {
+          setObservation(undefined)
+          setEvidence(undefined)
+          setMessage(error)
+          return
+        }
+        if (
+          latest.ssid !== observed.ssid ||
+          latest.accessPoint.toLowerCase() !== observed.accessPoint.toLowerCase() ||
+          !latest.dhcpDnsServers?.includes(dns)
+        ) {
+          setObservation(undefined)
+          setEvidence(undefined)
+          setMessage('Wi-Fi หรือ DNS จาก DHCP เปลี่ยนก่อนบันทึก กรุณาเลือกเครือข่ายอีกครั้ง')
+          return
+        }
+        await change(
+          () =>
+            window.backend.configurePortalDns({
+              interfaceId: id,
+              ssid,
+              dnsServer: dns,
+              hostname: hostname.trim(),
+              accessPoints: approvedPoints
+            }),
+          true
+        )
+      } catch {
+        setObservation(undefined)
+        setEvidence(undefined)
+        setMessage('อ่าน Wi-Fi ก่อนบันทึกไม่ได้ กรุณาเลือกเครือข่ายอีกครั้ง')
+      } finally {
+        setBusy(false)
+      }
+    })()
   }
 
   async function checkPortal(): Promise<void> {
     if (!observation || !id) return
+    const requestedAt = networkRevision.current
     setChecking(true)
     setEvidence(undefined)
     setChoiceMade(false)
     try {
       const next = await window.backend.inspectPortalDns(id)
+      const error = networkError(requestedAt)
+      if (error) {
+        setMessage(error)
+        return
+      }
       if (next.ssid === observation.ssid && next.accessPoint === observation.accessPoint) {
         setEvidence(next)
-        setCheckedAt(Date.now())
+        setCheckedAt(currentWallTime())
       } else {
         setMessage('Wi-Fi เปลี่ยนระหว่างตรวจ กรุณาเลือกเครือข่ายอีกครั้ง')
       }
@@ -175,16 +285,26 @@ export function PortalDnsPanel({
     }
   }
 
-  const stale =
-    status?.enabled && typeof status.checkedAt === 'number' && checkedAt - status.checkedAt > 150000
-  const current = evidence && checkedAt - evidence.checkedAt <= 60000 ? evidence : undefined
+  const stale = Boolean(
+    status?.enabled &&
+    (typeof status.checkedAt !== 'number' ||
+      !Number.isFinite(status.checkedAt) ||
+      status.checkedAt > checkedAt + 2000 ||
+      checkedAt - status.checkedAt > 150000)
+  )
+  const current =
+    networkAvailable && evidence && !healthIsStale(evidence, checkedAt, 60000)
+      ? evidence
+      : undefined
   const suggestion = choiceMade ? null : current?.suggestedHostname
   const selectedProfile = status?.profiles?.find(
     (profile) => profile.interfaceId === id && profile.ssid === ssid
   )
-  const internetSample = observation ? internet[id] : undefined
+  const internetSample = liveObservation ? internet[id] : undefined
   const recentInternet =
-    internetSample && checkedAt - internetSample.checkedAt <= 25000 ? internetSample : undefined
+    internetSample && !healthIsStale(internetSample, checkedAt, INTERNET_MAX_AGE_MS)
+      ? internetSample
+      : undefined
 
   return (
     <Card className="route-confirm">
@@ -210,7 +330,7 @@ export function PortalDnsPanel({
               <Button
                 type="button"
                 variant="secondary"
-                disabled={busy}
+                disabled={busy || !networkAvailable}
                 onClick={() => void choose(profile.interfaceId, profile)}
               >
                 แก้ไข {profile.ssid}
@@ -281,7 +401,11 @@ export function PortalDnsPanel({
           ) : (
             <label>
               Wi-Fi{' '}
-              <select value={id} onChange={(event) => void choose(event.target.value)}>
+              <select
+                value={id}
+                disabled={!networkAvailable}
+                onChange={(event) => void choose(event.target.value)}
+              >
                 <option value="">เลือกการ์ด Wi-Fi</option>
                 {wifi.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -291,16 +415,16 @@ export function PortalDnsPanel({
               </select>
             </label>
           )}
-          {observation && (
+          {liveObservation && (
             <p>
-              SSID {observation.ssid} · AP {observation.accessPoint}
+              SSID {liveObservation.ssid} · AP {liveObservation.accessPoint}
             </p>
           )}
           <div aria-label="ผลตรวจ Portal DNS">
             <Button
               type="button"
               variant="secondary"
-              disabled={!observation}
+              disabled={!networkAvailable || !observation}
               onClick={() => void checkPortal()}
             >
               {checking ? 'กำลังตรวจ Wi-Fi…' : 'ตรวจ DNS และหน้า Portal'}
@@ -375,6 +499,9 @@ export function PortalDnsPanel({
               />
             </label>
           )}
+          {ssid && accessPoints.trim() && !validPoints && (
+            <p role="alert">AP ต้องเป็น MAC address ที่ถูกต้อง ไม่ซ้ำ และมีไม่เกิน 16 รายการ</p>
+          )}
           <label>
             ชื่อ Portal{' '}
             <input
@@ -385,10 +512,18 @@ export function PortalDnsPanel({
               onChange={(event) => setHostname(event.target.value)}
             />
           </label>
+          {hostname.trim() && !validHostname && (
+            <p role="alert">ชื่อ Portal ต้องเป็นชื่อโดเมนที่ถูกต้อง</p>
+          )}
           <label>
             DNS จาก DHCP{' '}
             <select required value={dns} onChange={(event) => setDns(event.target.value)}>
               <option value="">เลือก DNS</option>
+              {dns && !dnsOptions.includes(dns) && (
+                <option value={dns} disabled>
+                  DNS ที่เคยเลือกไม่ได้รับจาก DHCP ปัจจุบัน
+                </option>
+              )}
               {dnsOptions.map((server) => (
                 <option key={server} value={server}>
                   {server}
@@ -427,7 +562,11 @@ export function PortalDnsPanel({
         </fieldset>
       </form>
       {message && <p role="status">{message}</p>}
-      <PortalHostsMigration status={status} disabled={busy || checking} />
+      <PortalHostsMigration
+        status={status}
+        disabled={busy || checking}
+        canStart={networkAvailable && status?.enabled === true && !stale}
+      />
     </Card>
   )
 }

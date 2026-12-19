@@ -13,6 +13,7 @@ const OFF: AutoFailoverStatus = {
 export function useAutoFailover(): {
   status: AutoFailoverStatus
   locked: boolean
+  available: boolean
   busy: boolean
   error: string | null
   start: (preferredId: string, backupId: string) => Promise<void>
@@ -21,6 +22,7 @@ export function useAutoFailover(): {
 } {
   const [status, setStatus] = useState(OFF)
   const [busy, setBusy] = useState(false)
+  const [available, setAvailable] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     // Older mock backends have no Auto API; the production preload always supplies it.
@@ -32,15 +34,23 @@ export function useAutoFailover(): {
       void window.backend
         .getAutoFailoverStatus()
         .then((s) => {
-          if (active && revision === requestedAt) setStatus(s)
+          if (active && revision === requestedAt) {
+            setStatus(s)
+            setAvailable(true)
+          }
         })
-        .catch(() => {})
+        .catch(() => {
+          if (active && revision === requestedAt) setAvailable(false)
+        })
     }
     const first = setTimeout(refresh, 0),
       timer = setInterval(refresh, 5000)
     const unsubscribe = window.backend.onAutoFailoverChanged((s) => {
       revision++
-      if (active) setStatus(s)
+      if (active) {
+        setStatus(s)
+        setAvailable(true)
+      }
     })
     return () => {
       active = false
@@ -54,6 +64,7 @@ export function useAutoFailover(): {
     setError(null)
     try {
       setStatus(await run())
+      setAvailable(true)
     } catch (e) {
       const text = String(e)
       setError(
@@ -61,9 +72,13 @@ export function useAutoFailover(): {
           ? 'ต้องติดตั้งรุ่นใหม่แบบระดับเครื่องใน Program Files ก่อนเปิด Auto Failover'
           : text.includes('1223') || text.includes('UAC_CANCELLED')
             ? 'ยกเลิกการขอสิทธิ์ Administrator แล้ว'
-            : text.includes('START_MONITORING_PAIR')
-              ? 'เริ่มติดตามการ์ดทั้งสองใบก่อนเปิด Auto'
-              : 'เปิดหรือหยุด Auto ไม่สำเร็จ ตรวจสถานะแล้วลองใหม่'
+            : text.includes('UAC_TIMEOUT')
+              ? 'หมดเวลารอสิทธิ์ Administrator ตรวจสถานะก่อนลองใหม่'
+              : text.includes('START_MONITORING_PAIR')
+                ? 'เริ่มติดตามการ์ดทั้งสองใบก่อนเปิด Auto'
+                : text.includes('READBACK_FAILED')
+                  ? 'ยังตรวจยืนยันการคืนค่าจาก Windows ไม่ได้ ตรวจสถานะก่อนลองอีกครั้ง'
+                  : 'เปิดหรือหยุด Auto ไม่สำเร็จ ตรวจสถานะแล้วลองใหม่'
       )
     } finally {
       setBusy(false)
@@ -71,7 +86,8 @@ export function useAutoFailover(): {
   }
   return {
     status,
-    locked: status.phase !== 'off',
+    locked: !available || status.phase !== 'off',
+    available,
     busy,
     error,
     start: (preferredId, backupId) =>

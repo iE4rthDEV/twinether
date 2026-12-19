@@ -56,6 +56,10 @@ const MESSAGES: Record<RouteResultCode, RouteMessage> = {
     tone: 'error',
     text: 'คืนค่าไม่ครบทุกการ์ด ระบบเก็บสถานะไว้ ลองกดคืนค่าเดิมอีกครั้ง'
   },
+  READBACK_FAILED: {
+    tone: 'error',
+    text: 'ยังตรวจยืนยันสถานะจาก Windows ไม่ได้หลังส่งคำสั่ง กรุณาตรวจเส้นทางและสถานะค้างก่อนทำต่อ'
+  },
   OTHER_INTERFACE_WINS: {
     tone: 'error',
     text: 'Windows ยังเลือกการ์ดอื่น (เช่น VPN) เป็นเส้นหลักอยู่ ตรวจสอบเส้นทางของการ์ดนั้น'
@@ -118,7 +122,9 @@ export function adapterRoute(
     }
   if (status.pending.present)
     return { isPrimary: false, canSwitch: false, hint: 'คืนค่าเดิมก่อนจึงเปลี่ยนเส้นใหม่ได้' }
-  if (status.autoPending?.present)
+  if (!status.autoPending)
+    return { isPrimary: false, canSwitch: false, hint: 'ยังตรวจสถานะ Auto recovery ไม่ได้' }
+  if (status.autoPending.present)
     return { isPrimary: false, canSwitch: false, hint: 'หยุด Auto หรือกู้ค่า Auto เดิมก่อน' }
   return { isPrimary: false, canSwitch: !busy, hint: null }
 }

@@ -28,20 +28,26 @@ export function DiagnosticsStatus({
   active,
   packetLoss,
   captivePortal,
-  idleLabel = 'เริ่มติดตามเพื่อตรวจ'
+  idleLabel = 'เริ่มติดตามเพื่อตรวจ',
+  packetLossStale = false,
+  portalStale = false
 }: {
   active: boolean
   packetLoss?: PacketLoss
   captivePortal?: CaptivePortalHealth
   idleLabel?: string
+  packetLossStale?: boolean
+  portalStale?: boolean
 }): JSX.Element {
-  const loss = active ? packetLoss : undefined
-  const portal = active ? captivePortal : undefined
+  const loss = active && !packetLossStale ? packetLoss : undefined
+  const portal = active && !portalStale ? captivePortal : undefined
   const lossLabel = !active
     ? idleLabel
-    : loss?.percent == null
-      ? 'Unknown'
-      : `${loss.percent.toLocaleString('th-TH', { maximumFractionDigits: 1 })}%`
+    : packetLossStale
+      ? 'ข้อมูลเก่า'
+      : loss?.percent == null
+        ? 'Unknown'
+        : `${loss.percent.toLocaleString('th-TH', { maximumFractionDigits: 1 })}%`
   return (
     <div className="diagnostics-grid" role="group" aria-label="ข้อมูลวิเคราะห์เครือข่าย">
       <div className="gateway-health packet-loss-health">
@@ -79,7 +85,13 @@ export function DiagnosticsStatus({
         </span>
         <span className="gateway-result">
           <span className="status-dot" />
-          {!active ? idleLabel : portal ? portalLabels[portal.status] : 'Checking…'}
+          {!active
+            ? idleLabel
+            : portalStale
+              ? 'ข้อมูลเก่า'
+              : portal
+                ? portalLabels[portal.status]
+                : 'Checking…'}
         </span>
       </div>
     </div>

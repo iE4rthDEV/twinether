@@ -41,6 +41,15 @@ export function AutoFailoverPanel({
   const [preferred, setPreferred] = useState(''),
     [backup, setBackup] = useState('')
   const [confirming, setConfirming] = useState(false)
+  if (!auto.available) {
+    return (
+      <Card className="auto-panel" aria-labelledby="auto-heading">
+        <h3 id="auto-heading">Auto Failover · สลับเส้นอัตโนมัติ</h3>
+        <p role="status">อ่านสถานะ Auto Failover ไม่ได้</p>
+        <p className="muted small">รอระบบตรวจอีกครั้งก่อนเปลี่ยนเส้นทาง</p>
+      </Card>
+    )
+  }
   const candidates = adapters.filter(
     (a) =>
       a.isPhysical &&
@@ -51,13 +60,25 @@ export function AutoFailoverPanel({
   const recovery = (autoRecovery(route) && !auto.locked) || auto.status.phase === 'recovery'
   const name = (id: string | null): string =>
     adapters.find((a) => a.id === id)?.name ?? 'ยังไม่ทราบ'
-  const canStart =
-    !!preferred &&
-    !!backup &&
-    preferred !== backup &&
-    [preferred, backup].every((id) => monitoredIds.includes(id)) &&
-    !route?.pending.present &&
-    !recovery
+  const pair = [preferred, backup]
+  const startBlock = !route?.available
+    ? 'ยังอ่านสถานะเส้นทางไม่ได้'
+    : !route.autoPending
+      ? 'ยังตรวจสถานะ Auto recovery ไม่ได้'
+      : route.pending.present || route.autoPending.present || recovery
+        ? 'มีสถานะเปลี่ยนเส้นทางค้างอยู่ ต้องคืนค่าก่อน'
+        : !preferred || !backup || preferred === backup
+          ? 'เลือกเส้นหลักและเส้นสำรองที่ต่างกัน'
+          : !pair.every((id) => candidates.some((item) => item.id === id))
+            ? 'การ์ดในคู่ต้องเชื่อมต่อ มี IPv4 และมีเส้นทางที่ตรวจได้'
+            : !pair.every((id) => monitoredIds.includes(id))
+              ? 'เริ่มติดตามการ์ดทั้งสองใบก่อนเปิด Auto'
+              : !route.winnerId
+                ? 'ยังอ่านเส้นทางที่ Windows เลือกไม่ได้'
+                : !pair.includes(route.winnerId)
+                  ? 'Windows เลือกเส้นทางที่อยู่นอกคู่ที่เลือก'
+                  : null
+  const canStart = startBlock === null
   return (
     <Card className="auto-panel" aria-labelledby="auto-heading">
       <h3 id="auto-heading">Auto Failover · สลับเส้นอัตโนมัติ</h3>
@@ -68,14 +89,13 @@ export function AutoFailoverPanel({
           : ''}
       </p>
       <p className="muted small">
-        เส้นหลักตอนนี้:{' '}
-        {name(
-          auto.locked
-            ? (auto.status.winnerId ?? route?.winnerId ?? null)
-            : (route?.winnerId ?? null)
-        )}
+        เส้นหลักตอนนี้: {name(route?.available ? route.winnerId : null)}
         {auto.status.preferredId ? ` · เส้นที่ต้องการ: ${name(auto.status.preferredId)}` : ''}
       </p>
+      {auto.status.targetId && <p>เป้าหมายขณะนี้: {name(auto.status.targetId)}</p>}
+      {auto.status.cooldownRemainingMs > 0 && (
+        <p>รอก่อนสลับอีกครั้ง: {Math.ceil(auto.status.cooldownRemainingMs / 1000)} วินาที</p>
+      )}
       {!auto.locked && !recovery && (
         <>
           <div className="auto-controls">
@@ -119,9 +139,11 @@ export function AutoFailoverPanel({
               เปิด Auto Failover
             </Button>
           </div>
-          <p className="muted small">
-            เริ่มติดตามการ์ดทั้งสองใบก่อนเปิด Auto · ต้องไม่มีการเปลี่ยนเส้นแบบ Manual ค้างอยู่
-          </p>
+          {startBlock && (
+            <p className="muted small" role="status">
+              {startBlock}
+            </p>
+          )}
         </>
       )}
       {confirming && !auto.locked && (
@@ -162,7 +184,11 @@ export function AutoFailoverPanel({
       {recovery && (
         <div className="error-banner" role="alert">
           <p>พบสถานะ Auto ค้าง ต้องคืนค่าเดิมก่อนเริ่มใหม่ ระบบจะไม่ทับค่าที่ผู้ใช้เปลี่ยนเอง</p>
-          {route?.autoPending?.valid !== false && (
+          {!route?.available || !route.autoPending ? (
+            <p>ยังตรวจสถานะ Auto recovery ไม่ได้ รอตรวจสถานะอีกครั้ง</p>
+          ) : route.autoPending.present && route.autoPending.valid !== true ? (
+            <p>ข้อมูล recovery ไม่สมบูรณ์ ระบบจะไม่เดาค่าที่ต้องคืน</p>
+          ) : (
             <Button disabled={auto.busy} onClick={() => void auto.recover()}>
               กู้ค่าเดิมของ Auto (UAC)
             </Button>

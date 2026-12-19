@@ -37,13 +37,17 @@ const reasons: Record<string, string> = {
 export function InternetStatus({
   health,
   active,
-  idleLabel = 'เริ่มติดตามเพื่อตรวจ'
+  idleLabel = 'เริ่มติดตามเพื่อตรวจ',
+  showLatency = true,
+  stale = false
 }: {
   health?: InternetHealth
   active: boolean
   idleLabel?: string
+  showLatency?: boolean
+  stale?: boolean
 }): JSX.Element {
-  const current = active ? health : undefined
+  const current = active && !stale ? health : undefined
   const endpoint = current?.endpoint ?? 'https://api.ipify.org/'
   const hint =
     (reasons[current?.reason ?? ''] ?? 'ตรวจ DNS และ Verified HTTPS ผ่าน Interface นี้โดยตรง') +
@@ -64,8 +68,14 @@ export function InternetStatus({
       </span>
       <span className="gateway-result">
         <span className="status-dot" />
-        {current ? labels[current.status] : active ? 'Checking…' : idleLabel}
-        {current?.status === 'ok' && current.httpsLatencyMs != null && (
+        {current
+          ? labels[current.status]
+          : active
+            ? stale
+              ? 'ข้อมูลเก่า'
+              : 'Checking…'
+            : idleLabel}
+        {showLatency && current?.status === 'ok' && current.httpsLatencyMs != null && (
           <strong>HTTPS {current.httpsLatencyMs} ms</strong>
         )}
       </span>

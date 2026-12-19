@@ -1,30 +1,36 @@
-import { useEffect, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import type { PortalDnsStatus } from '../../../shared/portal-dns'
 import { Button } from './ui/button'
 
 export function PortalHostsMigration({
   status,
-  disabled
+  disabled,
+  canStart
 }: {
   status?: PortalDnsStatus
   disabled: boolean
+  canStart: boolean
 }): JSX.Element | null {
   const [info, setInfo] = useState<{ state: string; candidate?: string }>()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const revision = useRef(0)
+  const changingStatus = useRef(false)
 
   useEffect(() => {
     if (!window.backend.getPortalHostsStatus) return
     let mounted = true
     const read = (): void => {
+      if (changingStatus.current) return
+      const requestedAt = ++revision.current
       void window.backend
         .getPortalHostsStatus()
         .then((data) => {
-          if (mounted) setInfo(data)
+          if (mounted && revision.current === requestedAt) setInfo(data)
         })
         .catch(() => {
-          if (mounted) setInfo({ state: 'unavailable' })
+          if (mounted && revision.current === requestedAt) setInfo({ state: 'unavailable' })
         })
     }
     read()
@@ -36,6 +42,8 @@ export function PortalHostsMigration({
   }, [])
 
   async function run(action: () => Promise<string>): Promise<void> {
+    revision.current++
+    changingStatus.current = true
     setBusy(true)
     setMessage('')
     try {
@@ -46,12 +54,23 @@ export function PortalHostsMigration({
         setMessage(
           result === 'UAC_CANCELLED'
             ? 'ยกเลิกการขอสิทธิ์แล้ว'
-            : 'ย้ายรายการไม่สำเร็จ ตรวจสถานะก่อนลองใหม่'
+            : result === 'UAC_TIMEOUT'
+              ? 'หมดเวลารอ UAC ตรวจสถานะล่าสุดก่อนทำต่อ'
+              : result === 'PROTECTED_INSTALL_REQUIRED'
+                ? 'ต้องเปิด TwinEther จากตัวติดตั้งใน Program Files'
+                : result === 'PORTAL_BUSY'
+                  ? 'กำลังเปลี่ยนการตั้งค่า Portal DNS รอให้เสร็จก่อน'
+                  : 'ย้ายรายการไม่สำเร็จ ตรวจสถานะก่อนลองใหม่'
         )
       }
     } catch {
+      setInfo({ state: 'unavailable' })
+      setConfirming(false)
       setMessage('อ่านผลการย้ายไม่ได้ กรุณาตรวจสถานะอีกครั้ง')
     } finally {
+      // Discard polls started before or during the command; only a fresh read may update it.
+      revision.current++
+      changingStatus.current = false
       setBusy(false)
     }
   }
@@ -69,12 +88,22 @@ export function PortalHostsMigration({
       {(info.state === 'candidate' || (info.state === 'rolled-back' && info.candidate)) && (
         <>
           <p>พบรายการทดลองสำหรับ {info.candidate}</p>
-          {profile ? (
+          {!canStart ? (
+            <p>ยังยืนยันสถานะเครือข่ายหรือกฎ Portal DNS ไม่ได้</p>
+          ) : profile ? (
             confirming ? (
               <>
                 <p>
-                  จะตรวจ DNS แล้วถอดรายการทดลอง ให้น้องลองล็อกอิน Portal เองและยืนยันภายใน 15 นาที
+                  จะตรวจ DNS แล้วถอดรายการทดลอง ให้ลองล็อกอิน Portal เองและยืนยันภายใน 15 นาที
+                  ขั้นตอนนี้ขอสิทธิ์ Administrator ผ่าน UAC
                 </p>
+                <details>
+                  <summary>รายละเอียดเทคนิค</summary>
+                  <p>
+                    ระบบตรวจ profile และเจ้าของรายการ รวมทั้งตรวจ DNS ก่อนและหลังถอดรายการ
+                    หากตรวจไม่ผ่านจะหยุดและพยายามคืนค่า
+                  </p>
+                </details>
                 <Button
                   type="button"
                   disabled={locked}
@@ -110,7 +139,7 @@ export function PortalHostsMigration({
         <>
           <p>
             ถอดรายการทดลองแล้ว ลองล็อกอิน Portal เองและเลือกผลให้ตรงกับที่พบ ถ้าไม่ยืนยันใน 15 นาที
-            ระบบจะพยายามคืนค่า
+            ระบบจะพยายามคืนรายการเมื่อ Helper ทำงานครั้งถัดไป
           </p>
           <Button
             type="button"
@@ -133,11 +162,20 @@ export function PortalHostsMigration({
           คืนรายการ hosts (UAC)
         </Button>
       )}
+      {info.state === 'preparing' && (
+        <p>กำลังเตรียมรายการ หากขั้นตอนค้างสามารถขอคืนรายการเดิมได้</p>
+      )}
+      {info.state === 'unavailable' && (
+        <p role="status">อ่านสถานะการย้ายไม่ได้ ตรวจสถานะอีกครั้งก่อนดำเนินการ</p>
+      )}
       {info.state === 'conflict' && (
         <p>รายการทดลองซ้ำหรือรูปแบบเปลี่ยน จึงยืนยันรายการที่จะย้ายไม่ได้</p>
       )}
       {info.state === 'rollback-failed' && (
-        <p role="alert">คืนรายการไม่ได้ ตรวจไฟล์ hosts ก่อนใช้ Portal ต่อ</p>
+        <div role="alert">
+          <p>คืนรายการไม่ได้ ตรวจไฟล์ hosts ก่อนใช้ Portal ต่อ</p>
+          <p>ระบบจะไม่ทับการแก้ไขที่ตรวจสอบเจ้าของไม่ได้ ลองคืนรายการอีกครั้งหลังตรวจสอบ</p>
+        </div>
       )}
       {info.state === 'rolled-back' && <p role="status">คืนรายการ hosts ทดลองแล้ว</p>}
       {info.state === 'completed' && <p role="status">ย้ายรายการ hosts และยืนยันการล็อกอินแล้ว</p>}

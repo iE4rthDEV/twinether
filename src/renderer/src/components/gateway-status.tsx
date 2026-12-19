@@ -32,20 +32,25 @@ export function GatewayStatus({
   health,
   dnsHealth,
   active,
-  idleLabel = 'เริ่มติดตามเพื่อตรวจ'
+  idleLabel = 'เริ่มติดตามเพื่อตรวจ',
+  showLatency = true,
+  gatewayStale = false,
+  dnsStale = false
 }: {
   active: boolean
   idleLabel?: string
+  showLatency?: boolean
+  gatewayStale?: boolean
+  dnsStale?: boolean
   health?: GatewayHealth
   dnsHealth?: DnsHealth
 }): JSX.Element {
   // Never present a previous monitoring session's result as a current check.
-  if (!active) {
-    health = undefined
-    dnsHealth = undefined
-  }
+  if (!active || gatewayStale) health = undefined
+  if (!active || dnsStale) dnsHealth = undefined
   const status = health?.status
-  const pending = active ? 'กำลังตรวจ…' : idleLabel
+  const gatewayPending = active ? (gatewayStale ? 'ข้อมูลเก่า' : 'กำลังตรวจ…') : idleLabel
+  const dnsPending = active ? (dnsStale ? 'ข้อมูลเก่า' : 'กำลังตรวจ…') : idleLabel
   const hint =
     status === 'no_reply'
       ? 'Gateway ไม่ตอบ ICMP ภายใน 750 ms อาจปิดการตอบ ping; ยังสรุปไม่ได้ว่าเน็ตเสีย'
@@ -59,8 +64,8 @@ export function GatewayStatus({
         <span className="gateway-target">{health?.gateway ?? '—'}</span>
         <span className="gateway-result">
           <span className="status-dot" />
-          {status ? labels[status] : pending}
-          {status === 'reachable' && health?.latencyMs != null && (
+          {status ? labels[status] : gatewayPending}
+          {showLatency && status === 'reachable' && health?.latencyMs != null && (
             <strong>{health.latencyMs === 0 ? '< 1' : health.latencyMs} ms</strong>
           )}
         </span>
@@ -84,8 +89,8 @@ export function GatewayStatus({
         <span className="gateway-target">{dnsHealth?.server ?? '—'}</span>
         <span className="gateway-result">
           <span className="status-dot" />
-          {dnsHealth ? dnsLabels[dnsHealth.status] : pending}
-          {dnsHealth?.status === 'reachable' && dnsHealth.latencyMs != null && (
+          {dnsHealth ? dnsLabels[dnsHealth.status] : dnsPending}
+          {showLatency && dnsHealth?.status === 'reachable' && dnsHealth.latencyMs != null && (
             <strong>{dnsHealth.latencyMs === 0 ? '< 1' : dnsHealth.latencyMs} ms</strong>
           )}
         </span>

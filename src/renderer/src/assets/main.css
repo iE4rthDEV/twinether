@@ -114,7 +114,7 @@
   --font-display: 'Plus Jakarta Sans Variable', 'Noto Sans Thai Looped', sans-serif;
 }
 
-/* Palette extracted from iearthub.vercel.app; shared roles live here. */
+/* Shared roles for the desktop shell; action colors remain distinct from text accents. */
 :root {
   --header-height: 68px;
   color-scheme: light;
@@ -123,14 +123,14 @@
   --action: #0052ff;
   --action-hover: #0043d1;
   --brand-contrast: #fff;
-  --bg: #fafbfd;
+  --bg: #f0f2f6;
   --solid: #fff;
-  --line: #e2e9f6;
+  --line: #d4dbe5;
   --tint: #edf4ff;
-  --ink: #1e1e1e;
-  --ink-2: #344054;
-  --ink-3: #536176;
-  --navy: #0b1738;
+  --ink: #11151d;
+  --ink-2: #344052;
+  --ink-3: #536071;
+  --navy: #11151d;
   --upload: #7950c9;
   --upload-tint: #f3effc;
   --success: #157347;
@@ -141,8 +141,8 @@
   --destructive-tint: #fff1f1;
   --control-line: #8895ad;
   --shadow: 0 2px 4px #0b173803, 0 8px 24px -16px #0052ff18;
-  --workspace-glow: #0052ff07;
-  --topbar-bg: #ffffffb8;
+  --workspace-glow: transparent;
+  --topbar-bg: #f0f2f6;
   --download-border: #b9cef5;
   --hover-border: #afc7f4;
   --selected-border: #8dafea;
@@ -159,14 +159,14 @@
   color-scheme: dark;
   --brand: #8ab1ff;
   --brand-hover: #a8c5ff;
-  --bg: #0d1420;
-  --solid: #161f30;
-  --line: #2a3b55;
-  --tint: #1d2e4b;
-  --ink: #eef3ff;
-  --ink-2: #cbd5e7;
-  --ink-3: #a5b2c8;
-  --navy: #eef3ff;
+  --bg: #090a0d;
+  --solid: #191a1e;
+  --line: #34363c;
+  --tint: #222b39;
+  --ink: #f6f7f8;
+  --ink-2: #d4d8df;
+  --ink-3: #b7bfcd;
+  --navy: #f6f7f8;
   --upload: #c4a4ff;
   --upload-tint: #2b2543;
   --success: #a3edc3;
@@ -177,13 +177,13 @@
   --destructive-tint: #3b2027;
   --control-line: #7185a1;
   --shadow: 0 4px 18px #0000001c;
-  --workspace-glow: #3677ff0a;
-  --topbar-bg: #121b2b;
+  --workspace-glow: transparent;
+  --topbar-bg: #090a0d;
   --download-border: #365687;
   --hover-border: #5a7bb0;
   --selected-border: #6e97db;
   --empty-border: #4d6589;
-  --chart-overlay: #161f30eb;
+  --chart-overlay: #191a1ef2;
   --tooltip-bg: var(--solid);
   --tooltip-ink: var(--ink);
 }
@@ -389,6 +389,13 @@ svg {
 .sidebar-bottom {
   margin-top: auto;
   padding-top: 16px;
+}
+.settings-navigation {
+  margin-top: 16px;
+}
+.settings-page {
+  display: grid;
+  gap: 12px;
 }
 .agent-panel {
   text-align: center;
@@ -1725,4 +1732,106 @@ h1 {
   .health-bento {
     grid-template-columns: 1fr;
   }
+}
+
+.recent-events {
+  margin-top: 2rem;
+}
+.recent-event-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 1rem;
+}
+.recent-event-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: baseline;
+  padding: 0.85rem 0;
+}
+.recent-event-list li + li {
+  border-top: 1px solid var(--line);
+}
+.recent-event-list time {
+  margin-left: auto;
+  color: var(--ink-3);
+}
+
+.onboarding-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 1rem;
+  background: rgb(0 0 0 / 72%);
+}
+.onboarding-card {
+  width: min(100%, 620px);
+  padding: 2rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--solid);
+  color: var(--ink);
+}
+.onboarding-card h1 {
+  font-size: 1.6rem;
+  margin: 0.5rem 0;
+}
+.preference-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 1.5rem 0;
+}
+.preference-fieldset label {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.5rem 0;
+}
+.preference-fieldset legend {
+  font-weight: 700;
+}
+.preference-pair {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.preference-pair label {
+  display: grid;
+  gap: 0.35rem;
+}
+.preference-pair select {
+  min-height: 42px;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--solid);
+  color: var(--ink);
+  font: inherit;
+}
+.onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.route-summary {
+  margin-top: 2rem;
+  margin-bottom: 1.5rem;
+}
+.route-summary-card {
+  padding: 1rem 1.25rem;
+}
+.route-summary-card p {
+  margin: 0.35rem 0;
+}
+
+.settings-theme {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 1rem 0;
 }

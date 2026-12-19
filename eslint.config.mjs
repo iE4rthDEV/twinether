@@ -6,7 +6,16 @@ import eslintPluginReactHooks from 'eslint-plugin-react-hooks'
 import eslintPluginReactRefresh from 'eslint-plugin-react-refresh'
 
 export default defineConfig(
-  { ignores: ['**/node_modules', '**/dist', '**/out', '.claude/worktrees/**'] },
+  {
+    // The standalone prototype is a preserved design reference, not application code.
+    ignores: [
+      '**/node_modules',
+      '**/dist',
+      '**/out',
+      '.claude/worktrees/**',
+      'src/renderer/prototype/**'
+    ]
+  },
   tseslint.configs.recommended,
   eslintPluginReact.configs.flat.recommended,
   eslintPluginReact.configs.flat['jsx-runtime'],

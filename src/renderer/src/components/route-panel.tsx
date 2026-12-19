@@ -15,6 +15,21 @@ const PENDING_TEXT = {
     'พบไฟล์สถานะที่อ่านไม่ได้หรือเสียหาย ระบบจะไม่เดาค่าให้ จึงเปลี่ยนเส้นหลักต่อไม่ได้จนกว่าจะแก้ไฟล์ (ProgramData\\TwinEther\\state.json) โดยผู้ดูแลเครื่อง'
 } as const
 
+function RouteFeedback({ route }: { route: RouteControlState }): JSX.Element | null {
+  if (!route.message) return null
+  return (
+    <p
+      className={route.message.tone === 'error' ? 'error-banner' : 'info-banner'}
+      role={route.message.tone === 'error' ? 'alert' : 'status'}
+    >
+      {route.message.text}
+      <button type="button" className="text-link route-dismiss" onClick={route.dismiss}>
+        ปิด
+      </button>
+    </p>
+  )
+}
+
 /** Notices, unfinished-change recovery and the confirmation step for switching the route. */
 export function RoutePanel({
   route,
@@ -36,7 +51,7 @@ export function RoutePanel({
     if (confirming) headingRef.current?.focus()
   }, [confirming])
 
-  if (!status) return null
+  if (!status) return <RouteFeedback route={route} />
   return (
     <div className="route-panel">
       {!status.available && status.reason && (
@@ -101,17 +116,7 @@ export function RoutePanel({
           </div>
         </Card>
       )}
-      {route.message && (
-        <p
-          className={route.message.tone === 'error' ? 'error-banner' : 'info-banner'}
-          role={route.message.tone === 'error' ? 'alert' : 'status'}
-        >
-          {route.message.text}
-          <button type="button" className="text-link route-dismiss" onClick={route.dismiss}>
-            ปิด
-          </button>
-        </p>
-      )}
+      <RouteFeedback route={route} />
     </div>
   )
 }

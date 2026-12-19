@@ -1,11 +1,15 @@
 import { useEffect, useState, type JSX } from 'react'
-import { Activity, Cable, History, Layers3, RotateCw } from 'lucide-react'
+import { Activity, Cable, History, Layers3, Route, RotateCw, Settings } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import type { BackendStatus } from '../../shared/backend'
 import { Button } from './components/ui/button'
 import { TooltipProvider } from './components/ui/tooltip'
 import { NetworkAdapters, type WorkspaceSection } from './components/network-adapters'
 import { ThemeSwitch } from './components/theme-switch'
+import { DetailChoice, Onboarding, PairChoice } from './components/ui-preferences'
+import { usePreferenceAdapters } from './components/use-preference-adapters'
+import { readUiPreferences, saveUiPreferences, type UiPreferences } from './lib/ui-preferences'
+import { saveTheme, type Theme } from './lib/theme'
 
 const labels: Record<BackendStatus, string> = {
   starting: 'กำลังเริ่มต้น',
@@ -18,8 +22,28 @@ function App(): JSX.Element {
     new URLSearchParams(window.location.search).get('view') === 'portal' ? 'adapters' : 'overview'
   )
   const [status, setStatus] = useState<BackendStatus>('starting')
+  const [workspaceAvailable, setWorkspaceAvailable] = useState(false)
+  const [workspaceVersion, setWorkspaceVersion] = useState(0)
   const [restarting, setRestarting] = useState(false)
   const [error, setError] = useState(false)
+  const [theme, setTheme] = useState<Theme>(() =>
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+  )
+  const [themeSaved, setThemeSaved] = useState(true)
+  function toggleTheme(): void {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setThemeSaved(saveTheme(next))
+    setTheme(next)
+  }
+  const [initialPreferences] = useState(readUiPreferences)
+  const [preferences, setPreferences] = useState(initialPreferences.preferences)
+  const [preferenceError, setPreferenceError] = useState(initialPreferences.error)
+  const preferenceAdapters = usePreferenceAdapters(status)
+
+  function updatePreferences(next: UiPreferences): void {
+    setPreferences(next)
+    setPreferenceError(!saveUiPreferences(next))
+  }
   useEffect(() => window.backend.onPortalDnsFocus?.(() => setSection('adapters')), [])
 
   useEffect(() => {
@@ -27,12 +51,16 @@ function App(): JSX.Element {
     let receivedUpdate = false
     const unsubscribe = window.backend.onBackendStatusChanged((next) => {
       receivedUpdate = true
+      if (next === 'ready') setWorkspaceAvailable(true)
       setStatus(next)
     })
     void window.backend
       .getBackendStatus()
       .then((current) => {
-        if (active && !receivedUpdate) setStatus(current)
+        if (active && !receivedUpdate) {
+          if (current === 'ready') setWorkspaceAvailable(true)
+          setStatus(current)
+        }
       })
       .catch(() => {
         if (active && !receivedUpdate) setStatus('unavailable')
@@ -56,6 +84,8 @@ function App(): JSX.Element {
     setError(false)
     try {
       await window.backend.restartBackend()
+      // Restarting the Agent ends its old monitoring session and event history.
+      setWorkspaceVersion((value) => value + 1)
     } catch {
       setError(true)
     } finally {
@@ -69,7 +99,7 @@ function App(): JSX.Element {
         <a className="skip-link" href="#workspace-content">
           ข้ามไปเนื้อหาหลัก
         </a>
-        <div className="app-shell">
+        <div className="app-shell" inert={!preferences.completed}>
           <aside className="sidebar" aria-label="แถบเครื่องมือ">
             <button
               type="button"
@@ -93,18 +123,26 @@ function App(): JSX.Element {
                 </span>
                 <span>ภาพรวม</span>
               </button>
-              {status === 'ready' && (
-                <button
-                  type="button"
-                  aria-current={section === 'adapters' ? 'page' : undefined}
-                  onClick={() => navigate('adapters')}
-                >
-                  <span className="nav-icon">
-                    <Layers3 aria-hidden />
-                  </span>
-                  <span>การ์ดเครือข่าย</span>
-                </button>
-              )}
+              <button
+                type="button"
+                aria-current={section === 'routing' ? 'page' : undefined}
+                onClick={() => navigate('routing')}
+              >
+                <span className="nav-icon">
+                  <Route aria-hidden />
+                </span>
+                <span>เส้นทาง</span>
+              </button>
+              <button
+                type="button"
+                aria-current={section === 'adapters' ? 'page' : undefined}
+                onClick={() => navigate('adapters')}
+              >
+                <span className="nav-icon">
+                  <Layers3 aria-hidden />
+                </span>
+                <span>วินิจฉัย</span>
+              </button>
               {status === 'ready' && (
                 <button
                   type="button"
@@ -134,6 +172,7 @@ function App(): JSX.Element {
                   variant="secondary"
                   className="restart-button"
                   title="เริ่ม Network agent ใหม่"
+                  aria-label="เริ่ม Network agent ใหม่"
                   disabled={restarting || status === 'starting'}
                   onClick={() => void restartBackend()}
                 >
@@ -146,6 +185,18 @@ function App(): JSX.Element {
                   </p>
                 )}
               </section>
+              <nav className="navigation settings-navigation" aria-label="การตั้งค่า">
+                <button
+                  type="button"
+                  aria-current={section === 'settings' ? 'page' : undefined}
+                  onClick={() => navigate('settings')}
+                >
+                  <span className="nav-icon">
+                    <Settings aria-hidden />
+                  </span>
+                  <span>ตั้งค่า</span>
+                </button>
+              </nav>
             </div>
           </aside>
           <div className="workspace">
@@ -157,19 +208,40 @@ function App(): JSX.Element {
                 <strong>
                   {section === 'overview'
                     ? 'Network overview'
-                    : section === 'events'
-                      ? 'Network events'
-                      : 'Network adapters'}
+                    : section === 'settings'
+                      ? 'Settings'
+                      : section === 'events'
+                        ? 'Network events'
+                        : section === 'routing'
+                          ? 'Network routing'
+                          : 'Network diagnostics'}
                 </strong>
               </span>
               <div className="topbar-actions">
-                <ThemeSwitch />
+                <ThemeSwitch theme={theme} saved={themeSaved} onToggle={toggleTheme} />
               </div>
             </header>
             <main id="workspace-content" className="main-content" tabIndex={-1}>
-              {status === 'ready' ? (
-                <NetworkAdapters section={section} onNavigate={navigate} />
-              ) : (
+              {(workspaceAvailable || section === 'routing' || section === 'adapters') && (
+                <div
+                  hidden={
+                    section === 'settings' ||
+                    (status !== 'ready' && section !== 'routing' && section !== 'adapters')
+                  }
+                >
+                  <NetworkAdapters
+                    key={workspaceVersion}
+                    section={section}
+                    onNavigate={navigate}
+                    preferences={preferences}
+                    backendReady={status === 'ready'}
+                  />
+                </div>
+              )}
+              {status !== 'ready' &&
+              section !== 'settings' &&
+              section !== 'routing' &&
+              section !== 'adapters' ? (
                 <section
                   className="connection-state surface-card"
                   aria-busy={status === 'starting'}
@@ -188,6 +260,41 @@ function App(): JSX.Element {
                       : 'ลองกด “เริ่ม Agent ใหม่” เพื่อเชื่อมต่ออีกครั้ง'}
                   </p>
                 </section>
+              ) : null}
+              {section === 'settings' && (
+                <section className="settings-page" aria-labelledby="settings-title">
+                  <h1 id="settings-title">ตั้งค่า</h1>
+                  <p className="muted">
+                    เปลี่ยนธีมได้จากปุ่มโหมดมืดที่มุมขวาบน โดยไม่หยุดการติดตาม
+                  </p>
+                  <div className="settings-theme">
+                    <span>โหมดมืด</span>
+                    <ThemeSwitch
+                      theme={theme}
+                      saved={themeSaved}
+                      onToggle={toggleTheme}
+                      label="โหมดมืดในตั้งค่า"
+                    />
+                  </div>
+                  <DetailChoice
+                    value={preferences.detail}
+                    onChange={(detail) => updatePreferences({ ...preferences, detail })}
+                  />
+                  <h2>คู่เครือข่ายที่แสดง</h2>
+                  {preferenceAdapters.failed && (
+                    <p role="status">อ่านรายการการ์ดไม่ได้ ลองเริ่ม Agent ใหม่</p>
+                  )}
+                  <PairChoice
+                    preferences={preferences}
+                    adapters={preferenceAdapters.adapters}
+                    onChange={updatePreferences}
+                  />
+                </section>
+              )}
+              {preferenceError && (
+                <p role="alert" className="error-banner">
+                  บันทึกหรืออ่านการตั้งค่าไม่สำเร็จ ค่าอาจไม่อยู่หลังปิดแอป
+                </p>
               )}
               <footer className="workspace-footer">
                 <span>
@@ -198,6 +305,17 @@ function App(): JSX.Element {
             </main>
           </div>
         </div>
+        {!preferences.completed && (
+          <Onboarding
+            preferences={preferences}
+            adapters={preferenceAdapters.adapters}
+            unavailable={status === 'unavailable' || preferenceAdapters.failed}
+            onFinish={(next) => {
+              updatePreferences(next)
+              requestAnimationFrame(() => document.getElementById('workspace-content')?.focus())
+            }}
+          />
+        )}
       </TooltipProvider>
     </MotionConfig>
   )

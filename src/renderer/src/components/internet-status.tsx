@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import { Globe2 } from 'lucide-react'
-import { HealthLabel } from './ui/tooltip'
+import { HealthLabel } from './health-label'
 import type { InternetHealth } from '../../../shared/backend'
 
 const labels: Record<InternetHealth['status'], string> = {

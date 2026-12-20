@@ -1,3 +1,5 @@
+import { Button } from './ui/button'
+import { Badge } from './ui/badge'
 import type { JSX } from 'react'
 import { ArrowLeftRight } from 'lucide-react'
 import type { AutoFailoverStatus, NetworkInterface, RouteStatus } from '../../../shared/backend'
@@ -38,11 +40,7 @@ export function RouteSummary({
   const name = (id: string | null): string =>
     id ? (adapters.find((item) => item.id === id)?.name ?? 'ไม่พบการ์ดที่ระบุ') : 'ยังไม่ทราบ'
   const comparison =
-    winner && target
-      ? winner === target
-        ? 'ตรงกัน'
-        : 'ไม่ตรงกัน'
-      : 'ยังเปรียบเทียบไม่ได้'
+    winner && target ? (winner === target ? 'ตรงกัน' : 'ไม่ตรงกัน') : 'ยังเปรียบเทียบไม่ได้'
   const targetName =
     target === null &&
     autoAvailable &&
@@ -64,7 +62,7 @@ export function RouteSummary({
             'สถานะเส้นทาง'
           )}
         </h3>
-        {onDetails && <span className="prototype-badge">{comparison}</span>}
+        {onDetails && <Badge className="prototype-badge">{comparison}</Badge>}
       </div>
       {!onDetails && (
         <p className="mb-3 text-xs text-[var(--ink-3)]">แยกผลที่รายงานกับเป้าหมายที่ตั้งไว้</p>
@@ -86,9 +84,9 @@ export function RouteSummary({
       <div className="prototype-summary-foot">
         <span>ปลายทางอื่นอาจใช้ route ต่างกัน</span>
         {onDetails && (
-          <button type="button" className="text-link" onClick={onDetails}>
+          <Button variant="plain" type="button" className="text-link" onClick={onDetails}>
             ดูเส้นทาง →
-          </button>
+          </Button>
         )}
       </div>
     </Card>
@@ -110,9 +108,9 @@ export function RouteSummary({
                 <h3>
                   <ArrowLeftRight aria-hidden="true" /> Auto failover
                 </h3>
-                <span className="prototype-badge">
+                <Badge className="prototype-badge">
                   {autoAvailable ? phases[auto.phase] : 'อ่านสถานะไม่ได้'}
-                </span>
+                </Badge>
               </div>
               <div className="prototype-line">
                 <span>เส้นสำรอง</span>
@@ -130,9 +128,9 @@ export function RouteSummary({
               </div>
               <div className="prototype-summary-foot">
                 <span>ตั้งค่าและประวัติการสลับ</span>
-                <button type="button" className="text-link" onClick={onDetails}>
+                <Button variant="plain" type="button" className="text-link" onClick={onDetails}>
                   ดูรายละเอียด →
-                </button>
+                </Button>
               </div>
             </Card>
           </div>

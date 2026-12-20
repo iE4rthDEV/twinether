@@ -1,3 +1,8 @@
+import { Alert } from './ui/alert'
+import { Badge } from './ui/badge'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible'
+import { Label } from './ui/label'
+import { Select, SelectOption } from './ui/select'
 import { useState, type JSX } from 'react'
 import type { NetworkInterface, RouteStatus } from '../../../shared/backend'
 import type { useAutoFailover } from './use-auto-failover'
@@ -94,7 +99,7 @@ export function AutoFailoverPanel({
             สลับไปเส้นสำรองเมื่อเงื่อนไขที่ตั้งไว้เกิดขึ้น
           </p>
         </div>
-        <span className="prototype-badge">{PHASES[auto.status.phase]}</span>
+        <Badge className="prototype-badge">{PHASES[auto.status.phase]}</Badge>
       </div>
       <div className="prototype-line mt-4">
         <span>เส้นหลัก / เส้นสำรอง</span>
@@ -172,44 +177,44 @@ export function AutoFailoverPanel({
           {!auto.locked && !recovery && (
             <>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1.5 text-xs text-[var(--ink-3)]">
+                <Label className="grid gap-1.5 text-xs text-[var(--ink-3)]">
                   เส้นหลักที่ต้องการ
-                  <select
+                  <Select
                     className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                     value={preferred}
-                    onChange={(e) => {
-                      setPreferred(e.target.value)
+                    onValueChange={(next) => {
+                      setPreferred(next)
                       setConfirming(false)
                     }}
                     disabled={auto.busy}
                   >
-                    <option value="">เลือกการ์ด</option>
+                    <SelectOption value="">เลือกการ์ด</SelectOption>
                     {candidates.map((a) => (
-                      <option key={a.id} value={a.id}>
+                      <SelectOption key={a.id} value={a.id}>
                         {a.name}
-                      </option>
+                      </SelectOption>
                     ))}
-                  </select>
-                </label>
-                <label className="grid gap-1.5 text-xs text-[var(--ink-3)]">
+                  </Select>
+                </Label>
+                <Label className="grid gap-1.5 text-xs text-[var(--ink-3)]">
                   เส้นสำรอง
-                  <select
+                  <Select
                     className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                     value={backup}
-                    onChange={(e) => {
-                      setBackup(e.target.value)
+                    onValueChange={(next) => {
+                      setBackup(next)
                       setConfirming(false)
                     }}
                     disabled={auto.busy}
                   >
-                    <option value="">เลือกการ์ด</option>
+                    <SelectOption value="">เลือกการ์ด</SelectOption>
                     {candidates.map((a) => (
-                      <option key={a.id} value={a.id} disabled={a.id === preferred}>
+                      <SelectOption key={a.id} value={a.id} disabled={a.id === preferred}>
                         {a.name}
-                      </option>
+                      </SelectOption>
                     ))}
-                  </select>
-                </label>
+                  </Select>
+                </Label>
                 <Button
                   className="sm:col-span-2 sm:justify-self-start"
                   disabled={!canStart || auto.busy}
@@ -270,7 +275,7 @@ export function AutoFailoverPanel({
             </Button>
           )}
           {recovery && (
-            <div className="error-banner mt-4" role="alert">
+            <Alert className="error-banner mt-4">
               <p>
                 พบสถานะ Auto ค้าง ต้องคืนค่าเดิมก่อนเริ่มใหม่ ระบบจะไม่ทับค่าที่ผู้ใช้เปลี่ยนเอง
               </p>
@@ -283,13 +288,9 @@ export function AutoFailoverPanel({
                   กู้ค่าเดิมของ Auto (UAC)
                 </Button>
               )}
-            </div>
+            </Alert>
           )}
-          {auto.error && (
-            <p className="error-banner mt-4" role="alert">
-              {auto.error}
-            </p>
-          )}
+          {auto.error && <Alert className="error-banner mt-4">{auto.error}</Alert>}
         </DialogContent>
       </Dialog>
       {auto.locked && !recovery && (
@@ -302,7 +303,7 @@ export function AutoFailoverPanel({
         </Button>
       )}
       {recovery && (
-        <div className="error-banner" role="alert">
+        <Alert className="error-banner">
           <p>พบสถานะ Auto ค้าง ต้องคืนค่าเดิมก่อนเริ่มใหม่ ระบบจะไม่ทับค่าที่ผู้ใช้เปลี่ยนเอง</p>
           {!route?.available || !route.autoPending ? (
             <p>ยังตรวจสถานะ Auto recovery ไม่ได้ รอตรวจสถานะอีกครั้ง</p>
@@ -313,24 +314,24 @@ export function AutoFailoverPanel({
               กู้ค่าเดิมของ Auto (UAC)
             </Button>
           )}
-        </div>
+        </Alert>
       )}
-      {auto.error && (
-        <p className="error-banner" role="alert">
-          {auto.error}
-        </p>
-      )}
+      {auto.error && <Alert className="error-banner">{auto.error}</Alert>}
       {auto.status.events.length > 0 && (
-        <details>
-          <summary>ประวัติ Auto Failover ({auto.status.events.length})</summary>
-          <ol className="auto-events">
-            {[...auto.status.events].reverse().map((e) => (
-              <li key={e.id}>
-                <time>{new Date(e.time).toLocaleTimeString('th-TH')}</time> {e.message}
-              </li>
-            ))}
-          </ol>
-        </details>
+        <Collapsible>
+          <CollapsibleTrigger>
+            ประวัติ Auto Failover ({auto.status.events.length})
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <ol className="auto-events">
+              {[...auto.status.events].reverse().map((e) => (
+                <li key={e.id}>
+                  <time>{new Date(e.time).toLocaleTimeString('th-TH')}</time> {e.message}
+                </li>
+              ))}
+            </ol>
+          </CollapsibleContent>
+        </Collapsible>
       )}
     </Card>
   )

@@ -1,3 +1,5 @@
+import { Label } from './ui/label'
+import { Select, SelectOption } from './ui/select'
 import { useState, type JSX } from 'react'
 import { Clock3 } from 'lucide-react'
 import type { NetworkEvent } from '../lib/network-events'
@@ -33,18 +35,18 @@ export function EventLog({
               เรียงจากใหม่ไปเก่า · {active ? 'กำลังติดตาม' : 'หยุดติดตาม'}
             </p>
           </div>
-          <label className="flex items-center gap-2 text-sm text-[var(--ink-3)]">
+          <Label className="flex items-center gap-2 text-sm text-[var(--ink-3)]">
             ประเภท
-            <select
+            <Select
               value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              className="rounded-lg border border-[var(--line)] bg-[var(--solid)] px-3 py-2 text-[var(--ink)]"
+              onValueChange={(next) => setFilter(next)}
+              className="min-h-[43px] border-[var(--line)]"
             >
-              <option value="all">ทั้งหมด</option>
-              <option value="connection">การเชื่อมต่อ</option>
-              <option value="probe">การตรวจ</option>
-            </select>
-          </label>
+              <SelectOption value="all">ทั้งหมด</SelectOption>
+              <SelectOption value="connection">การเชื่อมต่อ</SelectOption>
+              <SelectOption value="probe">การตรวจ</SelectOption>
+            </Select>
+          </Label>
         </div>
         {visibleEvents.length ? (
           <ol className="mt-4 list-none p-0" aria-label="เหตุการณ์ล่าสุดก่อน">

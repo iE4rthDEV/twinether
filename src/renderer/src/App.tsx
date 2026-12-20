@@ -1,3 +1,7 @@
+import { Alert } from './components/ui/alert'
+import { Separator } from './components/ui/separator'
+import { Label } from './components/ui/label'
+import { Select, SelectOption } from './components/ui/select'
 import { useEffect, useState, type JSX } from 'react'
 import { ArrowLeftRight, ChartNoAxesCombined, History, House, Settings } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
@@ -8,6 +12,12 @@ import { ThemeSwitch } from './components/theme-switch'
 import { Onboarding, PairChoice } from './components/ui-preferences'
 import { Card } from './components/ui/card'
 import { Button } from './components/ui/button'
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage
+} from './components/ui/breadcrumb'
 import { usePreferenceAdapters } from './components/use-preference-adapters'
 import { readUiPreferences, saveUiPreferences, type UiPreferences } from './lib/ui-preferences'
 import { saveTheme, type Theme } from './lib/theme'
@@ -96,17 +106,19 @@ function App(): JSX.Element {
         </a>
         <div className="app-shell" inert={!preferences.completed || showOnboarding}>
           <aside className="sidebar" aria-label="แถบเครื่องมือ">
-            <button
+            <Button
+              variant="plain"
               type="button"
               onClick={() => navigate('overview')}
               className="brand"
               aria-label="TwinEther ภาพรวม"
             >
               T
-            </button>
-            <div className="rail-separator" aria-hidden="true" />
+            </Button>
+            <Separator className="rail-separator" />
             <nav className="navigation" aria-label="ไปยังส่วนต่าง ๆ">
-              <button
+              <Button
+                variant="plain"
                 type="button"
                 aria-current={section === 'overview' ? 'page' : undefined}
                 onClick={() => navigate('overview')}
@@ -115,8 +127,9 @@ function App(): JSX.Element {
                   <House aria-hidden />
                 </span>
                 <span>ภาพรวม</span>
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="plain"
                 type="button"
                 aria-current={section === 'routing' ? 'page' : undefined}
                 onClick={() => navigate('routing')}
@@ -125,8 +138,9 @@ function App(): JSX.Element {
                   <ArrowLeftRight aria-hidden />
                 </span>
                 <span>เส้นทาง</span>
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="plain"
                 type="button"
                 aria-current={section === 'adapters' ? 'page' : undefined}
                 onClick={() => navigate('adapters')}
@@ -135,8 +149,9 @@ function App(): JSX.Element {
                   <ChartNoAxesCombined aria-hidden />
                 </span>
                 <span>วินิจฉัย</span>
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="plain"
                 type="button"
                 aria-current={section === 'events' ? 'page' : undefined}
                 onClick={() => navigate('events')}
@@ -145,11 +160,12 @@ function App(): JSX.Element {
                   <History aria-hidden />
                 </span>
                 <span>เหตุการณ์</span>
-              </button>
+              </Button>
             </nav>
             <div className="sidebar-bottom">
               <nav className="navigation settings-navigation" aria-label="การตั้งค่า">
-                <button
+                <Button
+                  variant="plain"
                   type="button"
                   aria-current={section === 'settings' ? 'page' : undefined}
                   onClick={() => navigate('settings')}
@@ -158,28 +174,35 @@ function App(): JSX.Element {
                     <Settings aria-hidden />
                   </span>
                   <span>ตั้งค่า</span>
-                </button>
+                </Button>
               </nav>
             </div>
           </aside>
           <div className="workspace">
             <header className="topbar">
-              <span className="breadcrumb">
-                <span className="breadcrumb-root">
-                  WORKSPACE <span className="breadcrumb-divider">/</span>
-                </span>{' '}
-                <strong>
-                  {section === 'overview'
-                    ? 'ภาพรวม'
-                    : section === 'settings'
-                      ? 'ตั้งค่า'
-                      : section === 'events'
-                        ? 'เหตุการณ์'
-                        : section === 'routing'
-                          ? 'เส้นทาง'
-                          : 'วินิจฉัย'}
-                </strong>
-              </span>
+              <Breadcrumb aria-label="ตำแหน่งปัจจุบัน" className="breadcrumb">
+                <BreadcrumbList>
+                  <BreadcrumbItem className="breadcrumb-root">
+                    WORKSPACE{' '}
+                    <span className="breadcrumb-divider" aria-hidden>
+                      /
+                    </span>
+                  </BreadcrumbItem>
+                  <BreadcrumbItem>
+                    <BreadcrumbPage>
+                      {section === 'overview'
+                        ? 'ภาพรวม'
+                        : section === 'settings'
+                          ? 'ตั้งค่า'
+                          : section === 'events'
+                            ? 'เหตุการณ์'
+                            : section === 'routing'
+                              ? 'เส้นทาง'
+                              : 'วินิจฉัย'}
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
               <div className="topbar-actions">
                 <ThemeSwitch theme={theme} saved={themeSaved} onToggle={toggleTheme} />
               </div>
@@ -215,47 +238,47 @@ function App(): JSX.Element {
                         <p className="mb-4 mt-[5px] text-xs leading-[1.7] text-[var(--ink-3)]">
                           เลือกมุมมองที่ใช้งานสะดวก
                         </p>
-                        <label className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] py-4">
+                        <Label className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] py-4">
                           <span>
                             ธีม
                             <small className="mt-1 block text-xs leading-[normal] text-[var(--ink-3)]">
                               เลือกโหมดสว่างหรือมืด
                             </small>
                           </span>
-                          <select
+                          <Select
                             aria-label="ธีม"
                             value={theme}
-                            onChange={(event) => {
-                              if (event.target.value !== theme) toggleTheme()
+                            onValueChange={(next) => {
+                              if (next !== theme) toggleTheme()
                             }}
                             className="rounded-lg border border-[var(--line)] bg-[var(--raised)] px-3 py-2 text-sm"
                           >
-                            <option value="dark">มืด</option>
-                            <option value="light">สว่าง</option>
-                          </select>
-                        </label>
-                        <label className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] py-4">
+                            <SelectOption value="dark">มืด</SelectOption>
+                            <SelectOption value="light">สว่าง</SelectOption>
+                          </Select>
+                        </Label>
+                        <Label className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] py-4">
                           <span>
                             รายละเอียดหน้าภาพรวม
                             <small className="mt-1 block text-xs leading-[normal] text-[var(--ink-3)]">
                               แบบละเอียดแสดง latency และ packet loss เพิ่ม
                             </small>
                           </span>
-                          <select
+                          <Select
                             aria-label="รายละเอียดหน้าภาพรวม"
                             value={preferences.detail}
-                            onChange={(event) =>
+                            onValueChange={(next) =>
                               updatePreferences({
                                 ...preferences,
-                                detail: event.target.value === 'detailed' ? 'detailed' : 'summary'
+                                detail: next === 'detailed' ? 'detailed' : 'summary'
                               })
                             }
                             className="rounded-lg border border-[var(--line)] bg-[var(--raised)] px-3 py-2 text-sm"
                           >
-                            <option value="summary">แบบสรุป</option>
-                            <option value="detailed">แบบละเอียด</option>
-                          </select>
-                        </label>
+                            <SelectOption value="summary">แบบสรุป</SelectOption>
+                            <SelectOption value="detailed">แบบละเอียด</SelectOption>
+                          </Select>
+                        </Label>
                       </Card>
                       <Card className="prototype-card px-[22px] py-[21px]">
                         <h2 className="text-base font-bold">คู่เครือข่ายหลัก</h2>
@@ -286,9 +309,9 @@ function App(): JSX.Element {
                 </section>
               )}
               {preferenceError && (
-                <p role="alert" className="error-banner">
+                <Alert className="error-banner">
                   บันทึกหรืออ่านการตั้งค่าไม่สำเร็จ ค่าอาจไม่อยู่หลังปิดแอป
-                </p>
+                </Alert>
               )}
             </main>
           </div>

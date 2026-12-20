@@ -2,6 +2,7 @@ import type { ComponentProps, JSX } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { Button } from './button'
 
 export const Dialog = DialogPrimitive.Root
 export const DialogTitle = DialogPrimitive.Title
@@ -24,11 +25,14 @@ export function DialogContent({
         {...props}
       >
         {showClose && (
-          <DialogPrimitive.Close
-            className="absolute right-4 top-4 rounded-lg p-2 text-[var(--ink-3)] hover:bg-[var(--tint)]"
-            aria-label="ปิด"
-          >
-            <X aria-hidden />
+          <DialogPrimitive.Close asChild>
+            <Button
+              variant="plain"
+              className="absolute right-4 top-4 rounded-lg p-2 text-[var(--ink-3)] hover:bg-[var(--tint)]"
+              aria-label="ปิด"
+            >
+              <X aria-hidden />
+            </Button>
           </DialogPrimitive.Close>
         )}
         {children}

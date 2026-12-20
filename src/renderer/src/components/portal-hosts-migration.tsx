@@ -1,3 +1,5 @@
+import { Alert } from './ui/alert'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible'
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { PortalDnsStatus } from '../../../shared/portal-dns'
 import { Button } from './ui/button'
@@ -108,13 +110,15 @@ export function PortalHostsMigration({
                   จะตรวจ DNS แล้วถอดรายการทดลอง ให้ลองล็อกอิน Portal เองและยืนยันภายใน 15 นาที
                   ขั้นตอนนี้ขอสิทธิ์ Administrator ผ่าน UAC
                 </p>
-                <details>
-                  <summary>รายละเอียดเทคนิค</summary>
-                  <p>
-                    ระบบตรวจ profile และเจ้าของรายการ รวมทั้งตรวจ DNS ก่อนและหลังถอดรายการ
-                    หากตรวจไม่ผ่านจะหยุดและพยายามคืนค่า
-                  </p>
-                </details>
+                <Collapsible>
+                  <CollapsibleTrigger>รายละเอียดเทคนิค</CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <p>
+                      ระบบตรวจ profile และเจ้าของรายการ รวมทั้งตรวจ DNS ก่อนและหลังถอดรายการ
+                      หากตรวจไม่ผ่านจะหยุดและพยายามคืนค่า
+                    </p>
+                  </CollapsibleContent>
+                </Collapsible>
                 <Button
                   type="button"
                   disabled={locked}
@@ -183,10 +187,10 @@ export function PortalHostsMigration({
         <p>รายการทดลองซ้ำหรือรูปแบบเปลี่ยน จึงยืนยันรายการที่จะย้ายไม่ได้</p>
       )}
       {info.state === 'rollback-failed' && (
-        <div role="alert">
+        <Alert>
           <p>คืนรายการไม่ได้ ตรวจไฟล์ hosts ก่อนใช้ Portal ต่อ</p>
           <p>ระบบจะไม่ทับการแก้ไขที่ตรวจสอบเจ้าของไม่ได้ ลองคืนรายการอีกครั้งหลังตรวจสอบ</p>
-        </div>
+        </Alert>
       )}
       {info.state === 'rolled-back' && <p role="status">คืนรายการ hosts ทดลองแล้ว</p>}
       {info.state === 'completed' && <p role="status">ย้ายรายการ hosts และยืนยันการล็อกอินแล้ว</p>}

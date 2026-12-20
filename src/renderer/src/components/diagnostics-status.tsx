@@ -2,7 +2,7 @@ import type { JSX } from 'react'
 import { Gauge, LogIn } from 'lucide-react'
 import type { CaptivePortalHealth } from '../../../shared/backend'
 import type { PacketLoss } from '../lib/packet-loss'
-import { HealthLabel } from './ui/tooltip'
+import { HealthLabel } from './health-label'
 
 const portalLabels: Record<CaptivePortalHealth['status'], string> = {
   not_detected: 'ไม่พบ Portal',

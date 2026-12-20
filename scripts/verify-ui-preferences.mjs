@@ -1,3 +1,4 @@
+import { chooseSelectOption, readSelectValue, waitForSelectValue } from './ui-select.mjs'
 // Renderer-only preference checks; the bridge is entirely simulated.
 import { chromium } from 'playwright'
 import AxeBuilder from '@axe-core/playwright'
@@ -144,9 +145,9 @@ try {
         `pair step ${theme}`
       )
     }
-    assert.equal(await page.getByLabel('Wi-Fi บนหน้าภาพรวม').inputValue(), 'wifi')
-    await page.getByLabel('Wi-Fi บนหน้าภาพรวม').selectOption('')
-    await page.getByLabel('Ethernet บนหน้าภาพรวม').selectOption('')
+    assert.equal(await readSelectValue(page.getByLabel('Wi-Fi บนหน้าภาพรวม')), 'wifi')
+    await chooseSelectOption(page.getByLabel('Wi-Fi บนหน้าภาพรวม'), '')
+    await chooseSelectOption(page.getByLabel('Ethernet บนหน้าภาพรวม'), '')
     await page.getByRole('button', { name: 'เริ่มใช้งาน', exact: true }).click()
     await page.getByText('ยังไม่ได้เลือก Wi-Fi', { exact: true }).waitFor()
     assert.equal(await page.locator('.traffic-card').count(), 2)
@@ -172,29 +173,29 @@ try {
       await topTheme.locator(initialTheme === 'dark' ? '.lucide-sun' : '.lucide-moon').count(),
       1
     )
-    await settingsTheme.selectOption(initialTheme === 'dark' ? 'light' : 'dark')
+    await chooseSelectOption(settingsTheme, initialTheme === 'dark' ? 'light' : 'dark')
     assert.notEqual(await page.evaluate(() => document.documentElement.dataset.theme), initialTheme)
     assert.equal(
       await topTheme.locator(initialTheme === 'dark' ? '.lucide-moon' : '.lucide-sun').count(),
       1
     )
     assert.equal(
-      await settingsTheme.inputValue(),
+      await readSelectValue(settingsTheme),
       (await topTheme.getAttribute('aria-checked')) === 'true' ? 'dark' : 'light'
     )
     await topTheme.click()
     assert.equal(
-      await settingsTheme.inputValue(),
+      await readSelectValue(settingsTheme),
       (await topTheme.getAttribute('aria-checked')) === 'true' ? 'dark' : 'light'
     )
-    await page.getByLabel('Wi-Fi คู่หลัก').selectOption('wifi2')
-    await page.getByLabel('Ethernet คู่หลัก').selectOption('lan')
-    await page.getByLabel('รายละเอียดหน้าภาพรวม').selectOption('detailed')
+    await chooseSelectOption(page.getByLabel('Wi-Fi คู่หลัก'), 'wifi2')
+    await chooseSelectOption(page.getByLabel('Ethernet คู่หลัก'), 'lan')
+    await chooseSelectOption(page.getByLabel('รายละเอียดหน้าภาพรวม'), 'detailed')
     await page.getByRole('button', { name: 'ดูขั้นตอนเริ่มต้นอีกครั้ง' }).click()
     assert.equal(await page.getByLabel('แบบละเอียด').isChecked(), true)
     await page.getByRole('button', { name: 'ถัดไป', exact: true }).click()
-    assert.equal(await page.getByLabel('Wi-Fi บนหน้าภาพรวม').inputValue(), 'wifi2')
-    assert.equal(await page.getByLabel('Ethernet บนหน้าภาพรวม').inputValue(), 'lan')
+    assert.equal(await readSelectValue(page.getByLabel('Wi-Fi บนหน้าภาพรวม')), 'wifi2')
+    assert.equal(await readSelectValue(page.getByLabel('Ethernet บนหน้าภาพรวม')), 'lan')
     await page.getByRole('button', { name: 'เริ่มใช้งาน', exact: true }).click()
     for (const width of [768, 1024]) {
       await page.setViewportSize({ width, height: 900 })
@@ -213,9 +214,9 @@ try {
     }
     await page.reload()
     await page.getByRole('button', { name: 'ตั้งค่า', exact: true }).click()
-    assert.equal(await page.getByLabel('Wi-Fi คู่หลัก').inputValue(), 'wifi2')
-    assert.equal(await page.getByLabel('Ethernet คู่หลัก').inputValue(), 'lan')
-    assert.equal(await page.getByLabel('รายละเอียดหน้าภาพรวม').inputValue(), 'detailed')
+    assert.equal(await readSelectValue(page.getByLabel('Wi-Fi คู่หลัก')), 'wifi2')
+    assert.equal(await readSelectValue(page.getByLabel('Ethernet คู่หลัก')), 'lan')
+    assert.equal(await readSelectValue(page.getByLabel('รายละเอียดหน้าภาพรวม')), 'detailed')
     await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
     await page.getByRole('button', { name: 'เริ่มติดตาม', exact: true }).click()
     await page.getByRole('button', { name: 'หยุดติดตาม', exact: true }).waitFor()
@@ -284,12 +285,12 @@ try {
         return original.call(this, key, value)
       }
     })
-    await page.getByLabel('รายละเอียดหน้าภาพรวม').selectOption('detailed')
+    await chooseSelectOption(page.getByLabel('รายละเอียดหน้าภาพรวม'), 'detailed')
     await page
       .getByRole('alert')
       .getByText('บันทึกหรืออ่านการตั้งค่าไม่สำเร็จ ค่าอาจไม่อยู่หลังปิดแอป')
       .waitFor()
-    assert.equal(await page.getByLabel('รายละเอียดหน้าภาพรวม').inputValue(), 'detailed')
+    assert.equal(await readSelectValue(page.getByLabel('รายละเอียดหน้าภาพรวม')), 'detailed')
     await context.close()
   }
   {
@@ -305,7 +306,7 @@ try {
     await page.goto(url)
     await page.getByText('ไม่พบ Wi-Fi ที่เลือก · ตรวจการเชื่อมต่อหรือเลือกคู่ในตั้งค่า', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'ตั้งค่า', exact: true }).click()
-    assert.equal(await page.getByLabel('Wi-Fi คู่หลัก').inputValue(), 'missing')
+    assert.equal(await readSelectValue(page.getByLabel('Wi-Fi คู่หลัก')), 'missing')
     await context.close()
   }
   {
@@ -328,12 +329,10 @@ try {
     await page.addInitScript(installBackend, { single: true })
     await page.goto(url)
     await page.getByRole('button', { name: 'ถัดไป', exact: true }).click()
-    await page
-      .getByLabel('Wi-Fi บนหน้าภาพรวม')
-      .locator('option[value="wifi"]')
-      .waitFor({ state: 'attached' })
-    assert.equal(await page.getByLabel('Wi-Fi บนหน้าภาพรวม').inputValue(), 'wifi')
-    assert.equal(await page.getByLabel('Ethernet บนหน้าภาพรวม').inputValue(), '')
+    await waitForSelectValue(page
+      .getByLabel('Wi-Fi บนหน้าภาพรวม'), 'wifi')
+    assert.equal(await readSelectValue(page.getByLabel('Wi-Fi บนหน้าภาพรวม')), 'wifi')
+    assert.equal(await readSelectValue(page.getByLabel('Ethernet บนหน้าภาพรวม')), '')
     await page.getByRole('button', { name: 'เริ่มใช้งาน' }).click()
     await page.getByText('ยังไม่ได้เลือก Ethernet', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'วินิจฉัย', exact: true }).click()
@@ -671,20 +670,40 @@ try {
       actual.evaluate(() => document.fonts.ready),
       reference.evaluate(() => document.fonts.ready)
     ])
-    for (const step of [1, 2]) {
-      const a = await actual.getByRole('dialog').boundingBox()
-      const b = await reference.locator('#onboarding .dialog').boundingBox()
-      for (const key of ['x', 'y', 'width', 'height']) {
-        assert.ok(
-          Math.abs(a[key] - b[key]) <= 2,
-          `onboarding ${step} ${key}: ${a[key]} vs ${b[key]}`
-        )
-      }
-      if (step === 1) {
-        await actual.getByRole('button', { name: 'ถัดไป', exact: true }).click()
-        await reference.locator('#next-step').click()
-      }
+    const a = await actual.getByRole('dialog').boundingBox()
+    const b = await reference.locator('#onboarding .dialog').boundingBox()
+    for (const key of ['x', 'y', 'width', 'height']) {
+      assert.ok(Math.abs(a[key] - b[key]) <= 2, `onboarding 1 ${key}: ${a[key]} vs ${b[key]}`)
     }
+    await actual.getByRole('radio', { name: 'แบบละเอียด' }).check()
+    await actual.getByRole('button', { name: 'ถัดไป', exact: true }).click()
+    const wifi = actual.getByLabel('Wi-Fi บนหน้าภาพรวม')
+    const ethernet = actual.getByLabel('Ethernet บนหน้าภาพรวม')
+    await waitForSelectValue(wifi, 'wifi')
+    const wideWifi = await wifi.boundingBox()
+    const wideEthernet = await ethernet.boundingBox()
+    assert.ok(wideWifi.x < wideEthernet.x && wideWifi.y === wideEthernet.y)
+    await chooseSelectOption(wifi, 'wifi2')
+    await actual.getByRole('button', { name: 'ย้อนกลับ', exact: true }).click()
+    assert.equal(await actual.getByRole('radio', { name: 'แบบละเอียด' }).isChecked(), true)
+    await actual.getByRole('button', { name: 'ถัดไป', exact: true }).click()
+    assert.equal(await readSelectValue(wifi), 'wifi2')
+    await actual.setViewportSize({ width: 420, height: 650 })
+    const narrowWifi = await wifi.boundingBox()
+    const narrowEthernet = await ethernet.boundingBox()
+    assert.ok(narrowWifi.x === narrowEthernet.x && narrowWifi.y < narrowEthernet.y)
+    await actual.getByRole('button', { name: 'ไว้ทีหลัง', exact: true }).click()
+    await actual.getByRole('dialog').waitFor({ state: 'hidden' })
+    const savedPreferences = await actual.evaluate(() =>
+      JSON.parse(localStorage.getItem('twinether.ui-preferences.v1'))
+    )
+    assert.deepEqual(savedPreferences, {
+      completed: true,
+      detail: 'detailed',
+      wifiId: null,
+      ethernetId: null
+    })
+    assert.deepEqual(await actual.evaluate(() => window.fixture), { starts: 0, routeWrites: 0 })
     await context.close()
   }
   console.log(

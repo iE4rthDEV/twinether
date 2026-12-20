@@ -1,6 +1,9 @@
+import { ChartContainer } from './ui/chart'
+import { Button } from './ui/button'
+import { Badge } from './ui/badge'
 import { useId, type JSX } from 'react'
 import { Cable, Wifi } from 'lucide-react'
-import { Line, LineChart, ResponsiveContainer, XAxis } from 'recharts'
+import { Line, LineChart, XAxis } from 'recharts'
 import type {
   DnsHealth,
   GatewayHealth,
@@ -134,10 +137,10 @@ export function TrafficCard({
             <small>{unavailableLabel ?? `${name} · คู่หลัก`}</small>
           </div>
         </div>
-        <span className={'prototype-badge ' + (linkStatus === 'connected' ? 'good' : 'muted')}>
+        <Badge className={'prototype-badge ' + (linkStatus === 'connected' ? 'good' : 'muted')}>
           <span className="status-dot" />
           {unavailableLabel ? 'ยังตรวจไม่ได้' : linkLabels[linkStatus]}
-        </span>
+        </Badge>
       </div>
       <div className="prototype-throughput">
         <div>
@@ -155,56 +158,55 @@ export function TrafficCard({
           </div>
         </div>
       </div>
-      <div
+      <ChartContainer
         className="prototype-chart"
         role="img"
         aria-label={latest ? 'ประวัติ traffic 60 วินาทีของ ' + name : 'ไม่มีข้อมูล traffic'}
       >
         {latest && (
-          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <LineChart data={recent}>
-              <XAxis
-                dataKey="elapsedMs"
-                type="number"
-                domain={[latest.elapsedMs - 60_000, latest.elapsedMs]}
-                allowDataOverflow
-                hide
-              />
-              <Line
-                dataKey="downloadMbps"
-                stroke="var(--action)"
-                strokeWidth={2}
-                dot={false}
-                isAnimationActive={false}
-                connectNulls={false}
-              />
-              <Line
-                dataKey="uploadMbps"
-                stroke="var(--ink-2)"
-                strokeDasharray="4 4"
-                strokeWidth={1.5}
-                dot={false}
-                isAnimationActive={false}
-                connectNulls={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+          <LineChart data={recent}>
+            <XAxis
+              dataKey="elapsedMs"
+              type="number"
+              domain={[latest.elapsedMs - 60_000, latest.elapsedMs]}
+              allowDataOverflow
+              hide
+            />
+            <Line
+              dataKey="downloadMbps"
+              stroke="var(--action)"
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+              connectNulls={false}
+            />
+            <Line
+              dataKey="uploadMbps"
+              stroke="var(--ink-2)"
+              strokeDasharray="4 4"
+              strokeWidth={1.5}
+              dot={false}
+              isAnimationActive={false}
+              connectNulls={false}
+            />
+          </LineChart>
         )}
-      </div>
+      </ChartContainer>
       <div className="prototype-chart-labels">
         <span>60 วินาทีที่แล้ว</span>
         <span>ตอนนี้</span>
       </div>
       <div className="prototype-chart-labels">
         <span>━ ดาวน์โหลด &nbsp; ┄ อัปโหลด</span>
-        <button
+        <Button
+          variant="plain"
           type="button"
           className="text-link !p-0 !text-xs"
           aria-label={unavailableLabel ? `ไปตั้งค่า ${name}` : 'ดูรายละเอียด ' + name}
           onClick={onDetails}
         >
           {unavailableLabel ? 'ไปตั้งค่า →' : 'ดูรายละเอียด →'}
-        </button>
+        </Button>
       </div>
       {stale && (
         <p role="status" className="prototype-data-note">

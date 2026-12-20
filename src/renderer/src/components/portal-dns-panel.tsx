@@ -1,3 +1,10 @@
+import { FieldSet } from './ui/field'
+import { Alert } from './ui/alert'
+import { Textarea } from './ui/textarea'
+import { Input } from './ui/input'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible'
+import { Label } from './ui/label'
+import { Select, SelectOption } from './ui/select'
 import {
   useEffect,
   useLayoutEffect,
@@ -78,8 +85,11 @@ export function PortalDnsPanel({
   const [evidence, setEvidence] = useState<PortalDnsEvidence>()
   const [checking, setChecking] = useState(false)
   const [choiceMade, setChoiceMade] = useState(false)
+  const [configurationOpen, setConfigurationOpen] = useState(false)
+  const [profilesOpen, setProfilesOpen] = useState(false)
   const [hostsInfo, setHostsInfo] = useState<{ state: string; candidate?: string }>()
   const [hostsBusy, setHostsBusy] = useState(false)
+  const dialogTitle = useRef<HTMLHeadingElement>(null)
   const wifi = adapters.filter(
     (item) => item.isPhysical && item.type === 'wifi' && item.status === 'connected'
   )
@@ -192,6 +202,7 @@ export function PortalDnsPanel({
   async function choose(nextId: string, profile?: PortalDnsProfile): Promise<void> {
     setId(nextId)
     setEditing(profile)
+    setConfigurationOpen(Boolean(profile))
     setObservation(undefined)
     setEvidence(undefined)
     setChoiceMade(false)
@@ -214,7 +225,11 @@ export function PortalDnsPanel({
         return
       }
       setObservation(next)
-      if (!profile) setAccessPoints(next.accessPoint)
+      if (!profile) {
+        setAccessPoints(next.accessPoint)
+        const offeredDns = [...new Set(next.dhcpDnsServers ?? [])]
+        if (offeredDns.length === 1) setDns(offeredDns[0])
+      }
       if (!next.dhcpDnsServers?.length) setMessage('ยืนยัน DNS จาก DHCP ของ Wi-Fi นี้ไม่ได้')
     } catch {
       setMessage('อ่าน Wi-Fi ไม่สำเร็จ ตรวจการเชื่อมต่อและสิทธิ์ Location ของ Windows')
@@ -237,7 +252,10 @@ export function PortalDnsPanel({
       setCheckedAt(currentWallTime())
       if (result === 'OK') {
         setRemoving(undefined)
-        if (reset) await choose('')
+        if (reset) {
+          await choose('')
+          setProfilesOpen(true)
+        }
         setMessage('บันทึกแล้ว')
       }
     } catch {
@@ -345,13 +363,66 @@ export function PortalDnsPanel({
     internetSample && !healthIsStale(internetSample, checkedAt, INTERNET_MAX_AGE_MS)
       ? internetSample
       : undefined
+  const evidenceRows = [
+    {
+      label: 'กฎ DNS',
+      result:
+        !status || stale
+          ? 'ยังยืนยันไม่ได้'
+          : selectedProfile
+            ? (PHASE_TEXT[selectedProfile.phase] ?? 'ยังยืนยันไม่ได้')
+            : 'ยังไม่ได้ตั้งค่ากฎสำหรับ Wi-Fi นี้'
+    },
+    {
+      label: 'ค้นหาชื่อเว็บล็อกอิน',
+      result:
+        current?.dns === 'resolved'
+          ? `พบที่อยู่ของ ${current.checkedHostname}`
+          : current?.dns === 'no_ipv4_answer'
+            ? `ไม่พบที่อยู่ IPv4 ของ ${current.checkedHostname}`
+            : selectedProfile
+              ? 'ยังยืนยันไม่ได้'
+              : 'บันทึกชื่อเว็บล็อกอินก่อนตรวจ'
+    },
+    {
+      label: 'หน้าล็อกอิน',
+      result:
+        current?.portal === 'login_required'
+          ? 'ตรวจพบสัญญาณว่าต้องล็อกอิน'
+          : current?.portal === 'not_detected'
+            ? 'ไม่พบหน้าล็อกอินจากการตรวจครั้งนี้'
+            : 'ยังยืนยันไม่ได้'
+    },
+    {
+      label: 'อินเทอร์เน็ตผ่าน Wi-Fi',
+      result:
+        recentInternet?.status === 'ok'
+          ? 'ปลายทางตรวจตอบสำเร็จ'
+          : recentInternet?.classification === 'network_failure'
+            ? 'ติดต่อปลายทางตรวจไม่สำเร็จ'
+            : 'เริ่มติดตาม Wi-Fi เพื่อดูผลตรวจ'
+    }
+  ]
+  const needsRecovery = stale || status?.phase.startsWith('recovery') || status?.phase === 'error'
+  const hasRuleConflict = status?.phase === 'conflict' || status?.phase === 'hostname-conflict'
+  const connectionText = !networkAvailable
+    ? 'ยังตรวจ Wi-Fi ไม่ได้'
+    : !liveObservation
+      ? 'เลือก Wi-Fi ก่อน'
+      : checking
+        ? 'กำลังตรวจ…'
+        : current?.portal === 'login_required'
+          ? 'Wi-Fi นี้ต้องล็อกอิน'
+          : current?.portal === 'not_detected'
+            ? 'ไม่พบหน้าล็อกอินจากการตรวจ'
+            : current
+              ? 'ยังสรุปผลไม่ได้'
+              : 'พร้อมตรวจ'
 
   return (
     <Card className="prototype-card px-[22px] py-[21px]">
       <h2 className="text-base font-bold">Portal DNS</h2>
-      <p className="my-3 text-sm text-[var(--ink-3)]">
-        ตรวจการเข้าสู่เครือข่ายและจัดการข้อมูล Portal DNS จากหน้านี้
-      </p>
+      <p className="my-3 text-sm text-[var(--ink-3)]">เช็ก Wi-Fi ที่ต้องเปิดหน้าเข้าสู่ระบบ</p>
       <p role="status">
         กฎ DNS:{' '}
         {stale
@@ -396,16 +467,45 @@ export function PortalDnsPanel({
           id="portal-dns-details"
           showClose={!hostsBusy}
           className="space-y-3"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            dialogTitle.current?.focus()
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             document.getElementById('portal-preview')?.focus()
           }}
         >
-          <DialogTitle className="pr-10 text-xl font-bold">Portal DNS</DialogTitle>
-          <DialogDescription className="text-sm text-[var(--ink-3)]">
-            ตรวจเครือข่ายและจัดการข้อมูล Portal DNS
+          <DialogTitle
+            ref={dialogTitle}
+            tabIndex={-1}
+            className="pr-10 text-xl font-bold focus-visible:outline-none"
+          >
+            Portal DNS
+          </DialogTitle>
+          <DialogDescription className="muted text-sm">
+            เช็กว่า Wi-Fi เข้าเน็ตได้หรือยังต้องล็อกอิน
           </DialogDescription>
-          {diagnostic}
+          {(needsRecovery || hasRuleConflict) && (
+            <Alert className="space-y-2 rounded-lg bg-[var(--raised)] p-3 text-sm">
+              <p>
+                {stale
+                  ? 'ยังไม่ได้รับสถานะล่าสุด อาจมีกฎค้าง'
+                  : PHASE_TEXT[status?.phase ?? 'error']}
+              </p>
+              {needsRecovery && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy || checking || hostsBusy}
+                  onClick={() => void change(() => window.backend.recoverPortalDns())}
+                >
+                  ลองกู้ Portal DNS (UAC)
+                </Button>
+              )}
+            </Alert>
+          )}
+
           <PortalHostsMigration
             status={status}
             disabled={busy || checking}
@@ -413,251 +513,323 @@ export function PortalDnsPanel({
             onStatusChange={setHostsInfo}
             onBusyChange={setHostsBusy}
           />
-          {!!status?.profiles?.length && (
-            <ul className="grid gap-2" aria-label="เครือข่าย Portal DNS ที่บันทึกไว้">
-              {status.profiles.map((profile) => (
-                <li key={JSON.stringify([profile.interfaceId, profile.ssid])}>
-                  <p>
-                    {profile.ssid} · {profile.hostname} · {profile.dnsServer}
+
+          {message && (
+            <p role="status" className="rounded-lg bg-[var(--raised)] p-3 text-sm">
+              {message}
+            </p>
+          )}
+          <ol className="m-0 grid list-none gap-3 p-0" aria-label="ขั้นตอนตรวจ Wi-Fi">
+            <li>
+              <Card className="space-y-2 p-4">
+                <h3 className="font-bold">1. เลือก Wi-Fi</h3>
+                {editing ? (
+                  <p className="text-sm font-semibold">{editing.ssid}</p>
+                ) : (
+                  <Label className="grid max-w-sm gap-1 text-sm">
+                    Wi-Fi{' '}
+                    <Select
+                      value={id}
+                      disabled={busy || checking || hostsBusy || !networkAvailable}
+                      onValueChange={(next) => void choose(next)}
+                    >
+                      <SelectOption value="">เลือกการ์ด Wi-Fi</SelectOption>
+                      {wifi.map((item) => (
+                        <SelectOption key={item.id} value={item.id}>
+                          {item.name}
+                        </SelectOption>
+                      ))}
+                    </Select>
+                  </Label>
+                )}
+
+                {liveObservation && (
+                  <p className="text-sm">
+                    เครือข่าย: <strong>{liveObservation.ssid}</strong>
                   </p>
-                  <p>
-                    {PHASE_TEXT[profile.phase] ?? 'ไม่ทราบสถานะ'} · {profile.accessPoints.length} AP
-                  </p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={busy || !networkAvailable}
-                    onClick={() => void choose(profile.interfaceId, profile)}
-                  >
-                    แก้ไข {profile.ssid}
+                )}
+                {!liveObservation && id && networkAvailable && !busy && !checking && !hostsBusy && (
+                  <Button variant="secondary" onClick={() => void choose(id, editing)}>
+                    อ่าน Wi-Fi อีกครั้ง
                   </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => setRemoving(profile)}
-                  >
-                    ลบ {profile.ssid}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {removing && (
-            <div role="group" aria-label="ยืนยันลบเครือข่าย">
-              <p>ลบ Portal DNS ของ {removing.ssid}?</p>
-              <Button
-                type="button"
-                disabled={busy}
-                onClick={() => void change(() => window.backend.deletePortalDns(removing), true)}
-              >
-                ลบเครือข่าย (UAC)
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={busy}
-                onClick={() => setRemoving(undefined)}
-              >
-                ยกเลิก
-              </Button>
-            </div>
-          )}
-          {(stale || status?.phase.startsWith('recovery') || status?.phase === 'error') && (
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => void change(() => window.backend.recoverPortalDns())}
-            >
-              ลองกู้ Portal DNS (UAC)
-            </Button>
-          )}
-          {!!status?.history?.length && (
-            <details>
-              <summary>ประวัติปัญหา Portal DNS</summary>
-              <ul>
-                {[...status.history].reverse().map((entry, index) => (
-                  <li key={`${entry.at}:${index}`}>
-                    <time dateTime={new Date(entry.at).toISOString()}>
-                      {new Date(entry.at).toLocaleString('th-TH')}
-                    </time>
-                    {' · '}
-                    {entry.ssid ? `${entry.ssid}: ` : ''}
-                    {portalProblemText[entry.code] ?? 'พบปัญหา Portal DNS'}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-          <form onSubmit={submit}>
-            <fieldset disabled={busy || checking} className="grid gap-2">
-              {editing ? (
-                <p>แก้ไข {editing.ssid}</p>
-              ) : (
-                <label>
-                  Wi-Fi{' '}
-                  <select
-                    value={id}
-                    disabled={!networkAvailable}
-                    onChange={(event) => void choose(event.target.value)}
-                  >
-                    <option value="">เลือกการ์ด Wi-Fi</option>
-                    {wifi.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {liveObservation && (
-                <p>
-                  SSID {liveObservation.ssid} · AP {liveObservation.accessPoint}
+                )}
+              </Card>
+            </li>
+            <li>
+              <Card className="space-y-2 p-4">
+                <h3 className="font-bold">2. ตรวจการเชื่อมต่อ</h3>
+                <p role="status" className="text-sm font-semibold">
+                  {connectionText}
                 </p>
-              )}
-              <div aria-label="ผลตรวจ Portal DNS">
+                {current?.portal === 'login_required' && (
+                  <p className="muted text-sm">ล็อกอินผ่านเบราว์เซอร์ แล้วกลับมากดตรวจอีกครั้ง</p>
+                )}
                 <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={!networkAvailable || !observation}
+                  disabled={!liveObservation || busy || checking || hostsBusy}
                   onClick={() => void checkPortal()}
                 >
-                  {checking ? 'กำลังตรวจ Wi-Fi…' : 'ตรวจ DNS และหน้า Portal'}
+                  {checking ? 'กำลังตรวจ Wi-Fi…' : 'ตรวจการเชื่อมต่อ'}
                 </Button>
-                <dl>
-                  <dt>กฎ DNS สำหรับ Wi-Fi นี้</dt>
-                  <dd>
-                    {!status || stale
-                      ? 'ยังยืนยันไม่ได้'
-                      : selectedProfile
-                        ? (PHASE_TEXT[selectedProfile.phase] ?? 'ยังยืนยันไม่ได้')
-                        : 'ยังไม่มีโปรไฟล์ที่บันทึกไว้'}
-                  </dd>
-                  <dt>การ resolve ชื่อผ่าน DNS ของ Wi-Fi</dt>
-                  <dd>
-                    {current?.dns === 'resolved'
-                      ? `พบ IPv4 ของ ${current.checkedHostname}`
-                      : current?.dns === 'no_ipv4_answer'
-                        ? `ไม่พบ IPv4 ของ ${current.checkedHostname}`
-                        : selectedProfile
-                          ? 'ยังยืนยันไม่ได้'
-                          : 'ยังยืนยันไม่ได้ · ต้องบันทึกชื่อ Portal ก่อนตรวจ DNS ของชื่อนั้น'}
-                  </dd>
-                  <dt>หน้า Portal</dt>
-                  <dd>
-                    {current?.portal === 'login_required'
-                      ? 'ตรวจพบสัญญาณว่าต้องล็อกอิน'
-                      : current?.portal === 'not_detected'
-                        ? 'ไม่พบสัญญาณหน้า Portal จากการตรวจครั้งนี้'
-                        : 'ยังยืนยันไม่ได้'}
-                  </dd>
-                  <dt>Internet ผ่าน Wi-Fi</dt>
-                  <dd>
-                    {recentInternet?.status === 'ok'
-                      ? 'ปลายทางตรวจ Internet ตอบสำเร็จ'
-                      : recentInternet?.classification === 'network_failure'
-                        ? 'ติดต่อปลายทางตรวจ Internet ไม่สำเร็จ'
-                        : 'ยังยืนยันไม่ได้ · เริ่มติดตาม Wi-Fi เพื่อดูผลตรวจ'}
-                  </dd>
-                </dl>
-                <p>
-                  ผลตรวจนี้ยังไม่ยืนยันว่าเบราว์เซอร์ใช้ DNS เดียวกัน หากผลต่างกัน ลองตรวจ Secure
-                  DNS ในเบราว์เซอร์
-                </p>
-              </div>
-              {suggestion && (
-                <div role="group" aria-label="ชื่อ Portal ที่เสนอ">
-                  <p>ชื่อที่พบจากหน้า Portal: {suggestion}</p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      setHostname(suggestion)
-                      setChoiceMade(true)
-                    }}
+                {suggestion && (
+                  <div
+                    role="group"
+                    aria-label="ชื่อเว็บล็อกอินที่พบ"
+                    className="space-y-3 rounded-lg bg-[var(--raised)] p-4 text-sm"
                   >
-                    ใช้ชื่อที่เสนอ
-                  </Button>
-                  <Button type="button" variant="secondary" onClick={() => setChoiceMade(true)}>
-                    ไม่ใช้ชื่อที่เสนอ
-                  </Button>
-                </div>
-              )}
-              {ssid && (
-                <label>
-                  AP ที่อนุญาต (หนึ่ง MAC address ต่อบรรทัด)
-                  <textarea
-                    rows={3}
-                    maxLength={288}
-                    value={accessPoints}
-                    onChange={(event) => setAccessPoints(event.target.value)}
-                  />
-                </label>
-              )}
-              {ssid && accessPoints.trim() && !validPoints && (
-                <p role="alert">AP ต้องเป็น MAC address ที่ถูกต้อง ไม่ซ้ำ และมีไม่เกิน 16 รายการ</p>
-              )}
-              <label>
-                ชื่อ Portal{' '}
-                <input
-                  type="text"
-                  required
-                  value={hostname}
-                  maxLength={253}
-                  onChange={(event) => setHostname(event.target.value)}
-                />
-              </label>
-              {hostname.trim() && !validHostname && (
-                <p role="alert">ชื่อ Portal ต้องเป็นชื่อโดเมนที่ถูกต้อง</p>
-              )}
-              <label>
-                DNS จาก DHCP{' '}
-                <select required value={dns} onChange={(event) => setDns(event.target.value)}>
-                  <option value="">เลือก DNS</option>
-                  {dns && !dnsOptions.includes(dns) && (
-                    <option value={dns} disabled>
-                      DNS ที่เคยเลือกไม่ได้รับจาก DHCP ปัจจุบัน
-                    </option>
+                    <p className="[overflow-wrap:anywhere]">
+                      พบชื่อเว็บล็อกอิน: <strong>{suggestion}</strong>
+                    </p>
+                    <div className="flex flex-wrap gap-2.5">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          setConfigurationOpen(true)
+                          setHostname(suggestion)
+                          setChoiceMade(true)
+                        }}
+                      >
+                        ใช้ชื่อที่เสนอ
+                      </Button>
+                      <Button type="button" variant="secondary" onClick={() => setChoiceMade(true)}>
+                        ไม่ใช้ชื่อที่เสนอ
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                <Collapsible aria-label="ผลตรวจ Portal DNS">
+                  <CollapsibleTrigger className="text-sm">ดูผลตรวจแบบละเอียด</CollapsibleTrigger>
+                  <CollapsibleContent className="mt-3 space-y-3">
+                    {diagnostic}
+                    {liveObservation && (
+                      <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--ink-3)]">
+                        <span className="[overflow-wrap:anywhere]">
+                          Wi-Fi: {liveObservation.ssid}
+                        </span>
+                        <span>
+                          จุดเชื่อมต่อ:{' '}
+                          <span className="font-mono">{liveObservation.accessPoint}</span>
+                        </span>
+                      </p>
+                    )}
+                    <dl className="divide-y divide-[var(--line)] rounded-lg border border-[var(--line)] text-sm">
+                      {evidenceRows.map(({ label, result }) => (
+                        <div
+                          key={label}
+                          className="grid gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)]"
+                        >
+                          <dt className="font-semibold">{label}</dt>
+                          <dd className="m-0 text-[var(--ink-2)] [overflow-wrap:anywhere]">
+                            {result}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <p className="muted text-xs">
+                      ถ้าผลในเบราว์เซอร์ต่างจากแอป ให้ตรวจการตั้งค่า Secure DNS ในเบราว์เซอร์
+                    </p>
+                  </CollapsibleContent>
+                </Collapsible>
+              </Card>
+            </li>
+            <li>
+              <Card className="space-y-2 p-4">
+                <h3 className="font-bold">3. ตั้งค่าเมื่อจำเป็น</h3>
+                <Collapsible open={configurationOpen} onOpenChange={setConfigurationOpen}>
+                  <CollapsibleTrigger
+                    disabled={!liveObservation || busy || checking || hostsBusy}
+                    className="text-sm"
+                  >
+                    {editing ? 'แก้ค่าของ Wi-Fi นี้' : 'ตั้งค่า Wi-Fi นี้'}
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="mt-3">
+                    <form onSubmit={submit}>
+                      <FieldSet disabled={busy || checking || hostsBusy} className="grid gap-3">
+                        <Label className="grid gap-1 text-sm">
+                          ชื่อเว็บล็อกอิน{' '}
+                          <Input
+                            type="text"
+                            required
+                            value={hostname}
+                            placeholder="login.example.net"
+                            maxLength={253}
+                            onChange={(event) => setHostname(event.target.value)}
+                          />
+                        </Label>
+                        {hostname.trim() && !validHostname && (
+                          <Alert>กรอกเฉพาะชื่อเว็บ เช่น login.example.net</Alert>
+                        )}
+                        <Label className="grid gap-1 text-sm">
+                          DNS ที่ Wi-Fi ให้มา{' '}
+                          <Select
+                            required
+                            placeholder="เลือก DNS"
+                            disabled={busy || checking}
+                            value={dns}
+                            onValueChange={setDns}
+                          >
+                            {dns && !dnsOptions.includes(dns) && (
+                              <SelectOption value={dns} disabled>
+                                Wi-Fi นี้ไม่ได้ให้ DNS ที่เคยเลือก
+                              </SelectOption>
+                            )}
+                            {dnsOptions.map((server) => (
+                              <SelectOption key={server} value={server}>
+                                {server}
+                              </SelectOption>
+                            ))}
+                          </Select>
+                        </Label>
+
+                        <Collapsible>
+                          <CollapsibleTrigger className="text-sm">
+                            จุดเชื่อมต่อที่อนุญาต
+                          </CollapsibleTrigger>
+                          <CollapsibleContent className="mt-2">
+                            {' '}
+                            {ssid && (
+                              <Label className="grid gap-1 text-sm">
+                                AP ที่อนุญาต (หนึ่ง MAC address ต่อบรรทัด)
+                                <Textarea
+                                  rows={3}
+                                  maxLength={288}
+                                  value={accessPoints}
+                                  onChange={(event) => setAccessPoints(event.target.value)}
+                                />
+                              </Label>
+                            )}
+                            {ssid && accessPoints.trim() && !validPoints && (
+                              <Alert>
+                                AP ต้องเป็น MAC address ที่ถูกต้อง ไม่ซ้ำ และมีไม่เกิน 16 รายการ
+                              </Alert>
+                            )}
+                          </CollapsibleContent>
+                        </Collapsible>
+                        <div className="flex flex-wrap gap-2.5">
+                          <Button type="submit" disabled={!canConfigure}>
+                            {editing ? 'บันทึกเครือข่าย (UAC)' : 'เพิ่มเครือข่าย (UAC)'}
+                          </Button>
+                          {editing && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={() => void choose('')}
+                            >
+                              ยกเลิกแก้ไข
+                            </Button>
+                          )}
+                        </div>
+                      </FieldSet>
+                    </form>
+                  </CollapsibleContent>
+                </Collapsible>
+              </Card>
+            </li>
+          </ol>
+          {(!!status?.profiles?.length || status?.enabled || needsRecovery) && (
+            <Collapsible open={profilesOpen} onOpenChange={setProfilesOpen}>
+              <CollapsibleTrigger className="text-sm font-semibold">
+                จัดการเครือข่ายที่บันทึกไว้
+              </CollapsibleTrigger>
+              <CollapsibleContent className="mt-3 space-y-3">
+                {!!status?.profiles?.length && (
+                  <ul className="grid gap-2" aria-label="เครือข่าย Portal DNS ที่บันทึกไว้">
+                    {status.profiles.map((profile) => (
+                      <li key={JSON.stringify([profile.interfaceId, profile.ssid])}>
+                        <p>
+                          {profile.ssid} · {profile.hostname} · {profile.dnsServer}
+                        </p>
+                        <p>
+                          {PHASE_TEXT[profile.phase] ?? 'ไม่ทราบสถานะ'} ·{' '}
+                          {profile.accessPoints.length} AP
+                        </p>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={busy || !networkAvailable}
+                          onClick={() => void choose(profile.interfaceId, profile)}
+                        >
+                          แก้ไข {profile.ssid}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => setRemoving(profile)}
+                        >
+                          ลบ {profile.ssid}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {removing && (
+                  <div role="group" aria-label="ยืนยันลบเครือข่าย">
+                    <p>ลบ Portal DNS ของ {removing.ssid}?</p>
+                    <Button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void change(() => window.backend.deletePortalDns(removing), true)
+                      }
+                    >
+                      ลบเครือข่าย (UAC)
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => setRemoving(undefined)}
+                    >
+                      ยกเลิก
+                    </Button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  {' '}
+                  {status?.phase === 'off' && !!status.profiles?.length && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => void change(() => window.backend.enablePortalDns())}
+                    >
+                      เปิด Portal DNS ด้วยค่าเดิม (UAC)
+                    </Button>
                   )}
-                  {dnsOptions.map((server) => (
-                    <option key={server} value={server}>
-                      {server}
-                    </option>
+                  {(status?.enabled || status?.phase.startsWith('recovery')) && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => void change(() => window.backend.disablePortalDns())}
+                    >
+                      ปิดและขอสิทธิ์คืนค่า
+                    </Button>
+                  )}
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          )}
+          {!!status?.history?.length && (
+            <Collapsible>
+              <CollapsibleTrigger>ประวัติปัญหา Portal DNS</CollapsibleTrigger>
+              <CollapsibleContent>
+                <ul>
+                  {[...status.history].reverse().map((entry, index) => (
+                    <li key={`${entry.at}:${index}`}>
+                      <time dateTime={new Date(entry.at).toISOString()}>
+                        {new Date(entry.at).toLocaleString('th-TH')}
+                      </time>
+                      {' · '}
+                      {entry.ssid ? `${entry.ssid}: ` : ''}
+                      {portalProblemText[entry.code] ?? 'พบปัญหา Portal DNS'}
+                    </li>
                   ))}
-                </select>
-              </label>
-              <div className="flex flex-wrap gap-2.5">
-                <Button type="submit" disabled={!canConfigure}>
-                  {editing ? 'บันทึกเครือข่าย (UAC)' : 'เพิ่มเครือข่าย (UAC)'}
-                </Button>
-                {editing && (
-                  <Button type="button" variant="secondary" onClick={() => void choose('')}>
-                    ยกเลิกแก้ไข
-                  </Button>
-                )}
-                {status?.phase === 'off' && !!status.profiles?.length && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => void change(() => window.backend.enablePortalDns())}
-                  >
-                    เปิด Portal DNS ด้วยค่าเดิม (UAC)
-                  </Button>
-                )}
-                {(status?.enabled || status?.phase.startsWith('recovery')) && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => void change(() => window.backend.disablePortalDns())}
-                  >
-                    ปิดและขอสิทธิ์คืนค่า
-                  </Button>
-                )}
-              </div>
-            </fieldset>
-          </form>
-          {message && <p role="status">{message}</p>}
+                </ul>
+              </CollapsibleContent>
+            </Collapsible>
+          )}
         </DialogContent>
       </Dialog>
     </Card>

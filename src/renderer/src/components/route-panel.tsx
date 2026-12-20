@@ -1,3 +1,4 @@
+import { Alert } from './ui/alert'
 import { useEffect, useRef, type JSX } from 'react'
 import { CircleHelp, LoaderCircle, RotateCcw, ShieldAlert } from 'lucide-react'
 import type { NetworkInterface } from '../../../shared/backend'
@@ -23,9 +24,14 @@ function RouteFeedback({ route }: { route: RouteControlState }): JSX.Element | n
       role={route.message.tone === 'error' ? 'alert' : 'status'}
     >
       {route.message.text}
-      <button type="button" className="text-link route-dismiss" onClick={route.dismiss}>
+      <Button
+        variant="plain"
+        type="button"
+        className="text-link route-dismiss"
+        onClick={route.dismiss}
+      >
         ปิด
-      </button>
+      </Button>
     </p>
   )
 }
@@ -63,7 +69,7 @@ export function RoutePanel({
         </p>
       )}
       {notice !== 'none' && (
-        <div className="route-pending" role="alert">
+        <Alert className="route-pending">
           <ShieldAlert aria-hidden />
           <p>{PENDING_TEXT[notice]}</p>
           {notice !== 'invalid' && (
@@ -81,7 +87,7 @@ export function RoutePanel({
               คืนค่าเดิม
             </Button>
           )}
-        </div>
+        </Alert>
       )}
       <Dialog
         open={!!confirming}

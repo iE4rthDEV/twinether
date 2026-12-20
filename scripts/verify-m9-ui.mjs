@@ -1,3 +1,4 @@
+import { chooseSelectOption, waitForSelectValue } from './ui-select.mjs'
 // Read-only renderer fixture. No UAC, Metric or Firewall changes.
 import { chromium } from 'playwright'
 import AxeBuilder from '@axe-core/playwright'
@@ -278,14 +279,12 @@ try {
   await page.keyboard.press('Escape')
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'auto-preview')
   await panel.getByRole('button', { name: 'ดูขั้นตอนตั้งค่าและ recovery' }).click()
-  await page
+  await chooseSelectOption(page
     .getByRole('dialog', { name: 'Auto failover และ recovery' })
-    .getByLabel('เส้นหลักที่ต้องการ')
-    .selectOption('wifi')
-  await page
+    .getByLabel('เส้นหลักที่ต้องการ'), 'wifi')
+  await chooseSelectOption(page
     .getByRole('dialog', { name: 'Auto failover และ recovery' })
-    .getByLabel('เส้นสำรอง')
-    .selectOption('lan')
+    .getByLabel('เส้นสำรอง'), 'lan')
   assert(
     await page
       .getByRole('dialog', { name: 'Auto failover และ recovery' })
@@ -297,14 +296,12 @@ try {
   await page.getByRole('button', { name: 'เริ่มติดตาม', exact: true }).click()
   await page.getByRole('button', { name: 'เส้นทาง', exact: true }).click()
   await panel.getByRole('button', { name: 'ดูขั้นตอนตั้งค่าและ recovery' }).click()
-  await page
+  await chooseSelectOption(page
     .getByRole('dialog', { name: 'Auto failover และ recovery' })
-    .getByLabel('เส้นหลักที่ต้องการ')
-    .selectOption('wifi')
-  await page
+    .getByLabel('เส้นหลักที่ต้องการ'), 'wifi')
+  await chooseSelectOption(page
     .getByRole('dialog', { name: 'Auto failover และ recovery' })
-    .getByLabel('เส้นสำรอง')
-    .selectOption('lan')
+    .getByLabel('เส้นสำรอง'), 'lan')
   await page.evaluate(() => {
     window.fixture.route.winnerId = 'vpn'
     window.autoChange('off')
@@ -425,14 +422,12 @@ try {
     .getByRole('dialog', { name: 'Auto failover และ recovery' })
     .getByRole('button', { name: 'เปิด Auto Failover', exact: true })
     .waitFor()
-  await page
+  await chooseSelectOption(page
     .getByRole('dialog', { name: 'Auto failover และ recovery' })
-    .getByLabel('เส้นหลักที่ต้องการ')
-    .selectOption('wifi')
-  await page
+    .getByLabel('เส้นหลักที่ต้องการ'), 'wifi')
+  await chooseSelectOption(page
     .getByRole('dialog', { name: 'Auto failover และ recovery' })
-    .getByLabel('เส้นสำรอง')
-    .selectOption('lan')
+    .getByLabel('เส้นสำรอง'), 'lan')
   await page.evaluate(() => {
     window.fixture.cancel = true
   })
@@ -544,10 +539,8 @@ try {
     await page.addInitScript(fixture)
     await page.goto(`http://127.0.0.1:${server.address().port}`)
     await page.getByRole('button', { name: 'ถัดไป', exact: true }).click()
-    await page
-      .getByLabel('Wi-Fi บนหน้าภาพรวม')
-      .locator('option[value="wifi"]')
-      .waitFor({ state: 'attached' })
+    await waitForSelectValue(page
+      .getByLabel('Wi-Fi บนหน้าภาพรวม'), 'wifi')
     await page.getByRole('button', { name: 'เริ่มใช้งาน', exact: true }).click()
     await page.getByRole('button', { name: 'เริ่มติดตาม', exact: true }).click()
     await page.getByRole('button', { name: 'หยุดติดตาม', exact: true }).waitFor()
@@ -567,14 +560,12 @@ try {
     await page.getByRole('button', { name: 'เส้นทาง', exact: true }).click()
     const auto = page.locator('article[aria-labelledby=auto-heading]')
     await auto.getByRole('button', { name: 'ดูขั้นตอนตั้งค่าและ recovery' }).click()
-    await page
+    await chooseSelectOption(page
       .getByRole('dialog', { name: 'Auto failover และ recovery' })
-      .getByLabel('เส้นหลักที่ต้องการ')
-      .selectOption('wifi')
-    await page
+      .getByLabel('เส้นหลักที่ต้องการ'), 'wifi')
+    await chooseSelectOption(page
       .getByRole('dialog', { name: 'Auto failover และ recovery' })
-      .getByLabel('เส้นสำรอง')
-      .selectOption('lan')
+      .getByLabel('เส้นสำรอง'), 'lan')
     await page
       .getByRole('dialog', { name: 'Auto failover และ recovery' })
       .getByRole('button', { name: 'เปิด Auto Failover', exact: true })
@@ -625,14 +616,12 @@ try {
     await page.getByRole('button', { name: 'เส้นทาง', exact: true }).click()
     const auto = page.locator('article[aria-labelledby=auto-heading]')
     await auto.getByRole('button', { name: 'ดูขั้นตอนตั้งค่าและ recovery' }).click()
-    await page
+    await chooseSelectOption(page
       .getByRole('dialog', { name: 'Auto failover และ recovery' })
-      .getByLabel('เส้นหลักที่ต้องการ')
-      .selectOption('wifi')
-    await page
+      .getByLabel('เส้นหลักที่ต้องการ'), 'wifi')
+    await chooseSelectOption(page
       .getByRole('dialog', { name: 'Auto failover และ recovery' })
-      .getByLabel('เส้นสำรอง')
-      .selectOption('lan')
+      .getByLabel('เส้นสำรอง'), 'lan')
     await page
       .getByRole('dialog', { name: 'Auto failover และ recovery' })
       .getByRole('button', { name: 'เปิด Auto Failover', exact: true })

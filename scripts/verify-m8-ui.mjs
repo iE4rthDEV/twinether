@@ -1,3 +1,4 @@
+import { chooseSelectOption } from './ui-select.mjs'
 // M8 UI check against a mocked backend: confirmation step, UAC cancel, pending recovery,
 // unavailable Helper. No Windows setting is changed; it runs the built renderer in Edge.
 import { chromium } from 'playwright'
@@ -276,6 +277,12 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
   return { page, errors, context }
 }
 
+async function expandPortalSection(page, name) {
+  const button = page.getByRole('button', { name, exact: true })
+  await button.waitFor()
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+}
+
 ;(async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const browser = await chromium.launch({ channel: 'msedge', headless: true })
@@ -286,6 +293,8 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       await page.keyboard.press('Escape')
       assert.equal(await page.evaluate(() => document.activeElement?.id), 'portal-preview')
       await page.getByRole('button', { name: 'ดูรายละเอียด →' }).click()
+      assert.equal(await page.getByLabel('ชื่อเว็บล็อกอิน', { exact: true }).count(), 0)
+      assert.equal(await page.getByLabel('ผลตรวจ Portal DNS').locator('dl').count(), 0)
       for (const [ssid, hostname] of [
         ['Dorm', 'portal.example'],
         ['Office', 'login.example']
@@ -293,25 +302,32 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
         await page.evaluate((name) => {
           window.portalFixture.ssid = name
         }, ssid)
-        await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
-        await page.getByText(`SSID ${ssid} · AP`, { exact: false }).waitFor()
+        await chooseSelectOption(page.getByRole('combobox', { name: /^Wi-Fi/ }), 'wifi')
+        await page.getByText(`เครือข่าย: ${ssid}`, { exact: false }).waitFor()
         if (ssid === 'Dorm') {
-          const check = page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' })
+          const check = page.getByRole('button', { name: 'ตรวจการเชื่อมต่อ' })
           await check.click()
           await page.getByRole('button', { name: 'ไม่ใช้ชื่อที่เสนอ' }).click()
-          assert.equal(await page.getByLabel('ชื่อ Portal', { exact: true }).inputValue(), '')
-          await page.getByText('ตรวจพบสัญญาณว่าต้องล็อกอิน', { exact: true }).waitFor()
-          await page.getByText(/ยังยืนยันไม่ได้ · ต้องบันทึกชื่อ Portal/).waitFor()
+          await expandPortalSection(page, 'ตั้งค่า Wi-Fi นี้')
+          await expandPortalSection(page, 'ดูผลตรวจแบบละเอียด')
+          assert.equal(await page.getByLabel('ชื่อเว็บล็อกอิน', { exact: true }).inputValue(), '')
+          await page.getByText('Wi-Fi นี้ต้องล็อกอิน', { exact: true }).waitFor()
+      await expandPortalSection(page, 'ดูผลตรวจแบบละเอียด')
+          await page.getByText('บันทึกชื่อเว็บล็อกอินก่อนตรวจ', { exact: true }).waitFor()
           await check.click()
           await page.getByRole('button', { name: 'ใช้ชื่อที่เสนอ', exact: true }).click()
           assert.equal(
-            await page.getByLabel('ชื่อ Portal', { exact: true }).inputValue(),
+            await page.getByLabel('ชื่อเว็บล็อกอิน', { exact: true }).inputValue(),
             'suggestion.example'
           )
           assert.equal(await page.evaluate(() => window.portalFixture.profiles.length), 0)
         }
-        await page.getByLabel('ชื่อ Portal', { exact: true }).fill(hostname)
-        await page.getByLabel(/^DNS จาก DHCP/).selectOption('192.0.2.1')
+        await expandPortalSection(page, 'ตั้งค่า Wi-Fi นี้')
+        await page.getByLabel('ชื่อเว็บล็อกอิน', { exact: true }).fill(hostname)
+        assert.equal(
+          await page.getByLabel(/^DNS ที่ Wi-Fi ให้มา/).getAttribute('data-value'),
+          '192.0.2.1'
+        )
         await page.getByRole('button', { name: 'เพิ่มเครือข่าย (UAC)' }).click()
         await page.getByRole('button', { name: `แก้ไข ${ssid}`, exact: true }).waitFor()
       }
@@ -332,6 +348,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       })
       await page.getByRole('button', { name: 'แก้ไข Office', exact: true }).click()
       const allowlist = page.getByLabel('AP ที่อนุญาต', { exact: false })
+      await expandPortalSection(page, 'จุดเชื่อมต่อที่อนุญาต')
       await allowlist.fill('12:34:56:78:9a:bc\n12:34:56:78:9a:bc')
       await page
         .getByText('AP ต้องเป็น MAC address ที่ถูกต้อง ไม่ซ้ำ และมีไม่เกิน 16 รายการ', {
@@ -342,6 +359,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
         await page.getByRole('button', { name: 'บันทึกเครือข่าย (UAC)' }).isDisabled(),
         true
       )
+      await expandPortalSection(page, 'จุดเชื่อมต่อที่อนุญาต')
       await allowlist.fill('12:34:56:78:9a:bc\n12:34:56:78:9a:bd')
       await page.evaluate(() => {
         window.portalFixture.ssid = 'Dorm'
@@ -363,6 +381,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
         window.portalFixture.ssid = 'Office'
       })
       await page.getByRole('button', { name: 'แก้ไข Office', exact: true }).click()
+      await expandPortalSection(page, 'จุดเชื่อมต่อที่อนุญาต')
       await allowlist.fill('12:34:56:78:9a:bc\n12:34:56:78:9a:bd')
       await page.evaluate(() => {
         window.portalFixture.cancelled = true
@@ -677,6 +696,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     {
       const { page, errors, context } = await open(browser, {}, 'วินิจฉัย')
       await page.getByText('กฎ DNS: พบกฎ DNS ของ TwinEther', { exact: true }).waitFor()
+      await expandPortalSection(page, 'จัดการเครือข่ายที่บันทึกไว้')
       await page.getByRole('button', { name: 'ปิดและขอสิทธิ์คืนค่า' }).click()
       await page.getByText('กฎ DNS: อ่านสถานะไม่ได้', { exact: true }).waitFor({ timeout: 2000 })
       await page
@@ -696,6 +716,7 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       })
       await page.clock.runFor(10000)
       await page.waitForFunction(() => typeof window.resolveOldPortalStatus === 'function')
+      await expandPortalSection(page, 'จัดการเครือข่ายที่บันทึกไว้')
       await page.getByRole('button', { name: 'ปิดและขอสิทธิ์คืนค่า' }).click()
       await page.getByText('กฎ DNS: ปิด', { exact: true }).waitFor()
       await page.evaluate(() => window.resolveOldPortalStatus())
@@ -749,23 +770,24 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // When the Agent disappears, old Wi-Fi observations are not current; hosts recovery remains available.
     {
       const { page, errors, context } = await open(browser, {}, 'วินิจฉัย')
-      await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
-      await page.getByText('SSID Dorm · AP', { exact: false }).waitFor()
-      await page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' }).click()
-      await page.getByText('ตรวจพบสัญญาณว่าต้องล็อกอิน', { exact: true }).waitFor()
+      await chooseSelectOption(page.getByRole('combobox', { name: /^Wi-Fi/ }), 'wifi')
+      await page.getByText('เครือข่าย: Dorm', { exact: false }).waitFor()
+      await page.getByRole('button', { name: 'ตรวจการเชื่อมต่อ' }).click()
+      await page.getByText('Wi-Fi นี้ต้องล็อกอิน', { exact: true }).waitFor()
+      await expandPortalSection(page, 'ดูผลตรวจแบบละเอียด')
       await page.evaluate(() => {
         window.portalFixture.hosts = { state: 'awaiting-login' }
         window.emitAgentStatus('unavailable')
       })
       await page.getByText(/Agent ไม่พร้อม จึงยังตรวจการ์ดไม่ได้/).waitFor()
-      assert.equal(await page.getByText('SSID Dorm · AP', { exact: false }).count(), 0)
+      assert.equal(await page.getByText('เครือข่าย: Dorm', { exact: false }).count(), 0)
       assert.match(
         await page.getByLabel('ผลตรวจ Portal DNS').locator('dd').nth(2).innerText(),
         /ยังยืนยันไม่ได้/
       )
       await page.evaluate(() => window.emitAgentStatus('ready'))
       await page.getByText(/Agent ไม่พร้อม จึงยังตรวจการ์ดไม่ได้/).waitFor({ state: 'detached' })
-      assert.equal(await page.getByText('SSID Dorm · AP', { exact: false }).count(), 0)
+      assert.equal(await page.getByText('เครือข่าย: Dorm', { exact: false }).count(), 0)
       assert.match(
         await page.getByLabel('ผลตรวจ Portal DNS').locator('dd').nth(2).innerText(),
         /ยังยืนยันไม่ได้/
@@ -783,10 +805,11 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // An observation resolving after Agent loss cannot trigger a configuration command.
     {
       const { page, errors, context } = await open(browser, {}, 'วินิจฉัย')
-      await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
-      await page.getByText('SSID Dorm · AP', { exact: false }).waitFor()
-      await page.getByLabel('ชื่อ Portal', { exact: true }).fill('portal.example')
-      await page.getByLabel(/^DNS จาก DHCP/).selectOption('192.0.2.1')
+      await chooseSelectOption(page.getByRole('combobox', { name: /^Wi-Fi/ }), 'wifi')
+      await page.getByText('เครือข่าย: Dorm', { exact: false }).waitFor()
+      await expandPortalSection(page, 'ตั้งค่า Wi-Fi นี้')
+      await page.getByLabel('ชื่อเว็บล็อกอิน', { exact: true }).fill('portal.example')
+      await chooseSelectOption(page.getByLabel(/^DNS ที่ Wi-Fi ให้มา/), '192.0.2.1')
       await page.evaluate(() => {
         window.portalFixture.deferNextObservation = true
       })
@@ -806,10 +829,11 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // Reconnecting the Agent does not validate an observation from its previous generation.
     {
       const { page, errors, context } = await open(browser, {}, 'วินิจฉัย')
-      await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
-      await page.getByText('SSID Dorm · AP', { exact: false }).waitFor()
-      await page.getByLabel('ชื่อ Portal', { exact: true }).fill('portal.example')
-      await page.getByLabel(/^DNS จาก DHCP/).selectOption('192.0.2.1')
+      await chooseSelectOption(page.getByRole('combobox', { name: /^Wi-Fi/ }), 'wifi')
+      await page.getByText('เครือข่าย: Dorm', { exact: false }).waitFor()
+      await expandPortalSection(page, 'ตั้งค่า Wi-Fi นี้')
+      await page.getByLabel('ชื่อเว็บล็อกอิน', { exact: true }).fill('portal.example')
+      await chooseSelectOption(page.getByLabel(/^DNS ที่ Wi-Fi ให้มา/), '192.0.2.1')
       await page.evaluate(() => {
         window.portalFixture.deferNextObservation = true
       })
@@ -834,10 +858,11 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
       await page.evaluate(() => {
         window.portalFixture.futureEvidence = true
       })
-      await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
-      await page.getByText('SSID Dorm · AP', { exact: false }).waitFor()
-      await page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' }).click()
-      await page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' }).waitFor()
+      await chooseSelectOption(page.getByRole('combobox', { name: /^Wi-Fi/ }), 'wifi')
+      await page.getByText('เครือข่าย: Dorm', { exact: false }).waitFor()
+      await page.getByRole('button', { name: 'ตรวจการเชื่อมต่อ' }).click()
+      await page.getByRole('button', { name: 'ตรวจการเชื่อมต่อ' }).waitFor()
+      await expandPortalSection(page, 'ดูผลตรวจแบบละเอียด')
       const result = page.getByLabel('ผลตรวจ Portal DNS').locator('dd').nth(2)
       assert.match(await result.innerText(), /ยังยืนยันไม่ได้/)
       assert.equal(await page.getByRole('button', { name: 'ใช้ชื่อที่เสนอ' }).count(), 0)
@@ -848,9 +873,10 @@ async function open(browser, initial, section = 'เส้นทาง', clock =
     // Old Portal evidence expires even when subsequent status reads fail.
     {
       const { page, errors, context } = await open(browser, {}, 'วินิจฉัย', true)
-      await page.getByRole('combobox', { name: /^Wi-Fi/ }).selectOption('wifi')
-      await page.getByText('SSID Dorm · AP', { exact: false }).waitFor()
-      await page.getByRole('button', { name: 'ตรวจ DNS และหน้า Portal' }).click()
+      await chooseSelectOption(page.getByRole('combobox', { name: /^Wi-Fi/ }), 'wifi')
+      await page.getByText('เครือข่าย: Dorm', { exact: false }).waitFor()
+      await page.getByRole('button', { name: 'ตรวจการเชื่อมต่อ' }).click()
+      await expandPortalSection(page, 'ดูผลตรวจแบบละเอียด')
       const portalResult = page.getByLabel('ผลตรวจ Portal DNS').locator('dd').nth(2)
       await portalResult.getByText('ตรวจพบสัญญาณว่าต้องล็อกอิน').waitFor()
       await page.evaluate(() => {

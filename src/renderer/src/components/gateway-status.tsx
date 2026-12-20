@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import { Router, Globe } from 'lucide-react'
-import { HealthLabel } from './ui/tooltip'
+import { HealthLabel } from './health-label'
 import type { GatewayHealth, DnsHealth } from '../../../shared/backend'
 
 const labels: Record<GatewayHealth['status'], string> = {

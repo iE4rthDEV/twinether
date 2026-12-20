@@ -1,3 +1,4 @@
+import { Switch } from './ui/switch'
 import { useId, type JSX } from 'react'
 import { Moon, Sun } from 'lucide-react'
 import { Tooltip } from './ui/tooltip'
@@ -18,17 +19,18 @@ export function ThemeSwitch({
   return (
     <div className="theme-control">
       <Tooltip content={'เปลี่ยนเป็นโหมด' + (theme === 'dark' ? 'สว่าง' : 'มืด')}>
-        <button
-          type="button"
-          role="switch"
+        <Switch
           aria-label={label}
-          aria-checked={theme === 'dark'}
+          checked={theme === 'dark'}
           aria-describedby={!saved ? errorId : undefined}
-          className="theme-switch"
-          onClick={onToggle}
+          onCheckedChange={onToggle}
         >
-          {theme === 'dark' ? <Sun aria-hidden /> : <Moon aria-hidden />}
-        </button>
+          {theme === 'dark' ? (
+            <Sun className="size-3.5" aria-hidden />
+          ) : (
+            <Moon className="size-3.5" aria-hidden />
+          )}
+        </Switch>
       </Tooltip>
       {!saved && (
         <p id={errorId} role="status" className="theme-save-error">

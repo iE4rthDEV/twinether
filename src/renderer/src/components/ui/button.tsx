@@ -3,9 +3,14 @@ import { cva } from 'class-variance-authority'
 import { Tooltip } from './tooltip'
 import { cn } from '../../lib/utils'
 
-const buttonVariants = cva('ui-button', {
+const buttonVariants = cva('', {
   variants: {
-    variant: { primary: 'button-primary', secondary: 'button-secondary', ghost: 'button-ghost' }
+    variant: {
+      primary: 'ui-button button-primary',
+      secondary: 'ui-button button-secondary',
+      ghost: 'ui-button button-ghost',
+      plain: null
+    }
   },
   defaultVariants: { variant: 'primary' }
 })
@@ -16,7 +21,9 @@ export function Button({
   variant = 'primary',
   title,
   ...props
-}: ComponentProps<'button'> & { variant?: 'primary' | 'secondary' | 'ghost' }): JSX.Element {
+}: ComponentProps<'button'> & {
+  variant?: 'primary' | 'secondary' | 'ghost' | 'plain'
+}): JSX.Element {
   const button = (
     <button
       data-slot="button"

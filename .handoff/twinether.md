@@ -1,5 +1,5 @@
 # Handoff: twinether
-Updated: 2026-12-16 21:19 ICT
+Updated: 2026-12-22 01:07 +07:00
 
 Branch: develop
 
@@ -44,6 +44,7 @@ Branch: develop
 - เอกสาร UX/UI: docs/design/ux-refresh-th.md; ภาพล่าสุด docs/screenshots/theme-switch-light.png และ theme-switch-dark.png
 
 ## งานที่เสร็จแล้ว
+- 2026-12-22 เกลา AGENTS.md, README.md, docs/README.md, docs/agents/domain.md และ docs/project-brief-th-v2.md โดยคงความหมาย ข้อกำหนดด้านความปลอดภัย คำสั่ง พาธ และตัวอย่างโค้ด ตรวจ diff ครบตามเงื่อนไข [PR #51](https://github.com/iE4rthDEV/twinether/pull/51) merge เข้า main แล้ว (85d9538)
 - 2026-12-16 ตรวจ Metric Wi-Fi/Ethernet: manual 10/50 เป็นค่า runtime, Windows รีเซ็ตเป็น automatic 45/25 หลัง reboot ไม่ใช่บั๊ก Helper; PR #35 merge เข้า main (บันทึกใน m9-design-th.md); ที่มาของ PersistentStore 10/50 ยังไม่ยืนยัน
 - 2026-12-16 เคลียร์ issue Portal DNS: ปิด #15, #23, #25-#30 พร้อม decision comment (ผลตรวจ ACL ใน #26); ลบ prototype ที่ไม่ได้ใช้ (portal-dns-policy/reconcile/transaction + เทส); commit 37597c8 อัปเดต design doc บน develop (ยังไม่ push); issue เปิดค้าง 0
 - 2026-12-16 Portal DNS #17–#21 เสร็จและ merge PR #33 เข้า main (647f16e); Node 115, Helper 31, Agent 10, Probe 18, UI และตรวจเครื่องจริงผ่าน ดู docs/acceptance/portal-dns-acceptance-th.md; ตัวถอน interactive Yes/No ยังไม่ได้ตรวจเครื่องจริง

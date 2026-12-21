@@ -26,26 +26,25 @@ TwinEther is a Windows 11 app for monitoring Wi-Fi and Ethernet separately and m
 | `npm run test:ui` / `npm run test:route-ui` / `npm run test:auto-ui` | Test the relevant UI.                                              |
 | `npm run build:unpack`                                               | Build the Windows x64 unpacked package with the agent and helper.  |
 
-Choose checks appropriate to the change and its risk. See `README.md` and the relevant milestone design or acceptance documents for details and limitations. Do not reinstall dependencies unnecessarily or edit generated files and `node_modules/` directly.
+See `README.md` and the relevant milestone design or acceptance documents for validation details and limits. Reinstall dependencies only when needed.
 
 ## Working Guidelines
 
-- **Read only what is needed:** Inspect files and context relevant to the task, including applicable project instructions.
-- **Plan before editing:** Explain the approach and important files as appropriate, then complete the authorized task. If the work needs a wider scope, inform the user and preserve unrelated work.
+- **Read only what is needed:** Inspect relevant files and context, including applicable project instructions.
+- **Plan before editing:** Explain the approach and key files as appropriate, then complete the authorized task. If the task needs a wider scope, notify the user and preserve unrelated work.
 - **Preserve existing work:** Treat changes you did not make as the user's work. Do not revert or delete them without authorization. Notify the user before changing important files or files outside the project.
-- **Bugs and validation:** Use bug-triage to assess bugs before fixing them. Choose checks relevant to the change and report what remains unverified.
-- **Code and comments:** Write code that a Junior/Mid developer can follow, use descriptive names, and use comments to explain reasons, constraints, or behavior that is not clear from the code. Preserve license notices and source attribution.
-- Do not edit generated output or dependency directories such as `out/`, `dist/`, `target/`, or `node_modules/` directly. Use project commands to generate them.
+- **Bugs and validation:** Assess bugs with bug-triage before fixing them. Choose checks based on the change and its risk. Report what remains unverified.
+- **Code and comments:** Write code a Junior/Mid developer can follow. Use descriptive names and explain non-obvious reasons, constraints, or behavior in comments. Preserve license notices and source attribution.
+- Do not directly edit generated files, generated directories, or dependency directories such as `out/`, `dist/`, `target/`, or `node_modules/`. Use project commands to generate them.
 - Preserve the Electron security boundary. The renderer should not have Node integration or Administrator privileges. Validate IPC input and use the existing preload bridge contracts.
 - Network probes must bind to the selected interface and check route and source. Do not fall back to unbound requests, count local errors as network failures, or report Unknown as a successful check.
-- Real tests that change the Firewall or Interface Metric require the user's permission for each round and must restore the original settings afterwards. Permission to test does not mean the user is ready to respond to UAC.
+- Real tests that change the Firewall or Interface Metric require the user's permission for each round and must restore the original settings afterwards.
 - For UI work, use the existing components, theme, and accessibility patterns, and verify changes appropriately.
 
 ### UAC / Steps Requiring User Action
 
-- Before opening **every** UAC prompt, ask the user "พร้อมกดไหม" and wait until they say they are ready. Do not open it immediately after announcing the step. This applies to installers and test scripts too.
-- State clearly which step is being performed and whether the user should press Yes or No. For a delayed-response case, also state how many minutes to wait before pressing.
-- Permission to test Metric or Firewall is not the same as readiness to respond to UAC. Check readiness separately for every prompt, including installer and fixture prompts.
+- Before opening **every** UAC prompt, including prompts from installers, test scripts, and fixtures, ask "พร้อมกดไหม" and wait for the user to confirm readiness. Permission to test Metric or Firewall does not count as readiness.
+- State the step and tell the user whether to press Yes or No. For delayed responses, say how many minutes to wait before pressing.
 
 ## Pull Requests
 

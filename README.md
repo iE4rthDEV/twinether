@@ -10,7 +10,7 @@ TwinEther is a personal Windows 11 desktop app that runs Wi-Fi and Ethernet side
 
 The M9 installer installs per-machine into Program Files with Administrator approval. The main app runs as a normal user. M7 still lacks clean VM testing. M3 completed one-week validation and has no overnight soak planned.
 
-**UI rebuild** — the previous UI was removed on `develop` and the app currently opens a blank window. Monitoring, route control and recovery cannot be used from it, so do not release this state. The last complete UI is at tag `ui-v1`. Descriptions of screens below refer to that version.
+**UI rebuild** — the previous UI was removed on `develop` and the app currently opens a temporary shell. It can only start and stop monitoring; route control and recovery cannot be used from it, so do not release this state. The last complete UI is at tag `ui-v1`. Descriptions of screens below refer to that version.
 
 ## Stack
 
@@ -107,8 +107,8 @@ Two bounded portal workers run separately from HTTPS/local probes and traffic.
 
 See [M6 acceptance and remaining external validation](docs/acceptance/m6-acceptance-th.md).
 After building the Agent, run `npm test`, `npm run test:agent`, `npm run test:probe`,
-and `npm run test:binding`. The mock UI checks were removed with the old UI and must be
-rewritten for the new one. `npm run test:live` needs its selectors updated first. It
+and `npm run test:binding`. `npm run test:ui` builds the renderer and uses installed
+Microsoft Edge with a mocked bridge. `npm run test:live` needs its selectors updated first. It
 checks an existing M6 package with isolated app config and connected physical
 adapters. The default executable is `dist/m6-diagnostics/win-unpacked/TwinEther.exe`.
 To test another executable, run `npm run test:live -- <path-to-exe>`.

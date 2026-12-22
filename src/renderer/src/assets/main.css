@@ -1,1 +1,102 @@
 @import 'tailwindcss';
+/* Only the Thai glyphs are bundled; Latin text and numbers use Windows' own Segoe UI. */
+@import '@fontsource/noto-sans-thai-looped/thai-400.css';
+@import '@fontsource/noto-sans-thai-looped/thai-600.css';
+
+/* tests/ui-tokens.test.mjs checks the contrast of these colors on every surface. */
+:root {
+  color-scheme: light;
+  --bg: #f3f3f3;
+  --surface: #ffffff;
+  --surface-subtle: #f9f9f9;
+  --line: #e0e0e0;
+  --control-line: #767676;
+  --ink: #1b1b1b;
+  --ink-2: #5d5d5d;
+  --action: #0055c9;
+  --action-hover: #0048ab;
+  --on-action: #ffffff;
+  --link: #0055c9;
+  --wifi: #0055c9;
+  --ethernet: #7950c9;
+  --success: #08734f;
+  --warning: #855800;
+  --danger: #b12934;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #202020;
+  --surface: #2b2b2b;
+  --surface-subtle: #323232;
+  --line: #3d3d3d;
+  --control-line: #9a9a9a;
+  --ink: #ffffff;
+  --ink-2: #c8c8c8;
+  --action: #1765df;
+  --action-hover: #1259c8;
+  --on-action: #ffffff;
+  --link: #8ab8ff;
+  --wifi: #8ab8ff;
+  --ethernet: #c4a4ff;
+  --success: #72ddb3;
+  --warning: #f0c676;
+  --danger: #ff9e9f;
+}
+
+@theme inline {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Noto Sans Thai Looped', system-ui, sans-serif;
+  --radius-panel: 8px;
+  --radius-control: 4px;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-line: var(--line);
+  --color-control-line: var(--control-line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
+  --color-link: var(--link);
+  --color-wifi: var(--wifi);
+  --color-ethernet: var(--ethernet);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+}
+
+@layer base {
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 22px;
+  }
+  h1 {
+    font-size: 28px;
+    line-height: 38px;
+    font-weight: 600;
+  }
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+}
+
+/* applyTheme() adds this class for one frame so colors do not blend between themes. */
+.theme-changing *,
+.theme-changing *::before,
+.theme-changing *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -16,7 +16,7 @@ export function RadioGroupItem({
       )}
       {...props}
     >
-      <Primitive.Indicator className="size-2.5 rounded-full bg-current" />
+      <Primitive.Indicator className="size-2.5 rounded-full bg-current forced-colors:bg-[Highlight]" />
     </Primitive.Item>
   )
 }

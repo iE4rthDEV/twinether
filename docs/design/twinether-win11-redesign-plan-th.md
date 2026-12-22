@@ -2,7 +2,7 @@
 
 - วันที่: 22 ธันวาคม 2026
 - Repo: `iE4rthDEV/twinether`
-- สถานะ: Phase 0-6 เสร็จเมื่อ 22 ธันวาคม 2026 รอผู้ใช้ตรวจก่อนเริ่ม Phase 7
+- สถานะ: ทำครบทุก Phase เมื่อ 22 ธันวาคม 2026 เหลือการตรวจบนเครื่องจริงตามหัวข้อ 14
 - ฐาน: สร้างใหม่จากหน้าเปล่าใน commit `12f90d1` ส่วน UI เดิมอยู่ที่ tag `ui-v1` ใช้อ้างอิงพฤติกรรมและ fixture เท่านั้น
 - ชื่อไฟล์ UI เดิมใน plan นี้ เช่น `network-adapters.tsx` หรือ `traffic-card.tsx` หมายถึงไฟล์ใน `ui-v1`
 
@@ -160,7 +160,7 @@
 
 - Hover/focus 120ms และเปลี่ยนเส้นที่ใช้อยู่ 200ms
 - ไม่มีเส้นไฟวิ่ง จุดกะพริบ หรือ animation ที่วนตลอด
-- ใช้ `MotionConfig reducedMotion="user"` และ CSS reduced motion เดิม
+- ใช้ CSS transition และ `prefers-reduced-motion` ไม่ใช้ไลบรารี Motion
 
 ### 5.5 คำที่ใช้
 
@@ -252,6 +252,7 @@ type HealthTone = 'ok' | 'problem' | 'offline' | 'unknown'
 | Internet | `ok`        | `timeout`/`probe_failed` ที่ `classification` เป็น `network_failure` | `disconnected` | `local_error`, `unsupported`, `unknown`, ไม่มี `classification`, stale, ไม่ได้ติดตาม |
 
 - ตรวจ stale และ `classification === 'local_error'` ก่อนดู status
+- ถ้ารู้แล้วว่าสายหรือ Wi-Fi หลุด ให้ทุกผลเป็น `offline` ทันที ไม่รอผลตรวจรอบใหม่
 - `classification` เป็น optional ถ้าไม่มีให้ถือว่ายังไม่ทราบ เหมือนที่ `src/main/auto-service.ts` ทำ
 - ทุก tone มีไอคอนและข้อความต่างกัน
 - `no_reply` ของ Gateway ให้เขียน "ไม่ตอบ ping" ไม่ใช่ "Gateway เสีย"
@@ -290,7 +291,7 @@ type HealthTone = 'ok' | 'problem' | 'offline' | 'unknown'
 ### 6.3 ตรวจปัญหา
 
 - เลือกการ์ดด้วย Tabs: Wi-Fi, Ethernet, การ์ดอื่น
-- แสดง 4 แถว: Gateway, DNS, Internet, Packet loss ถึง Gateway แต่ละแถวมีผล เวลา และคำอธิบายสั้น
+- แสดง 5 แถว: Gateway, DNS, Internet, หน้าล็อกอิน, Packet loss ถึง Gateway แถวหน้าล็อกอินคงผลตรวจ Captive Portal ของ UI เดิมไว้ แต่ละแถวมีผล เวลา และคำอธิบายสั้น
 - แสดง IPv4, Gateway และ DNS ของการ์ดในส่วนรายละเอียดที่กางได้
 - ถ้า Wi-Fi มี `login_required` ให้แสดงแถบพร้อมปุ่ม "ตรวจ Wi-Fi ที่ต้องล็อกอิน"
 - การเลือกว่าจะติดตามการ์ดใด ย้ายไปตั้งค่า โดยมีลิงก์จากการ์ดที่ยังไม่ได้ติดตาม
@@ -322,7 +323,7 @@ type HealthTone = 'ok' | 'problem' | 'offline' | 'unknown'
 - **การแสดงผล**: ธีม และสรุป/ละเอียด
 - **การ์ดเครือข่าย**
   - "คู่ที่แสดงบนหน้าหลัก": Wi-Fi และ Ethernet
-  - "การ์ดที่ติดตาม": checkbox ของทุกการ์ด รวม system/virtual
+  - "การ์ดที่ติดตาม": checkbox ของทุกการ์ด ส่วน system/virtual พับไว้ เพราะเครื่องจริงมีได้หลายสิบใบ
   - ระหว่าง monitoring หรือ Auto ล็อก ให้ disable checkbox และบอกให้หยุดติดตามก่อน
   - ถ้าคู่ที่แสดงไม่ได้อยู่ในรายการติดตาม ให้แจ้งและให้ผู้ใช้เลือกเอง ห้ามแก้อัตโนมัติ
 - **เกี่ยวกับ**: ชื่อแอปและปุ่มดูขั้นตอนเริ่มต้นอีกครั้ง
@@ -370,7 +371,7 @@ src/renderer/src/
 - hook monitoring, health, route, Auto และ events ถูกเรียกครั้งเดียวใน workspace ไม่เรียกซ้ำรายหน้า
 - `key={workspaceVersion}` ต้องยังรีเซ็ต workspace หลัง restart Agent สำเร็จ
 - ใช้ React state/context ไม่เพิ่ม router หรือ state library
-- ไม่เพิ่ม dependency ใหม่ ใช้ Radix, Lucide, Motion และ Recharts ที่มี
+- ไม่เพิ่ม dependency ใหม่ ใช้ Radix, Lucide และ Recharts ที่มี
 - ห้ามคัดลอก `main.css` หรือชื่อ `prototype-*` กลับมาจาก `ui-v1`
 
 สัญญาของ pure function:
@@ -458,13 +459,13 @@ export function connectionSummary(input: ConnectionSummaryInput): {
 
 ### Phase 7: เก็บงานและตรวจรวม
 
-- [ ] ลบ dependency ที่ไม่ใช้แล้ว รวม `@fontsource-variable/plus-jakarta-sans` พร้อมอัปเดต lockfile ด้วย npm
-- [ ] ปรับ selector ของสคริปต์ live เช่น `verify-m6-live.mjs` ให้ตรงกับ UI ใหม่ และรันเมื่อผู้ใช้อนุญาต
-- [ ] ค้น production source ว่าไม่มี `prototype-` เหลือ
-- [ ] ตรวจทั้งสองธีมที่ 1440, 1280, 1024, 768 และ 520px
-- [ ] ตรวจ axe, keyboard, focus หลังเปลี่ยนหน้า/ปิด dialog, reduced motion และ Windows contrast theme
+- [x] ลบ dependency ที่ไม่ใช้แล้ว รวม `@fontsource-variable/plus-jakarta-sans` พร้อมอัปเดต lockfile ด้วย npm
+- [x] ปรับ selector ของสคริปต์ live เช่น `verify-m6-live.mjs` ให้ตรงกับ UI ใหม่ และรันเมื่อผู้ใช้อนุญาต
+- [x] ค้น production source ว่าไม่มี `prototype-` เหลือ
+- [x] ตรวจทั้งสองธีมที่ 1440, 1280, 1024, 768 และ 520px
+- [x] ตรวจ axe, keyboard, focus หลังเปลี่ยนหน้า/ปิด dialog, reduced motion และ Windows contrast theme
 - [ ] ให้ผู้ใช้ตรวจ Windows display scaling 100%, 125%, 150% และ 200%
-- [ ] อัปเดต README, docs index และหมายเหตุใน spec เดิม
+- [x] อัปเดต README, docs index และหมายเหตุใน spec เดิม
 
 **เสร็จเมื่อ:** คำสั่งในหัวข้อ 10 ผ่าน และรายงานแยกชัดว่าส่วนใดยังไม่ได้ตรวจบนเครื่องจริง
 
@@ -495,14 +496,14 @@ npm run test:ui
 
 ## 11. เกณฑ์รับงาน
 
-- [ ] เปิดหน้าหลักแล้วตอบได้จากประโยคสรุปและสองเลนว่า Windows ใช้เส้นไหน และผลตรวจแต่ละเส้นเป็นอย่างไร
-- [ ] แต่ละงานมีทางเข้าหลักจากเมนูเพียงจุดเดียว
-- [ ] ทุกความสามารถเดิมในหัวข้อ 4.1 ยังเข้าถึงได้
-- [ ] ความสูงของกราฟสองเส้นเทียบกันได้จริง
-- [ ] Unknown, stale, offline และ problem แยกออกได้โดยไม่ใช้สี
-- [ ] ไม่มีหน้าล้นแนวนอนที่ 520px ขึ้นไป
-- [ ] axe WCAG 2.1 A/AA ไม่มี violation ในหน้าและสถานะที่ทดสอบ
-- [ ] ไม่มีการเปลี่ยน `rust/`, preload, IPC contract หรือ privilege model และ `src/main/` เปลี่ยนเฉพาะความกว้างขั้นต่ำ
+- [x] เปิดหน้าหลักแล้วตอบได้จากประโยคสรุปและสองเลนว่า Windows ใช้เส้นไหน และผลตรวจแต่ละเส้นเป็นอย่างไร
+- [x] แต่ละงานมีทางเข้าหลักจากเมนูเพียงจุดเดียว
+- [x] ทุกความสามารถเดิมในหัวข้อ 4.1 ยังเข้าถึงได้
+- [x] ความสูงของกราฟสองเส้นเทียบกันได้จริง
+- [x] Unknown, stale, offline และ problem แยกออกได้โดยไม่ใช้สี
+- [x] ไม่มีหน้าล้นแนวนอนที่ 520px ขึ้นไป
+- [x] axe WCAG 2.1 A/AA ไม่มี violation ในหน้าและสถานะที่ทดสอบ
+- [x] ไม่มีการเปลี่ยน `rust/`, preload, IPC contract หรือ privilege model และ `src/main/` เปลี่ยนเฉพาะความกว้างขั้นต่ำ
 - [ ] ผู้ใช้ดูภาพ Light/Dark และอนุมัติก่อน merge
 
 ## 12. ความเสี่ยงหลัก
@@ -534,3 +535,22 @@ npm run test:ui
 | `verify-m9-ui.mjs`          | เส้นทางใช้งานต่อเนื่องตั้งแต่ onboarding ถึง hosts ใน session เดียว                                                                                                                              | 7                            |
 | `verify-ui-preferences.mjs` | onboarding, ข้าม, จำค่า, storage ใช้ไม่ได้, การ์ดที่เลือกหาย, เลือกคู่แล้วไม่เริ่มติดตามหรือเปลี่ยน route, จอแคบ                                                                                 | 6                            |
 | ทุกไฟล์                     | axe สองธีมและไม่ล้นแนวนอน                                                                                                                                                                        | ทุก Phase                    |
+
+## 14. ผลตรวจและสิ่งที่ยังไม่ได้ตรวจ
+
+ตรวจแล้วเมื่อ 22 ธันวาคม 2026
+
+- typecheck, lint, Node test และ `npm run test:ui` ด้วย Microsoft Edge กับ bridge จำลอง
+- เปิดแอปที่ build แล้วใน Electron จริงด้วยโฟลเดอร์ตั้งค่าแยก อ่านรายการการ์ดและเส้นทางจริงได้ทุกหน้า ไม่มี error, เนื้อหาแคบสุด 520px และหน้าหลักเห็นครบสองเลนที่ขนาดเริ่มต้น โดยไม่เริ่มติดตามและไม่ส่งคำสั่ง
+- ขั้นตอนใน `scripts/ui/live-app.mjs` ที่สคริปต์ live ใช้ ผ่านกับ bridge จำลอง
+- `npm run build:unpack` และ `npm run test:live` กับ Wi-Fi และ Ethernet จริง: Gateway, DNS, Internet, หน้าล็อกอิน และ Packet loss ผ่านทั้งสองการ์ด รอบนั้นไม่มีเหตุการณ์เครือข่ายเกิดขึ้น
+- `verify-m8-app-click.mjs` กับ package ใน `dist/win-unpacked` โดยผู้ใช้อนุญาตและตอบ UAC เอง: ปฏิเสธแล้ว Metric ไม่เปลี่ยน, สลับไป Ethernet สำเร็จ และคืนค่าแล้ว Windows กลับเป็น automatic Wi-Fi 45, Ethernet 25
+
+ยังไม่ได้ตรวจ และต้องให้ผู้ใช้อนุญาตหรือทำเอง
+
+- [ ] สลับอัตโนมัติและกู้ค่าของ Auto จาก UI ใหม่ ซึ่งต้องติดตั้งใน Program Files ก่อน
+- [ ] สายหลุดและกลับมาระหว่างติดตามจริง
+- [ ] Portal DNS, hosts และ notification จริง
+- [ ] ตัวติดตั้งที่ build จาก UI ใหม่
+- [ ] Windows display scaling 100%, 125%, 150% และ 200%
+- [ ] screen reader และ contrast theme ของ Windows จริง

@@ -104,6 +104,7 @@ function Lane({
   return (
     <section
       aria-labelledby={headingId}
+      data-lane={lane.type}
       data-usage={lane.usage}
       className="grid gap-3 border-b border-line p-4"
     >
@@ -131,7 +132,7 @@ function Lane({
           aria-hidden
           data-lane-line
           className={cn(
-            'min-w-4 flex-1 rounded-full transition-[height] duration-200',
+            'min-w-4 flex-1 rounded-full transition-[height] duration-200 forced-colors:bg-[CanvasText]',
             line,
             lane.usage === 'used' ? 'h-1.5' : 'h-px'
           )}

@@ -18,7 +18,7 @@ const NOT_ACTIVE: HealthResult = { tone: 'unknown', text: 'ไม่ได้ต
 const STALE: HealthResult = { tone: 'unknown', text: 'ข้อมูลเก่า' }
 const UNKNOWN: HealthResult = { tone: 'unknown', text: 'ยังไม่ทราบ' }
 const OK: HealthResult = { tone: 'ok', text: 'ผ่าน' }
-const OFFLINE: HealthResult = { tone: 'offline', text: 'ไม่ได้เชื่อมต่อ' }
+export const OFFLINE: HealthResult = { tone: 'offline', text: 'ไม่ได้เชื่อมต่อ' }
 
 // Anything that is not listed stays unknown: a local limit is not a network problem.
 const GATEWAY: Partial<Record<GatewayHealth['status'], HealthResult>> = {

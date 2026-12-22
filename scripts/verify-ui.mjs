@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { build } from 'vite'
+import * as live from './ui/live-app.mjs'
 import { installMockBridge } from './ui/mock-bridge.mjs'
 
 const project = fileURLToPath(new URL('..', import.meta.url))
@@ -232,6 +233,43 @@ const officeProfile = {
 const hostsCandidate = {
   portal: { enabled: true, phase: 'active', profiles: [officeProfile], history: [] },
   hosts: { state: 'candidate', candidate: 'login.example' }
+}
+
+/** Uses the states with the most notices, because they need the most room. */
+async function checkEveryPage(theme) {
+  const { page, errors, context } = await open(app.url, {
+    theme,
+    preferences: { detail: 'detailed' },
+    overrides: {
+      ...hostsCandidate,
+      route: routeWith({ pending: { present: true, valid: false } }),
+      captivePortal: { wifi: { status: 'login_required', httpStatus: 302 } }
+    }
+  })
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme)
+  await startMonitoring(page)
+  await page.clock.runFor(3000)
+  for (const width of [1440, 1280, 1024, 768, 520]) {
+    await page.setViewportSize({ width, height: 680 })
+    for (const name of SECTIONS) {
+      await button(page, name).click()
+      await heading(page, name).waitFor()
+      const label = `${theme} ${width} ${name}`
+      await assertAccessible(page, label)
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        `${label} overflows`
+      )
+    }
+  }
+  await page.evaluate(() => window.fixture.setBackendStatus('unavailable'))
+  for (const name of SECTIONS) {
+    await button(page, name).click()
+    await heading(page, name).waitFor()
+    await assertAccessible(page, `${theme} ${name} without the Agent`)
+  }
+  assert.deepEqual(errors, [])
+  await context.close()
 }
 
 const checks = {
@@ -1094,39 +1132,122 @@ const checks = {
     await context.close()
   },
 
-  async 'every section passes axe without overflow in both themes and pane sizes'() {
-    const setup = { route: { available: true, winnerId: null, interfaces: [], lastResult: null } }
-    setup.route.pending = { present: true, valid: false }
-    setup.route.autoPending = { present: false }
-    for (const theme of ['light', 'dark']) {
-      const { page, errors, context } = await open(app.url, { theme, overrides: setup })
-      assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme)
-      await page.evaluate(() => window.fixture.setBackendStatus('unavailable'))
-      await page.getByRole('alert').waitFor()
-      for (const width of [520, 1280]) {
-        await page.setViewportSize({ width, height: 680 })
-        for (const name of SECTIONS) {
-          await button(page, name).click()
-          await heading(page, name).waitFor()
-          const { violations } = await new AxeBuilder({ page })
-            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-            .analyze()
-          const label = `${theme} ${width} ${name}`
-          assert.deepEqual(
-            violations.map((item) => item.id),
-            [],
-            label
-          )
-          assert.ok(
-            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-            `${label} overflows`
-          )
-        }
-      }
-      assert.deepEqual(errors, [])
-      await context.close()
-    }
+  async 'journey: one session survives setup, a disconnect, Auto and a hosts move'() {
+    const { page, errors, context } = await open(app.url, {
+      preferences: null,
+      overrides: hostsCandidate
+    })
+    await button(page, 'ถัดไป').click()
+    await page.getByRole('combobox', { name: 'Wi-Fi บนหน้าหลัก' }).getByText('Wi-Fi').waitFor()
+    await button(page, 'เริ่มใช้งาน').click()
+    await startMonitoring(page)
+    const session = await page.evaluate(() => window.fixture.session)
+    await page.clock.runFor(2000)
+    await page.evaluate(() => {
+      window.fixture.offline = ['wifi']
+    })
+    await page.clock.runFor(2000)
+    await summaryTitle(page, 'Wi-Fi ไม่ได้เชื่อมต่อ').waitFor()
+    await button(page, 'ดูรายละเอียด Wi-Fi').click()
+    const card = page.getByRole('region', { name: 'Wi-Fi', exact: true })
+    await card.getByText('ไม่ได้เชื่อมต่อ', { exact: true }).first().waitFor()
+    await page.evaluate(() => {
+      window.fixture.offline = []
+    })
+    await page.clock.runFor(2000)
+    await card.getByText('เชื่อมต่อแล้ว', { exact: true }).waitFor()
+
+    await button(page, 'สลับเส้นทาง').click()
+    await choosePair(page)
+    await autoPanel(page).getByRole('button', { name: 'เปิดสลับอัตโนมัติ' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
+    await autoPanel(page)
+      .getByText(/^รอสิทธิ์/)
+      .waitFor()
+    await button(page, 'Wi-Fi ที่ต้องล็อกอิน').click()
+    await button(page, 'ย้ายรายการนี้').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
+    await button(page, 'ล็อกอินผ่านแล้ว ยืนยันการย้าย').waitFor()
+    await button(page, 'หน้าหลัก').click()
+    await page.getByText(/สลับอัตโนมัติกำลังรอผลตรวจ/).waitFor()
+    await button(page, 'ประวัติ').click()
+    await page.getByText('การ์ดกลับมาเชื่อมต่อ').waitFor()
+    await button(page, 'Wi-Fi ที่ต้องล็อกอิน').click()
+    await button(page, 'ล็อกอินผ่านแล้ว ยืนยันการย้าย').waitFor()
+    assert.equal(await page.evaluate(() => window.fixture.session), session)
+    for (const method of ['stopMonitoring', 'stopAutoFailover', 'rollbackPortalHostsMigration'])
+      assert.equal(await count(page, method), 0, method)
+    assert.deepEqual(errors, [])
+    await context.close()
   },
+
+  async 'the steps used by the live scripts match the current UI'() {
+    const { page, errors, context } = await open(app.url, {
+      preferences: null,
+      overrides: {
+        selection: [],
+        extraAdapters: [{ id: 'virtual', name: 'Virtual', isPhysical: false }]
+      }
+    })
+    await live.skipSetup(page)
+    await live.monitorPhysicalCards(page)
+    assert.deepEqual(await page.evaluate(() => window.fixture.selection.toSorted()), [
+      'lan',
+      'wifi'
+    ])
+    await page.clock.runFor(60_000)
+    const { passed, lanes } = await live.waitForLanes(page, live.allOnline, 2000)
+    assert.ok(passed)
+    assert.deepEqual(
+      lanes.map(({ type, usage, dns }) => [type, usage, dns.tone]),
+      [
+        ['wifi', 'used', 'ok'],
+        ['ethernet', 'other', 'ok']
+      ]
+    )
+    const cards = await live.readDiagnostics(page)
+    for (const card of Object.values(cards)) {
+      assert.equal(card['หน้าล็อกอิน'].tone, 'ok')
+      assert.match(card['หน้าล็อกอิน'].detail, /HTTP 200/)
+      assert.equal(card['Packet loss ถึง Gateway'].text, '0%')
+    }
+    await live.openSection(page, 'สลับเส้นทาง')
+    await live.waitForPrimary(page, 'Wi-Fi', 2000)
+    await live.requestSwitch(page, 'Ethernet')
+    await live.waitForPrimary(page, 'Ethernet', 2000)
+    await live.restoreButton(page).click()
+    await live.waitForPrimary(page, 'Wi-Fi', 2000)
+    await live.stopMonitoring(page)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'a Windows contrast theme keeps the lane, menu and radio marks visible'() {
+    const { page, errors, context } = await open(app.url)
+    await page.emulateMedia({ forcedColors: 'active' })
+    await startMonitoring(page)
+    await page.clock.runFor(3000)
+    // Compares the painted mark with the page background behind it.
+    const visible = (locator, pseudo) =>
+      locator.evaluate((element, part) => {
+        const mark = getComputedStyle(element, part).backgroundColor
+        return (
+          mark !== getComputedStyle(document.body).backgroundColor && mark !== 'rgba(0, 0, 0, 0)'
+        )
+      }, pseudo)
+    assert.ok(await visible(lane(page, 'Wi-Fi').locator('[data-lane-line]')), 'lane line')
+    assert.ok(await visible(page.locator('[aria-current=page]'), '::before'), 'menu mark')
+    await button(page, 'ตั้งค่า').click()
+    assert.ok(
+      await visible(page.getByRole('radio', { checked: true }).locator('span').first()),
+      'radio mark'
+    )
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  'light theme passes axe without overflow on every page and width': () => checkEveryPage('light'),
+  'dark theme passes axe without overflow on every page and width': () => checkEveryPage('dark'),
 
   async 'portal page: add, edit and delete networks with the current Wi-Fi only'() {
     const { page, errors, context } = await openPortal()
@@ -1430,11 +1551,12 @@ const checks = {
       'true'
     )
     const rows = page.getByRole('list', { name: 'ผลตรวจของ Ethernet' }).locator('> li')
-    assert.equal(await rows.count(), 4)
+    assert.equal(await rows.count(), 5)
     assert.match(await rows.nth(0).innerText(), /Gateway\s+ผ่าน\s+ใช้เวลา 1 ms · ตรวจเมื่อ/)
     assert.match(await rows.nth(2).innerText(), /Internet\s+ผ่าน\s+ใช้เวลา 20 ms/)
     // Too few pings is unknown, never 0%.
-    assert.match(await rows.nth(3).innerText(), /Packet loss ถึง Gateway\s+ยังไม่ทราบ/)
+    assert.match(await rows.nth(3).innerText(), /หน้าล็อกอิน\s+ไม่พบ\s+[^]*HTTP 200/)
+    assert.match(await rows.nth(4).innerText(), /Packet loss ถึง Gateway\s+ยังไม่ทราบ/)
     await button(page, 'ข้อมูลการ์ด').click()
     await page.getByText('192.0.2.2', { exact: true }).waitFor()
     await assertAccessible(page, 'diagnostics')
@@ -1608,8 +1730,12 @@ const checks = {
     })
 
     const virtual = page.getByRole('checkbox', { name: 'ติดตาม Virtual' })
+    const systemCards = page.getByRole('button', { name: /^การ์ดของระบบและการ์ดเสมือน \(1\)/ })
+    assert.equal(await virtual.count(), 0, 'system cards start folded')
+    await systemCards.click()
     await virtual.check()
     await page.waitForFunction(() => window.fixture.selection.length === 3)
+    await systemCards.getByText(/เลือกไว้ 1$/).waitFor()
     assert.deepEqual(await page.evaluate(() => window.fixture.selection), [
       'lan',
       'wifi',
@@ -1627,6 +1753,7 @@ const checks = {
     await lane(page, 'Wi-Fi').getByText('ไม่ได้ติดตาม Wi-Fi', { exact: true }).waitFor()
     await button(page, 'ตั้งค่า').click()
     await page.getByText('หยุดติดตามก่อน จึงเปลี่ยนรายการได้').waitFor()
+    await systemCards.click()
     assert.equal(await virtual.isDisabled(), true)
     await page.evaluate(() =>
       window.fixture.setRouting({

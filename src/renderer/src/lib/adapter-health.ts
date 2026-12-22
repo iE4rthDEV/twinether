@@ -11,11 +11,19 @@ import {
   INTERNET_MAX_AGE_MS,
   PORTAL_MAX_AGE_MS
 } from './health-freshness.ts'
-import { dnsResult, gatewayResult, internetResult, type HealthResult } from './health-tone.ts'
+import {
+  dnsResult,
+  gatewayResult,
+  internetResult,
+  OFFLINE,
+  type HealthResult
+} from './health-tone.ts'
 import type { PacketLoss } from './packet-loss.ts'
 
 export interface AdapterHealthInput {
   active: boolean
+  /** The link is known to be down, which is noticed seconds before the next checks run. */
+  linkDown: boolean
   now: number
   gateway?: GatewayHealth
   dns?: DnsHealth
@@ -29,9 +37,28 @@ export interface AdapterHealth {
   dns: HealthResult
   internet: HealthResult
   packetLoss: HealthResult
+  /** Whether the network answers with a login page. */
+  portal: HealthResult
   /** Null unless the latest Internet check is current and passed. */
   httpsLatencyMs: number | null
   loginRequired: boolean
+}
+
+const PORTAL: Partial<Record<CaptivePortalHealth['status'], HealthResult>> = {
+  not_detected: { tone: 'ok', text: 'ไม่พบ' },
+  login_required: { tone: 'problem', text: 'ต้องล็อกอิน' },
+  disconnected: OFFLINE,
+  unsupported: { tone: 'unknown', text: 'ไม่รองรับการตรวจ' }
+}
+
+function portalResult(
+  portal: CaptivePortalHealth | undefined,
+  active: boolean,
+  stale: boolean
+): HealthResult {
+  if (!active) return { tone: 'unknown', text: 'ไม่ได้ติดตาม' }
+  if (portal && stale) return { tone: 'unknown', text: 'ข้อมูลเก่า' }
+  return (portal && PORTAL[portal.status]) ?? { tone: 'unknown', text: 'ยังไม่ทราบ' }
 }
 
 function packetLossResult(
@@ -49,12 +76,28 @@ function packetLossResult(
 /** Applies the same freshness rules on every page that shows one adapter's checks. */
 export function adapterHealth(input: AdapterHealthInput): AdapterHealth {
   const { active, now } = input
+  // A check from before the cable or Wi-Fi dropped must not look like a current success.
+  if (active && input.linkDown)
+    return {
+      gateway: OFFLINE,
+      dns: OFFLINE,
+      internet: OFFLINE,
+      portal: OFFLINE,
+      packetLoss: { tone: 'unknown', text: 'ยังไม่ทราบ' },
+      httpsLatencyMs: null,
+      loginRequired: false
+    }
   const gatewayStale = healthIsStale(input.gateway, now, GATEWAY_MAX_AGE_MS)
   const internet = internetResult({
     health: input.internet,
     active,
     stale: healthIsStale(input.internet, now, INTERNET_MAX_AGE_MS)
   })
+  const portal = portalResult(
+    input.portal,
+    active,
+    healthIsStale(input.portal, now, PORTAL_MAX_AGE_MS)
+  )
   return {
     gateway: gatewayResult({ health: input.gateway, active, stale: gatewayStale }),
     dns: dnsResult({
@@ -66,9 +109,7 @@ export function adapterHealth(input: AdapterHealthInput): AdapterHealth {
     // Packet loss is counted from gateway checks, so it ages with them.
     packetLoss: packetLossResult(input.packetLoss, active, gatewayStale),
     httpsLatencyMs: internet.tone === 'ok' ? (input.internet?.httpsLatencyMs ?? null) : null,
-    loginRequired:
-      active &&
-      input.portal?.status === 'login_required' &&
-      !healthIsStale(input.portal, now, PORTAL_MAX_AGE_MS)
+    portal,
+    loginRequired: portal.tone === 'problem'
   }
 }

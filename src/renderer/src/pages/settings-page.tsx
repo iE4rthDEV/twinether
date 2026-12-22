@@ -3,6 +3,7 @@ import type { NetworkInterface } from '../../../shared/backend'
 import { DetailField, PairFields } from '../components/preference-fields'
 import { Button } from '../components/ui/button'
 import { Checkbox } from '../components/ui/checkbox'
+import { Disclosure } from '../components/ui/disclosure'
 import { Panel, PanelTitle } from '../components/ui/panel'
 import { Select, SelectOption } from '../components/ui/select'
 import { useWorkspace } from '../hooks/workspace-context'
@@ -83,6 +84,7 @@ function MonitoredCards({
   const primaryAdapters = workspace.primaryAdapters.toSorted((a, b) =>
     a.type === b.type ? 0 : a.type === 'wifi' ? -1 : 1
   )
+  const systemSelected = systemAdapters.filter(({ id }) => selection?.includes(id)).length
   const lockReason = !backendReady
     ? 'ตัวตรวจเครือข่ายไม่พร้อม จึงยังเปลี่ยนรายการไม่ได้'
     : !auto.available
@@ -147,10 +149,14 @@ function MonitoredCards({
         <ul className="grid gap-2">{primaryAdapters.map(card)}</ul>
       )}
       {systemAdapters.length > 0 && (
-        <>
-          <h4 className="text-ink-2">การ์ดของระบบและการ์ดเสมือน</h4>
+        // Windows can report dozens of these, and most people never need them.
+        <Disclosure
+          label={`การ์ดของระบบและการ์ดเสมือน (${systemAdapters.length})${
+            systemSelected ? ` · เลือกไว้ ${systemSelected}` : ''
+          }`}
+        >
           <ul className="grid gap-2">{systemAdapters.map(card)}</ul>
-        </>
+        </Disclosure>
       )}
     </div>
   )

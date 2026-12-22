@@ -6,8 +6,8 @@ TwinEther is a Windows 11 app for monitoring Wi-Fi and Ethernet separately and m
 
 ## Tech Stack and Structure
 
-- Electron and electron-vite, with React, TypeScript, Tailwind CSS, shadcn/ui, Radix UI, Lucide, and Motion.
-- `src/main/` contains the Electron main process, IPC, scheduling, and route control. `src/preload/` contains the bridge. `src/renderer/` contains a blank UI shell during the rebuild, with reusable logic in `src/renderer/src/hooks/` and `src/renderer/src/lib/`. The previous UI is at tag `ui-v1`. `src/shared/` contains shared types and contracts.
+- Electron and electron-vite, with React, TypeScript, Tailwind CSS, Radix UI, and Lucide.
+- `src/main/` contains the Electron main process, IPC, scheduling, and route control. `src/preload/` contains the bridge. `src/renderer/` contains the UI: pages in `src/renderer/src/pages/`, shared state in `hooks/`, and rules without React in `lib/`. The previous UI is at tag `ui-v1`. `src/shared/` contains shared types and contracts.
 - `rust/network-agent/` provides Windows network discovery and diagnostics over JSON Lines. `rust/network-probe/` contains shared probe code. `rust/metric-helper/` handles route control and recovery.
 - `rust/binding-spike/` and `rust/metric-spike/` contain experimental tools. `tests/` and `scripts/` contain automated tests, verification, and build tools. `docs/` contains designs and validation evidence.
 - Use Node.js 24 and a Windows x64 Rust toolchain. The npm scripts use the project's Rust runner.
@@ -21,6 +21,7 @@ TwinEther is a Windows 11 app for monitoring Wi-Fi and Ethernet separately and m
 | `npm run dev`                               | Start the app for development.                                     |
 | `npm run typecheck` / `npm run lint`        | Check TypeScript / ESLint.                                         |
 | `npm test`                                  | Run Node tests. Build the agent first, as described in the README. |
+| `npm run test:ui`                           | Build and test the UI in Microsoft Edge with a mocked bridge.      |
 | `npm run test:agent` / `npm run test:probe` | Test the Rust agent / shared network probe.                        |
 | `npm run test:helper`                       | Test the metric helper.                                            |
 | `npm run build:unpack`                      | Build the Windows x64 unpacked package with the agent and helper.  |

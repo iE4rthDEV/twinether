@@ -69,6 +69,7 @@ export function HomePage({
     const local = adapter && workspace.localHealth[adapter.id]
     const health = adapterHealth({
       active,
+      linkDown: adapter?.status === 'disconnected' || adapter?.status === 'disabled',
       now: monitor.now,
       gateway: local?.gateway,
       dns: local?.dns,

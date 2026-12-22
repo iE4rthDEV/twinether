@@ -18,7 +18,11 @@ export function TrafficChart({
   color: string
 }): JSX.Element {
   return (
-    <div role="img" aria-label={label} className="h-28 border-y border-line">
+    <div
+      role="img"
+      aria-label={label}
+      className="h-28 border-y border-line forced-colors:[&_path]:stroke-[CanvasText]"
+    >
       {/* Recharts gives its SVG a second, unnamed img role. */}
       <div aria-hidden className="h-full">
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>

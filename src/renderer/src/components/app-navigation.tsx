@@ -104,7 +104,7 @@ export function AppNavigation({
       aria-current={section === id ? 'page' : undefined}
       className={cn(
         section === id &&
-          'bg-surface font-semibold before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-link'
+          'bg-surface font-semibold before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-link forced-colors:before:bg-[Highlight]'
       )}
       aria-disabled={locked || undefined}
       aria-describedby={locked ? lockId : undefined}

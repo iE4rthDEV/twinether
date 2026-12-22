@@ -158,13 +158,15 @@ function AdapterDiagnostics({
   const local = workspace.localHealth[adapter.id]
   const internet = workspace.internetHealth[adapter.id]
   const loss = local?.packetLoss
+  const portal = workspace.captivePortal[adapter.id]
   const health = adapterHealth({
     active,
+    linkDown: adapter.status === 'disconnected' || adapter.status === 'disabled',
     now: monitor.now,
     gateway: local?.gateway,
     dns: local?.dns,
     internet,
-    portal: workspace.captivePortal[adapter.id],
+    portal,
     packetLoss: loss
   })
   const details = [
@@ -252,6 +254,16 @@ function AdapterDiagnostics({
           latency={milliseconds(health.httpsLatencyMs)}
           checkedAt={internet?.checkedAt}
           description={`เชื่อมต่อ HTTPS${internet?.endpoint ? ` ไปที่ ${internet.endpoint}` : ''} ผ่านการ์ดนี้ ผลเป็นของปลายทางนี้เท่านั้น`}
+        />
+        <CheckRow
+          label="หน้าล็อกอิน"
+          result={health.portal}
+          checkedAt={portal?.checkedAt}
+          description={
+            health.portal.tone !== 'unknown' && portal?.httpStatus != null
+              ? `ปลายทางตรวจตอบ HTTP ${portal.httpStatus}`
+              : 'ตรวจว่าเครือข่ายส่งหน้าล็อกอินมาแทนเว็บหรือไม่ TwinEther ไม่ล็อกอินให้'
+          }
         />
         <CheckRow
           label="Packet loss ถึง Gateway"

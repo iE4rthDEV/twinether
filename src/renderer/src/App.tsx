@@ -8,6 +8,8 @@ import { WorkspaceProvider } from './components/workspace-provider'
 import { useBackend } from './hooks/use-backend'
 import { SECTIONS, type Section } from './lib/sections'
 import { saveTheme, type Theme } from './lib/theme'
+import { readUiPreferences } from './lib/ui-preferences'
+import { HomePage } from './pages/home-page'
 
 function initialSection(): Section {
   // The main process opens ?view=portal from a Portal DNS notification.
@@ -22,6 +24,7 @@ function App(): JSX.Element {
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
   )
   const [themeSaved, setThemeSaved] = useState(true)
+  const [{ preferences }] = useState(readUiPreferences)
   const backendReady = backend.status === 'ready'
 
   const focusHeading = useCallback(() => {
@@ -89,7 +92,16 @@ function App(): JSX.Element {
                 <p role="alert">เริ่มตัวตรวจเครือข่ายใหม่ไม่สำเร็จ ลองอีกครั้ง</p>
               )}
               {!themeSaved && <p role="status">บันทึกธีมไม่สำเร็จ ค่าอาจไม่อยู่หลังปิดแอป</p>}
-              <TemporarySection section={section} />
+              {section === 'home' ? (
+                <HomePage
+                  backend={backend}
+                  onRestart={() => void restart()}
+                  onNavigate={navigate}
+                  preferences={preferences}
+                />
+              ) : (
+                <TemporarySection section={section} />
+              )}
             </div>
           </main>
         </WorkspaceProvider>

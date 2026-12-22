@@ -23,6 +23,14 @@ export function installMockBridge(overrides = {}) {
     backendStatus: 'ready',
     selection: ids,
     offline: [],
+    rates: { lan: [4, 1], wifi: [4, 1] },
+    pauseTraffic: false,
+    /** Per-adapter changes to the normal probe answers, for example { wifi: { status: 'timeout' } }. */
+    gateway: {},
+    internet: {},
+    captivePortal: {},
+    // undefined means "checked just now"; null means the answer has no timestamp.
+    healthCheckedAt: undefined,
     session: null,
     elapsed: 0,
     auto: {
@@ -82,6 +90,8 @@ export function installMockBridge(overrides = {}) {
 
   const now = () => Date.now()
   const isOffline = (id) => fixture.offline.includes(id)
+  const healthTime = () =>
+    fixture.healthCheckedAt === null ? undefined : (fixture.healthCheckedAt ?? now())
   const command = (apply) => () => {
     if (fixture.commandResult === 'OK') apply()
     return fixture.commandResult
@@ -91,7 +101,7 @@ export function installMockBridge(overrides = {}) {
     scope: 'per_interface',
     endpoint: 'fixture',
     routeEpoch: 1,
-    samples: [{ interfaceId, reason: 'fixture', checkedAt: now(), ...sample }]
+    samples: [{ interfaceId, reason: 'fixture', checkedAt: healthTime(), ...sample }]
   })
 
   let trafficTimer
@@ -123,6 +133,7 @@ export function installMockBridge(overrides = {}) {
       fixture.session = sessionId
       fixture.elapsed = 0
       trafficTimer = setInterval(() => {
+        if (fixture.pauseTraffic) return
         fixture.elapsed += 1000
         emit('traffic', {
           sessionId,
@@ -130,8 +141,8 @@ export function installMockBridge(overrides = {}) {
           samples: ids.map((interfaceId) => ({
             interfaceId,
             state: isOffline(interfaceId) ? 'offline' : 'live',
-            downloadMbps: isOffline(interfaceId) ? null : 4,
-            uploadMbps: isOffline(interfaceId) ? null : 1
+            downloadMbps: isOffline(interfaceId) ? null : fixture.rates[interfaceId][0],
+            uploadMbps: isOffline(interfaceId) ? null : fixture.rates[interfaceId][1]
           }))
         })
       }, 1000)
@@ -146,8 +157,9 @@ export function installMockBridge(overrides = {}) {
       gateway: '192.0.2.1',
       status: isOffline(interfaceId) ? 'disconnected' : 'reachable',
       latencyMs: 1,
-      checkedAt: now(),
-      errorCode: null
+      checkedAt: healthTime(),
+      errorCode: null,
+      ...fixture.gateway[interfaceId]
     }),
     getDnsHealth: (interfaceId) => ({
       interfaceId,
@@ -156,17 +168,22 @@ export function installMockBridge(overrides = {}) {
       probeName: 'example.com',
       status: isOffline(interfaceId) ? 'disconnected' : 'reachable',
       latencyMs: 1,
-      checkedAt: now(),
+      checkedAt: healthTime(),
       responseCode: 0
     }),
     getInternetHealth: (_sessionId, id) =>
       probe(id, {
         status: isOffline(id) ? 'disconnected' : 'ok',
         classification: isOffline(id) ? 'local_error' : 'success',
-        httpsLatencyMs: 20
+        httpsLatencyMs: 20,
+        ...fixture.internet[id]
       }),
     getCaptivePortal: (_sessionId, id) =>
-      probe(id, { status: isOffline(id) ? 'disconnected' : 'not_detected', httpStatus: 200 }),
+      probe(id, {
+        status: isOffline(id) ? 'disconnected' : 'not_detected',
+        httpStatus: 200,
+        ...fixture.captivePortal[id]
+      }),
     getRouteStatus: () => fixture.route,
     getAutoFailoverStatus: () => fixture.auto,
     getPortalDnsStatus: () => ({

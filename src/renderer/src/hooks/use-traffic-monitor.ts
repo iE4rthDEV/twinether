@@ -114,7 +114,7 @@ export function useTrafficMonitor(): MonitorState {
     } catch (error) {
       setError(
         String(error).includes('RECOVERY_REQUIRED')
-          ? 'ยังหยุดติดตามไม่ได้ เพราะ Auto คืนค่าไม่ครบ กรุณาไปกู้ค่าเดิมในหน้าเส้นทาง'
+          ? 'ยังหยุดติดตามไม่ได้ เพราะ Auto คืนค่าไม่ครบ กรุณาไปกู้ค่าเดิมในหน้าสลับเส้นทาง'
           : 'หยุดติดตามไม่สำเร็จ ลองอีกครั้ง'
       )
     } finally {

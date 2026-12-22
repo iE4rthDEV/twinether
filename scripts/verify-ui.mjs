@@ -60,7 +60,7 @@ const app = await serve(appRoot)
 const harness = await serve(harnessRoot)
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
 
-async function open(url, { overrides, theme } = {}) {
+async function open(url, { overrides, theme, preferences, hold } = {}) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 680 },
     reducedMotion: 'reduce'
@@ -72,6 +72,12 @@ async function open(url, { overrides, theme } = {}) {
   await page.addInitScript(installMockBridge, overrides)
   if (theme)
     await page.addInitScript((value) => localStorage.setItem('twinether.theme', value), theme)
+  if (preferences)
+    await page.addInitScript(
+      (value) => localStorage.setItem('twinether.ui-preferences.v1', JSON.stringify(value)),
+      { completed: true, detail: 'summary', wifiId: 'wifi', ethernetId: 'lan', ...preferences }
+    )
+  if (hold) await page.addInitScript((name) => window.fixture.hold(name), hold)
   await page.clock.install()
   await page.goto(url)
   return { page, errors, context }
@@ -79,6 +85,10 @@ async function open(url, { overrides, theme } = {}) {
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const heading = (page, name) => page.getByRole('heading', { level: 1, name, exact: true })
+const pane = (page) => page.getByRole('complementary', { name: 'แถบเมนู' })
+/** Matches "Wi-Fi" and also "Wi-Fi (adapter name)". */
+const lane = (page, title) => page.getByRole('region', { name: new RegExp(`^${title}\\b`) })
+const summaryTitle = (page, text) => page.locator('[data-summary]').getByText(text, { exact: true })
 const count = (page, name) => page.evaluate((method) => window.fixture.count(method), name)
 
 async function startMonitoring(page) {
@@ -127,10 +137,16 @@ const checks = {
     })
     await page.clock.runFor(2000)
     const session = await page.evaluate(() => window.fixture.session)
-    const graphPoints = async () =>
-      Number((await page.getByText(/^ข้อมูลกราฟ/).innerText()).match(/\d+/)[0])
-    const pointsBefore = await graphPoints()
-    assert.ok(pointsBefore >= 5)
+    // Four seconds of history draw a line about four sixtieths of the chart wide.
+    const historyShare = () =>
+      lane(page, 'Wi-Fi')
+        .getByRole('img')
+        .evaluate(
+          (chart) =>
+            chart.querySelector('path[stroke]').getBoundingClientRect().width / chart.clientWidth
+        )
+    const historyBefore = await historyShare()
+    assert.ok(historyBefore > 0.05 && historyBefore < 0.2, `history is ${historyBefore}`)
     await button(page, 'ประวัติ').click()
     const eventRows = page.getByRole('list', { name: 'เหตุการณ์' }).getByRole('listitem')
     await eventRows.first().waitFor()
@@ -144,7 +160,7 @@ const checks = {
     await button(page, 'ประวัติ').click()
     assert.deepEqual(await eventRows.allTextContents(), eventsBefore)
     await button(page, 'หน้าหลัก').click()
-    assert.ok((await graphPoints()) >= pointsBefore)
+    assert.ok((await historyShare()) >= historyBefore)
     assert.equal(await page.evaluate(() => window.fixture.session), session)
     assert.equal(await count(page, 'startMonitoring'), 1)
     assert.equal(await count(page, 'stopMonitoring'), 0)
@@ -185,13 +201,14 @@ const checks = {
       window.fixture.fail.add('restartBackend')
       window.fixture.setBackendStatus('unavailable')
     })
-    await button(page, 'ลองเริ่มใหม่').click()
+    const restart = pane(page).getByRole('button', { name: 'ลองเริ่มใหม่' })
+    await restart.click()
     await page.getByText('เริ่มตัวตรวจเครือข่ายใหม่ไม่สำเร็จ ลองอีกครั้ง').waitFor()
-    await page.getByText('กำลังติดตาม 2 การ์ด').waitFor()
+    await button(page, 'หยุดติดตาม').waitFor()
     await page.evaluate(() => window.fixture.fail.clear())
-    await button(page, 'ลองเริ่มใหม่').click()
+    await restart.click()
     await page.getByText('ตัวตรวจเครือข่าย: พร้อม').waitFor()
-    await page.getByText('ยังไม่ได้ติดตาม').waitFor()
+    await summaryTitle(page, 'ยังไม่ได้เริ่มติดตาม').waitFor()
     await page.waitForFunction(() => document.activeElement?.tagName === 'H1')
     await startMonitoring(page)
     assert.deepEqual(errors, [])
@@ -212,10 +229,9 @@ const checks = {
 
   async 'the pane is 240px with labels, and 48px with names and tooltips below 1008px'() {
     const { page, errors, context } = await open(app.url)
-    const pane = page.getByRole('complementary', { name: 'แถบเมนู' })
     await page.setViewportSize({ width: 1008, height: 680 })
     await page.waitForFunction(() => document.querySelector('aside').offsetWidth === 240)
-    for (const name of SECTIONS) await pane.getByText(name, { exact: true }).waitFor()
+    for (const name of SECTIONS) await pane(page).getByText(name, { exact: true }).waitFor()
     // Resizing must not drop keyboard focus.
     await button(page, 'ตั้งค่า').focus()
     await page.setViewportSize({ width: 1007, height: 680 })
@@ -226,10 +242,10 @@ const checks = {
     )
     await page.evaluate(() => window.fixture.setBackendStatus('unavailable'))
     await page.getByRole('switch', { name: 'โหมดมืด' }).waitFor()
-    await pane.getByRole('status').getByText('ตัวตรวจเครือข่าย: ไม่พร้อม').waitFor()
+    await pane(page).getByRole('status').getByText('ตัวตรวจเครือข่าย: ไม่พร้อม').waitFor()
     for (const name of [...SECTIONS, 'ลองเริ่มใหม่']) {
-      assert.equal(await pane.getByText(name, { exact: true }).count(), 0)
-      await button(page, name).focus()
+      assert.equal(await pane(page).getByText(name, { exact: true }).count(), 0)
+      await pane(page).getByRole('button', { name, exact: true }).focus()
       await page.getByRole('tooltip', { name, exact: true }).waitFor()
     }
     assert.deepEqual(errors, [])
@@ -262,6 +278,280 @@ const checks = {
     await darkMode.focus()
     await page.keyboard.press('Space')
     assert.notEqual(await darkMode.getAttribute('aria-checked'), before)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'home: the summary and both lanes fit at 1280x680, in both detail levels'() {
+    const rowHeights = {}
+    for (const detail of ['summary', 'detailed']) {
+      const { page, errors, context } = await open(app.url, { preferences: { detail } })
+      await startMonitoring(page)
+      await page.clock.runFor(3000)
+      await summaryTitle(page, 'ตรวจ Internet ผ่าน Wi-Fi สำเร็จ').waitFor()
+      const [wifi, ethernet] = [lane(page, 'Wi-Fi'), lane(page, 'Ethernet')]
+      const boxes = [await wifi.boundingBox(), await ethernet.boundingBox()]
+      assert.ok(boxes[0].y < boxes[1].y, 'Wi-Fi is above Ethernet')
+      assert.ok(boxes[1].y + boxes[1].height <= 680, `${detail}: Ethernet ends below the fold`)
+      assert.equal(await page.evaluate(() => window.scrollY), 0)
+      rowHeights[detail] = boxes.map((box) => box.height)
+      assert.equal(await wifi.locator('[data-detail]').count(), detail === 'detailed' ? 2 : 0)
+      if (detail === 'detailed') {
+        assert.equal(await wifi.locator('[data-detail=latency]').innerText(), '20 ms')
+        // The longest result text must not wrap and push the second lane down.
+        await page.evaluate(() => {
+          window.fixture.internet.wifi = { status: 'timeout', classification: 'local_error' }
+        })
+        await page.clock.runFor(16_000)
+        await wifi.getByText('ตรวจจากเครื่องนี้ไม่ได้').waitFor()
+        assert.equal((await wifi.boundingBox()).height, boxes[0].height)
+        const { violations } = await new AxeBuilder({ page }).analyze()
+        assert.deepEqual(
+          violations.map((item) => item.id),
+          []
+        )
+      }
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
+    assert.deepEqual(rowHeights.detailed, rowHeights.summary, 'details must not move the lanes')
+  },
+
+  async 'home: 5 and 500 Mbps are drawn on one scale'() {
+    const { page, errors, context } = await open(app.url, {
+      overrides: { rates: { wifi: [500, 0], lan: [5, 0] } }
+    })
+    await startMonitoring(page)
+    await page.clock.runFor(5000)
+    await page.getByText('สเกลสูงสุด 500 Mbps ทั้งสองเส้น').waitFor()
+    // Height of the download line above the bottom of its own chart, from 0 to 1.
+    const level = (title) =>
+      lane(page, title)
+        .getByRole('img')
+        .evaluate((chart) => {
+          const area = chart.getBoundingClientRect()
+          const line = chart.querySelector('path[stroke]').getBoundingClientRect()
+          return (area.bottom - (line.top + line.bottom) / 2) / area.height
+        })
+    const [fast, slow] = [await level('Wi-Fi'), await level('Ethernet')]
+    assert.ok(fast > 0.93, `500 Mbps is at ${fast}`)
+    assert.ok(slow > 0 && slow < 0.07, `5 Mbps is at ${slow}`)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'home: only the lane Windows really uses is emphasized'() {
+    const { page, errors, context } = await open(app.url)
+    await startMonitoring(page)
+    const thickness = async () =>
+      Promise.all(
+        ['Wi-Fi', 'Ethernet'].map(async (title) =>
+          Math.round((await lane(page, title).locator('[data-lane-line]').boundingBox()).height)
+        )
+      )
+    const setRoute = async (route, auto = {}) => {
+      await page.evaluate(
+        ([nextRoute, nextAuto]) => {
+          Object.assign(window.fixture.route, nextRoute)
+          Object.assign(window.fixture.auto, nextAuto)
+        },
+        [route, auto]
+      )
+      await page.clock.runFor(16_000)
+    }
+    const used = page.getByText('Windows ใช้อยู่', { exact: true })
+    await lane(page, 'Wi-Fi').getByText('Windows ใช้อยู่', { exact: true }).waitFor()
+    assert.deepEqual(await thickness(), [6, 1])
+    assert.equal(await page.getByText('สำรอง', { exact: true }).count(), 0)
+
+    await setRoute({ winnerId: 'lan' })
+    await lane(page, 'Ethernet').getByText('Windows ใช้อยู่', { exact: true }).waitFor()
+    assert.equal(await used.count(), 1)
+    assert.deepEqual(await thickness(), [1, 6])
+
+    await setRoute({ winnerId: 'vpn' })
+    await summaryTitle(page, 'Windows ใช้ การ์ดอื่น ซึ่งอยู่นอกคู่ที่แสดง').waitFor()
+    assert.equal(await used.count(), 0)
+    assert.deepEqual(await thickness(), [1, 1])
+
+    await setRoute({ available: false, winnerId: null })
+    await summaryTitle(page, 'ยังไม่ทราบว่า Windows ใช้เส้นไหน').waitFor()
+    assert.equal(await page.getByText('ยังไม่ทราบเส้นที่ใช้', { exact: true }).count(), 2)
+    assert.deepEqual(await thickness(), [1, 1])
+
+    await setRoute(
+      { available: true, winnerId: 'wifi', autoPending: { present: true, valid: true } },
+      { phase: 'preferred', preferredId: 'wifi', backupId: 'lan', targetId: 'wifi' }
+    )
+    await lane(page, 'Ethernet').getByText('สำรอง', { exact: true }).waitFor()
+    assert.equal(await page.getByText('สำรอง', { exact: true }).count(), 1)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'home: a failed check is separate from an unknown one, and only suggests a switch'() {
+    const { page, errors, context } = await open(app.url)
+    await startMonitoring(page)
+    const internet = lane(page, 'Wi-Fi').locator('[data-health=Internet] dd')
+    const setInternet = async (sample) => {
+      await page.evaluate((value) => {
+        window.fixture.internet.wifi = value
+      }, sample)
+      await page.clock.runFor(16_000)
+    }
+    await setInternet({ status: 'probe_failed', classification: 'local_error' })
+    await internet.getByText('ตรวจจากเครื่องนี้ไม่ได้').waitFor()
+    assert.equal(await internet.getAttribute('data-tone'), 'unknown')
+    await summaryTitle(page, 'กำลังรอผลตรวจของ Wi-Fi').waitFor()
+
+    await setInternet({ status: 'timeout', classification: 'network_failure' })
+    await internet.getByText('หมดเวลา').waitFor()
+    assert.equal(await internet.getAttribute('data-tone'), 'problem')
+    await summaryTitle(
+      page,
+      'ตรวจ Internet ผ่าน Wi-Fi ไม่สำเร็จ แต่ Ethernet ยังตรวจผ่าน'
+    ).waitFor()
+    await button(page, 'ดูเส้นทาง').click()
+    await heading(page, 'สลับเส้นทาง').waitFor()
+    await button(page, 'หน้าหลัก').click()
+
+    await setInternet(undefined)
+    await page.evaluate(() => {
+      window.fixture.captivePortal.wifi = { status: 'login_required', httpStatus: 302 }
+    })
+    await page.clock.runFor(31_000)
+    await summaryTitle(page, 'Wi-Fi นี้ต้องล็อกอิน').waitFor()
+    await button(page, 'ตรวจ Wi-Fi').click()
+    await heading(page, 'Wi-Fi ที่ต้องล็อกอิน').waitFor()
+    // The mock has no route command, so any attempt to switch would also be a page error.
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'home: old traffic and old or undated health are not shown as current'() {
+    const { page, errors, context } = await open(app.url, { preferences: { detail: 'detailed' } })
+    await startMonitoring(page)
+    await page.clock.runFor(3000)
+    const wifi = lane(page, 'Wi-Fi')
+    await wifi.getByRole('img').waitFor()
+    // Rewinding the wall clock must not hide that traffic stopped.
+    const wall = await page.evaluate(() => Date.now())
+    await page.evaluate(() => {
+      window.fixture.pauseTraffic = true
+    })
+    await page.clock.setSystemTime(wall - 3_600_000)
+    await page.clock.runFor(7000)
+    await wifi.getByText('ข้อมูลเก่า รอข้อมูลใหม่').waitFor()
+    assert.equal(await wifi.getByRole('img').count(), 0)
+    assert.equal((await wifi.getByText('—', { exact: true }).count()) >= 2, true)
+    await page.clock.setSystemTime(wall + 7000)
+    await page.evaluate(() => {
+      window.fixture.pauseTraffic = false
+    })
+    await page.clock.runFor(1500)
+    await wifi.getByRole('img').waitFor()
+
+    for (const checkedAt of ['frozen', null]) {
+      await page.evaluate((value) => {
+        window.fixture.healthCheckedAt = value === 'frozen' ? Date.now() : value
+      }, checkedAt)
+      await page.clock.runFor(70_000)
+      for (const name of ['Gateway', 'DNS', 'Internet']) {
+        const result = wifi.locator(`[data-health=${name}] dd`)
+        assert.equal(await result.getAttribute('data-tone'), 'unknown', `${name} ${checkedAt}`)
+      }
+      await wifi.locator('[data-health=Internet]').getByText('ข้อมูลเก่า').waitFor()
+      assert.equal(await wifi.locator('[data-detail=packet-loss]').innerText(), 'ข้อมูลเก่า')
+      await summaryTitle(page, 'กำลังรอผลตรวจของ Wi-Fi').waitFor()
+    }
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'home: packet loss warms up, counts failures, and resets after a reconnect'() {
+    const { page, errors, context } = await open(app.url, { preferences: { detail: 'detailed' } })
+    await startMonitoring(page)
+    await page.clock.runFor(3000)
+    const loss = (title) => lane(page, title).locator('[data-detail=packet-loss]')
+    assert.equal(await loss('Ethernet').innerText(), 'ยังไม่ทราบ')
+    await page.clock.runFor(52_000)
+    await loss('Ethernet').getByText('0%', { exact: true }).waitFor()
+    await loss('Wi-Fi').getByText('0%', { exact: true }).waitFor()
+
+    // Traffic notices a short unplug before the slower adapter list does.
+    await page.evaluate(() => {
+      window.fixture.offline = ['lan']
+    })
+    await page.clock.runFor(1500)
+    await lane(page, 'Ethernet').getByText('ไม่ได้เชื่อมต่อ', { exact: true }).first().waitFor()
+    await loss('Ethernet').getByText('ยังไม่ทราบ', { exact: true }).waitFor()
+    assert.equal(await loss('Wi-Fi').innerText(), '0%')
+    await page.evaluate(() => {
+      window.fixture.offline = []
+    })
+    await page.clock.runFor(1500)
+    assert.equal(await loss('Ethernet').innerText(), 'ยังไม่ทราบ')
+    await page.clock.runFor(55_000)
+    await loss('Ethernet').getByText('0%', { exact: true }).waitFor()
+
+    await page.evaluate(() => {
+      window.fixture.gateway.lan = { status: 'no_reply' }
+    })
+    await page.clock.runFor(11_000)
+    await lane(page, 'Ethernet').getByText('ไม่ตอบ ping').waitFor()
+    assert.match(await loss('Ethernet').innerText(), /^[1-9][\d.]*%$/)
+    assert.equal(await loss('Wi-Fi').innerText(), '0%')
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'home: losing the Agent leaves no lane connected or passing'() {
+    const { page, errors, context } = await open(app.url)
+    await startMonitoring(page)
+    await page.clock.runFor(3000)
+    await page.evaluate(() => window.fixture.setBackendStatus('unavailable'))
+    await summaryTitle(page, 'ตัวตรวจเครือข่ายไม่พร้อม').waitFor()
+    for (const title of ['Wi-Fi', 'Ethernet']) {
+      await lane(page, title).getByText('ไม่ทราบสถานะ').waitFor()
+      assert.equal(await lane(page, title).locator('[data-tone=ok]').count(), 0)
+      assert.equal(await lane(page, title).getByRole('img').count(), 0)
+    }
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'home: "nothing selected" appears only when that is known'() {
+    const text = 'ยังไม่มีการ์ดที่เลือกติดตาม'
+    const empty = await open(app.url, { overrides: { selection: [] } })
+    await empty.page.getByText(text).waitFor()
+    await button(empty.page, 'ไปเลือกในตั้งค่า').click()
+    await heading(empty.page, 'ตั้งค่า').waitFor()
+    await empty.context.close()
+
+    const lost = await open(app.url, { overrides: { backendStatus: 'unavailable' } })
+    await summaryTitle(lost.page, 'ตัวตรวจเครือข่ายไม่พร้อม').waitFor()
+    assert.equal(await lost.page.getByText(text).count(), 0)
+    assert.equal(await lost.page.getByText(/การ์ดอื่น|สเกลสูงสุด/).count(), 0)
+    assert.equal(await lost.page.getByText('อ่านข้อมูลการ์ดไม่ได้').count(), 2)
+    assert.equal(await button(lost.page, 'เลือกการ์ด Wi-Fi').count(), 0)
+    await lost.context.close()
+
+    const loading = await open(app.url, { hold: 'getNetworkInterfaces' })
+    await loading.page.getByText('กำลังอ่านข้อมูลการ์ด').first().waitFor()
+    assert.equal(await loading.page.getByText(text).count(), 0)
+    await loading.context.close()
+  },
+
+  async 'home: a missing lane stays in place and links to settings without starting anything'() {
+    const { page, errors, context } = await open(app.url, {
+      preferences: { wifiId: null, ethernetId: 'removed' }
+    })
+    await lane(page, 'Wi-Fi').getByText('ยังไม่ได้เลือกการ์ด').waitFor()
+    await lane(page, 'Ethernet').getByText('ไม่พบการ์ดที่เลือก').waitFor()
+    await button(page, 'เลือกการ์ด Wi-Fi').click()
+    await heading(page, 'ตั้งค่า').waitFor()
+    assert.equal(await count(page, 'startMonitoring'), 0)
+    assert.equal(await count(page, 'saveSelection'), 0)
     assert.deepEqual(errors, [])
     await context.close()
   },

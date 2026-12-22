@@ -60,7 +60,7 @@ const app = await serve(appRoot)
 const harness = await serve(harnessRoot)
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
 
-async function open(url, { overrides, theme, preferences, hold } = {}) {
+async function open(url, { overrides, theme, preferences, hold, fail } = {}) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 680 },
     reducedMotion: 'reduce'
@@ -78,6 +78,7 @@ async function open(url, { overrides, theme, preferences, hold } = {}) {
       { completed: true, detail: 'summary', wifiId: 'wifi', ethernetId: 'lan', ...preferences }
     )
   if (hold) await page.addInitScript((name) => window.fixture.hold(name), hold)
+  if (fail) await page.addInitScript((name) => window.fixture.fail.add(name), fail)
   await page.clock.install()
   await page.goto(url)
   return { page, errors, context }
@@ -95,6 +96,75 @@ async function startMonitoring(page) {
   await button(page, 'เริ่มติดตาม').click()
   await button(page, 'หยุดติดตาม').waitFor()
 }
+
+async function openRouting(overrides) {
+  const opened = await open(app.url, { overrides })
+  await button(opened.page, 'สลับเส้นทาง').click()
+  await heading(opened.page, 'สลับเส้นทาง').waitFor()
+  await opened.page.getByRole('radio').first().waitFor()
+  return opened
+}
+const choice = (page, id) => page.locator(`[data-route-choice=${id}]`)
+const autoPanel = (page) => page.getByRole('region', { name: 'สลับอัตโนมัติ (Auto Failover)' })
+const focused = (page, text) =>
+  page.waitForFunction((value) => document.activeElement?.textContent === value, text)
+
+async function switchToEthernet(page) {
+  await page.getByRole('radio', { name: 'ใช้ Ethernet' }).check()
+  await button(page, 'ตรวจสอบก่อนสลับ').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
+}
+
+async function choosePair(page) {
+  const panel = autoPanel(page)
+  await panel.getByRole('button', { name: 'ดูรายละเอียด' }).click()
+  for (const [label, option] of [
+    ['เส้นหลักที่ต้องการ', 'Wi-Fi'],
+    ['เส้นสำรอง', 'Ethernet']
+  ]) {
+    await panel.getByRole('combobox', { name: label }).click()
+    await page.getByRole('option', { name: option }).click()
+  }
+}
+
+async function assertAccessible(page, label) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze()
+  assert.deepEqual(
+    violations.map((item) => item.id),
+    [],
+    label
+  )
+}
+
+const routeWith = (overrides) => ({
+  available: true,
+  winnerId: 'wifi',
+  interfaces: ['lan', 'wifi'].map((id, index) => ({
+    id,
+    index,
+    metric: 10,
+    automatic: false,
+    routeMetric: 10,
+    effective: 20
+  })),
+  pending: { present: false },
+  autoPending: { present: false },
+  lastResult: null,
+  ...overrides
+})
+const autoWith = (overrides) => ({
+  phase: 'off',
+  reason: '',
+  preferredId: null,
+  backupId: null,
+  targetId: null,
+  winnerId: 'wifi',
+  cooldownRemainingMs: 0,
+  events: [],
+  ...overrides
+})
 
 async function openHarness(overrides) {
   const opened = await open(`${harness.url}portal-harness.html`, { overrides })
@@ -423,7 +493,7 @@ const checks = {
     await summaryTitle(page, 'Wi-Fi นี้ต้องล็อกอิน').waitFor()
     await button(page, 'ตรวจ Wi-Fi').click()
     await heading(page, 'Wi-Fi ที่ต้องล็อกอิน').waitFor()
-    // The mock has no route command, so any attempt to switch would also be a page error.
+    assert.equal(await count(page, 'setPrimaryRoute'), 0)
     assert.deepEqual(errors, [])
     await context.close()
   },
@@ -580,14 +650,409 @@ const checks = {
     await setRoute({ present: false }, saved, 'recovery')
     for (const name of SECTIONS) {
       await button(page, name).click()
-      await notice.waitFor()
-      const links = await notice.getByRole('button').allTextContents()
-      assert.deepEqual(links, name === 'สลับเส้นทาง' ? [] : ['ไปกู้ค่าเดิม'])
+      const restore = button(page, 'กู้ค่าเดิมของสลับอัตโนมัติ')
+      await (name === 'สลับเส้นทาง' ? restore : notice).waitFor()
+      // The link and the command never appear together.
+      assert.equal(await notice.count(), name === 'สลับเส้นทาง' ? 0 : 1)
+      assert.equal(await restore.count(), name === 'สลับเส้นทาง' ? 1 : 0)
     }
     await notice.getByRole('button', { name: 'ไปกู้ค่าเดิม' }).click()
     await heading(page, 'สลับเส้นทาง').waitFor()
+    await button(page, 'หน้าหลัก').click()
     await setRoute({ present: true, valid: false }, { present: false }, 'off')
     await notice.getByText(/จะไม่เดาค่าที่ต้องคืน/).waitFor()
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'routing: cancel, switch, then restore from the only restore button'() {
+    const { page, errors, context } = await openRouting()
+    const review = button(page, 'ตรวจสอบก่อนสลับ')
+    const dialog = page.getByRole('alertdialog')
+    await choice(page, 'wifi').getByText('Windows ใช้อยู่').waitFor()
+    assert.equal(await review.isDisabled(), true)
+    assert.equal(await page.getByRole('radio', { name: 'ใช้ Wi-Fi' }).isDisabled(), true)
+    await page.getByRole('radio', { name: 'ใช้ Ethernet' }).check()
+    await review.click()
+    await dialog.waitFor()
+    const text = await dialog.innerText()
+    for (const effect of [
+      /ตอนนี้: Wi-Fi/,
+      /Metric/,
+      /UAC/,
+      /Connection ที่เปิดอยู่แล้ว/,
+      /คืนค่าเดิมให้อัตโนมัติ/
+    ])
+      assert.match(text, effect)
+    await focused(page, 'สลับไปใช้ Ethernet')
+    await assertAccessible(page, 'route confirmation')
+    await dialog.getByRole('button', { name: 'ยกเลิก' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    await focused(page, 'ตรวจสอบก่อนสลับ')
+    await review.click()
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(await count(page, 'setPrimaryRoute'), 0, 'cancelling changes nothing')
+
+    await review.click()
+    await dialog.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
+    await choice(page, 'lan').getByText('Windows ใช้อยู่').waitFor()
+    await focused(page, 'สลับด้วยตัวเอง')
+    assert.deepEqual(
+      await page.evaluate(
+        () => window.fixture.calls.find((c) => c.name === 'setPrimaryRoute').args
+      ),
+      ['lan']
+    )
+    await page.getByText(/^ตั้งเป็นเส้นหลักแล้ว/).waitFor()
+    const status = page.getByRole('region', { name: 'สถานะตอนนี้' })
+    assert.match(
+      await status.innerText(),
+      /ใช้ตอนนี้\s+Ethernet[\s\S]*TwinEther\s+Ethernet[\s\S]*ตรงกัน/
+    )
+    // Restorable values are normal after a switch, so this is not an alarm.
+    const restore = page.getByRole('region', { name: 'คืนค่าเดิมได้' })
+    await restore.getByText(/ขอสิทธิ์ Administrator \(UAC\)/).waitFor()
+    await page.getByText('คืนค่าเดิมก่อน จึงสลับเส้นใหม่ได้', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('radio', { name: 'ใช้ Wi-Fi' }).isDisabled(), true)
+    await assertAccessible(page, 'after a switch')
+
+    await button(page, 'หน้าหลัก').click()
+    await page.getByText(/คืนค่าเส้นทางเดิมได้ในหน้าสลับเส้นทาง/).waitFor()
+    assert.equal(await button(page, 'คืนค่าเดิม').count(), 0)
+    await button(page, 'สลับเส้นทาง').click()
+    await button(page, 'คืนค่าเดิม').click()
+    await choice(page, 'wifi').getByText('Windows ใช้อยู่').waitFor()
+    await restore.waitFor({ state: 'detached' })
+    assert.equal(await count(page, 'restoreRoute'), 1)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'routing: a refused, failed or unreadable switch is never shown as success'() {
+    const unreadable = {
+      available: false,
+      reason: 'STATUS_FAILED',
+      winnerId: null,
+      interfaces: [],
+      pending: { present: false },
+      lastResult: null
+    }
+    for (const [routeCode, message, routeReadback] of [
+      ['UAC_CANCELLED', /ยกเลิกการขอสิทธิ์ Administrator แล้ว/],
+      ['UAC_TIMEOUT', /ไม่ได้ตอบหน้าต่าง UAC/],
+      ['VERIFY_FAILED', /ระบบคืนค่าเดิมให้แล้ว/],
+      ['READBACK_FAILED', /ยังตรวจยืนยันสถานะจาก Windows ไม่ได้/, unreadable],
+      ['READBACK_FAILED', /ยังตรวจยืนยันสถานะจาก Windows ไม่ได้/, null]
+    ]) {
+      const { page, errors, context } = await openRouting({ routeCode, routeReadback })
+      await switchToEthernet(page)
+      await page.getByText(message).waitFor()
+      assert.equal(await page.getByText(/^ตั้งเป็นเส้นหลักแล้ว/).count(), 0)
+      const current = page.locator('[data-route-current]')
+      if (routeReadback === undefined) {
+        assert.equal(await choice(page, 'wifi').locator('[data-route-current]').count(), 1)
+        assert.equal(await current.count(), 1)
+      } else {
+        assert.equal(await current.count(), 0, 'the old winner is not kept')
+        assert.match(
+          await page.getByRole('region', { name: 'สถานะตอนนี้' }).innerText(),
+          /ใช้ตอนนี้\s+ยังไม่ทราบ/
+        )
+      }
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
+  },
+
+  async 'routing: old polls cannot replace a newer read or a command result'() {
+    const { page, errors, context } = await openRouting()
+    await page.evaluate(() => window.fixture.hold('getRouteStatus'))
+    await page.clock.runFor(15_000)
+    await page.evaluate(() => {
+      window.fixture.route.winnerId = 'lan'
+    })
+    await page.clock.runFor(15_000)
+    await choice(page, 'lan').getByText('Windows ใช้อยู่').waitFor()
+    await page.evaluate(() => window.fixture.release('getRouteStatus'))
+    await page.clock.runFor(100)
+    assert.equal(await choice(page, 'lan').locator('[data-route-current]').count(), 1)
+
+    await page.evaluate(() => {
+      window.fixture.route.winnerId = 'wifi'
+    })
+    await page.clock.runFor(15_000)
+    await choice(page, 'wifi').getByText('Windows ใช้อยู่').waitFor()
+    await page.evaluate(() => window.fixture.hold('getRouteStatus'))
+    await page.clock.runFor(15_000)
+    await switchToEthernet(page)
+    await choice(page, 'lan').getByText('Windows ใช้อยู่').waitFor()
+    await page.evaluate(() => window.fixture.release('getRouteStatus'))
+    await page.clock.runFor(100)
+    assert.equal(await choice(page, 'lan').locator('[data-route-current]').count(), 1)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'routing: a confirmation follows new state and never survives losing the Agent'() {
+    const { page, errors, context } = await openRouting()
+    const dialog = page.getByRole('alertdialog')
+    await page.getByRole('radio', { name: 'ใช้ Ethernet' }).check()
+    await button(page, 'ตรวจสอบก่อนสลับ').click()
+    await dialog.waitFor()
+    await page.evaluate(() =>
+      window.fixture.setRouting({
+        route: { pending: { present: true, valid: true, differsFromCurrent: true, target: 'lan' } }
+      })
+    )
+    await dialog.getByText('คืนค่าเดิมก่อน จึงสลับเส้นใหม่ได้').waitFor()
+    assert.equal(await dialog.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).isDisabled(), true)
+    await page.evaluate(() => window.fixture.setRouting({ route: { pending: { present: false } } }))
+    await dialog.getByText('คืนค่าเดิมก่อน จึงสลับเส้นใหม่ได้').waitFor({ state: 'detached' })
+    await page.evaluate(() => window.fixture.setBackendStatus('unavailable'))
+    await dialog.waitFor({ state: 'detached' })
+    await page.getByText('ตัวตรวจเครือข่ายไม่พร้อม จึงยังสลับเองไม่ได้').waitFor()
+    await page.evaluate(() => window.fixture.setBackendStatus('ready'))
+    await page
+      .getByText('ตัวตรวจเครือข่ายไม่พร้อม จึงยังสลับเองไม่ได้')
+      .waitFor({ state: 'detached' })
+    assert.equal(await dialog.count(), 0, 'it does not reopen by itself')
+    assert.equal(await count(page, 'setPrimaryRoute'), 0)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'routing: saved values offer a restore only when they can be validated'() {
+    for (const [pending, text, canRestore] of [
+      [
+        { present: true, valid: true, differsFromCurrent: true, target: 'lan' },
+        /กลับไปใช้ค่าที่เก็บไว้/,
+        true
+      ],
+      [
+        { present: true, valid: true, differsFromCurrent: false, target: 'lan' },
+        /เพื่อล้างข้อมูลนี้/,
+        true
+      ],
+      [{ present: true, valid: false }, /จะไม่เดาค่าให้/, false]
+    ]) {
+      const { page, errors, context } = await openRouting({
+        route: routeWith({ winnerId: 'lan', pending })
+      })
+      await page.getByText(text).waitFor()
+      assert.equal(await button(page, 'คืนค่าเดิม').count(), canRestore ? 1 : 0)
+      assert.equal(await page.getByRole('radio', { disabled: false }).count(), 0)
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
+    for (const [route, text] of [
+      [routeWith({ autoPending: undefined }), 'ยังตรวจสถานะการกู้ค่าของสลับอัตโนมัติไม่ได้'],
+      [
+        routeWith({ available: false, reason: 'HELPER_UNVERIFIED', winnerId: null }),
+        /ไม่ตรงกับตอน build/
+      ]
+    ]) {
+      const { page, errors, context } = await openRouting({ route })
+      await page.getByText(text).first().waitFor()
+      assert.equal(await page.getByRole('radio', { disabled: false }).count(), 0)
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
+  },
+
+  async 'auto: unreadable status locks manual switching and offers no command'() {
+    const { page, errors, context } = await open(app.url, {
+      fail: 'getAutoFailoverStatus',
+      overrides: { route: routeWith({ autoPending: { present: true, valid: true } }) }
+    })
+    await button(page, 'สลับเส้นทาง').click()
+    await page.getByText('อ่านสถานะสลับอัตโนมัติไม่ได้', { exact: true }).waitFor()
+    await page.getByText('ยังอ่านสถานะสลับอัตโนมัติไม่ได้ จึงยังสลับเองไม่ได้').waitFor()
+    await page.getByText(/รอตรวจอีกครั้งก่อนกู้ค่า/).waitFor()
+    assert.match(
+      await page.getByRole('region', { name: 'สถานะตอนนี้' }).innerText(),
+      /TwinEther\s+ยังไม่ทราบ/
+    )
+    await autoPanel(page).getByRole('button', { name: 'ดูรายละเอียด' }).click()
+    for (const name of ['เปิดสลับอัตโนมัติ', 'หยุดและคืนค่าเดิม', 'กู้ค่าเดิมของสลับอัตโนมัติ'])
+      assert.equal(await button(page, name).count(), 0, name)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'auto: choose a pair, cancel, start, switch, pause and stop'() {
+    const { page, errors, context } = await openRouting()
+    const panel = autoPanel(page)
+    const start = panel.getByRole('button', { name: 'เปิดสลับอัตโนมัติ' })
+    const dialog = page.getByRole('alertdialog')
+    // Opening the details only shows them.
+    await panel.getByText('ปิดอยู่').waitFor()
+    await choosePair(page)
+    await panel.getByText('ปิดอยู่').waitFor()
+    await panel.getByText('เริ่มติดตามการ์ดทั้งสองใบในหน้าหลักก่อน').waitFor()
+    assert.equal(await start.isDisabled(), true)
+
+    await button(page, 'หน้าหลัก').click()
+    await startMonitoring(page)
+    await button(page, 'สลับเส้นทาง').click()
+    await choosePair(page)
+    await page.evaluate(() => window.fixture.setRouting({ route: { winnerId: 'vpn' } }))
+    await panel.getByText('Windows เลือกเส้นทางที่อยู่นอกคู่ที่เลือก').waitFor()
+    assert.equal(await start.isDisabled(), true)
+    await page.evaluate(() => window.fixture.setRouting({ route: { winnerId: 'wifi' } }))
+    await start.click()
+    await dialog.waitFor()
+    const text = await dialog.innerText()
+    for (const effect of [
+      /Wi-Fi เป็นเส้นหลัก และ Ethernet เป็นเส้นสำรอง/,
+      /UAC/,
+      /Metric/,
+      /Connection เดิมไม่ย้ายเส้น/,
+      /อาจกลับไปเส้นที่ยังเสีย/
+    ])
+      assert.match(text, effect)
+    await assertAccessible(page, 'Auto confirmation')
+    await dialog.getByRole('button', { name: 'ยกเลิก' }).click()
+    await focused(page, 'เปิดสลับอัตโนมัติ')
+    assert.equal(await count(page, 'startAutoFailover'), 0)
+
+    await start.click()
+    await dialog.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
+    await panel
+      .getByText(/^รอสิทธิ์และผลตรวจทั้งสองเส้น · เส้นหลัก Wi-Fi · เส้นสำรอง Ethernet/)
+      .waitFor()
+    assert.deepEqual(
+      await page.evaluate(
+        () => window.fixture.calls.find((c) => c.name === 'startAutoFailover').args
+      ),
+      [{ preferredId: 'wifi', backupId: 'lan' }]
+    )
+    await page.getByText('สลับอัตโนมัติควบคุมเส้นทางอยู่ หยุดก่อนจึงสลับเองได้').waitFor()
+    assert.equal(await page.getByRole('radio', { disabled: false }).count(), 0)
+    // Saved values during a normal session are not a recovery problem.
+    assert.equal(await page.getByRole('alert').count(), 0)
+
+    await page.evaluate(() =>
+      window.fixture.setRouting({
+        auto: { phase: 'backup', reason: 'WATCHING', targetId: 'lan', cooldownRemainingMs: 4200 }
+      })
+    )
+    await panel.getByText(/^กำลังใช้เส้นสำรอง/).waitFor()
+    await panel.getByText('รอก่อนสลับอีกครั้ง 5 วินาที').waitFor()
+    // Windows has not followed yet, so the three facts must differ.
+    assert.match(
+      await page.getByRole('region', { name: 'สถานะตอนนี้' }).innerText(),
+      /ใช้ตอนนี้\s+Wi-Fi[\s\S]*TwinEther\s+Ethernet[\s\S]*ไม่ตรงกัน[\s\S]*ที่ตั้งไว้\s+Wi-Fi/
+    )
+    await page.evaluate(() =>
+      window.fixture.setRouting({
+        auto: { phase: 'paused', reason: 'EXTERNAL_CHANGE', cooldownRemainingMs: 0 }
+      })
+    )
+    await panel.getByText(/Windows หรือผู้ใช้เปลี่ยน Metric/).waitFor()
+    assert.equal(await panel.getByText(/รอก่อนสลับอีกครั้ง/).count(), 0)
+    await assertAccessible(page, 'Auto paused')
+    await panel.getByRole('button', { name: 'หยุดและคืนค่าเดิม' }).click()
+    await panel.getByText('ปิดอยู่').waitFor()
+    assert.equal(await count(page, 'stopAutoFailover'), 1)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'auto: a refused or late UAC answer is explained and leaves Auto off'() {
+    const { page, errors, context } = await open(app.url)
+    await startMonitoring(page)
+    await button(page, 'สลับเส้นทาง').click()
+    await choosePair(page)
+    const panel = autoPanel(page)
+    for (const [error, message] of [
+      ['UAC_CANCELLED', 'ยกเลิกการขอสิทธิ์ Administrator แล้ว'],
+      ['UAC_TIMEOUT', 'หมดเวลารอสิทธิ์ Administrator ตรวจสถานะก่อนลองใหม่']
+    ]) {
+      await page.evaluate((value) => {
+        window.fixture.autoStartError = value
+      }, error)
+      await panel.getByRole('button', { name: 'เปิดสลับอัตโนมัติ' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
+      await panel.getByRole('alert').getByText(message, { exact: true }).waitFor()
+      await panel.getByText('ปิดอยู่').waitFor()
+    }
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'auto: recovery never guesses, and stopping monitoring waits for it'() {
+    const { page, errors, context } = await open(app.url)
+    await startMonitoring(page)
+    await button(page, 'สลับเส้นทาง').click()
+    await choosePair(page)
+    await autoPanel(page).getByRole('button', { name: 'เปิดสลับอัตโนมัติ' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
+    await autoPanel(page)
+      .getByText(/^รอสิทธิ์/)
+      .waitFor()
+    await page.evaluate(() => {
+      window.fixture.failAutoStop = true
+    })
+    await button(page, 'หน้าหลัก').click()
+    await button(page, 'หยุดติดตาม').click()
+    await page.getByText(/ยังหยุดติดตามไม่ได้ เพราะ Auto คืนค่าไม่ครบ/).waitFor()
+    assert.equal(await button(page, 'หยุดติดตาม').isVisible(), true)
+    assert.notEqual(await page.evaluate(() => window.fixture.session), null)
+    await button(page, 'ไปกู้ค่าเดิม').click()
+
+    const recover = button(page, 'กู้ค่าเดิมของสลับอัตโนมัติ')
+    for (const autoPending of [{ present: true, valid: false }, undefined]) {
+      await page.evaluate(
+        (value) => window.fixture.setRouting({ route: { autoPending: value } }),
+        autoPending
+      )
+      await page
+        .getByText(
+          autoPending
+            ? 'ข้อมูลค่าเดิมไม่สมบูรณ์ ระบบจะไม่เดาค่าที่ต้องคืน'
+            : /ยังตรวจข้อมูลค่าเดิมไม่ได้/
+        )
+        .waitFor()
+      assert.equal(await recover.count(), 0)
+    }
+    await page.evaluate(() =>
+      window.fixture.setRouting({ route: { autoPending: { present: true, valid: true } } })
+    )
+    await recover.waitFor()
+    await assertAccessible(page, 'Auto recovery')
+    await recover.click()
+    await autoPanel(page).getByText('ปิดอยู่').waitFor()
+    await recover.waitFor({ state: 'detached' })
+    assert.equal(await count(page, 'recoverAutoFailover'), 1)
+    await button(page, 'หน้าหลัก').click()
+    await button(page, 'หยุดติดตาม').click()
+    await button(page, 'เริ่มติดตาม').waitFor()
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'auto: it can be stopped and recovered without the Agent, before a restart'() {
+    const { page, errors, context } = await openRouting({
+      route: routeWith({ autoPending: { present: true, valid: true } }),
+      auto: autoWith({ phase: 'preferred', preferredId: 'wifi', backupId: 'lan', targetId: 'wifi' })
+    })
+    await page.evaluate(() => window.fixture.setBackendStatus('unavailable'))
+    const restart = pane(page).getByRole('button', { name: 'ลองเริ่มใหม่' })
+    await restart.click()
+    await page.getByText('เริ่มตัวตรวจเครือข่ายใหม่ไม่สำเร็จ ลองอีกครั้ง').waitFor()
+    await button(page, 'หยุดและคืนค่าเดิม').click()
+    await autoPanel(page).getByText('ปิดอยู่').waitFor()
+    await page.evaluate(() =>
+      window.fixture.setRouting({
+        route: { autoPending: { present: true, valid: true } },
+        auto: { phase: 'recovery', reason: 'RECOVERY_REQUIRED' }
+      })
+    )
+    await button(page, 'กู้ค่าเดิมของสลับอัตโนมัติ').click()
+    await autoPanel(page).getByText('ปิดอยู่').waitFor()
+    await restart.click()
+    await page.getByText('ตัวตรวจเครือข่าย: พร้อม').waitFor()
     assert.deepEqual(errors, [])
     await context.close()
   },

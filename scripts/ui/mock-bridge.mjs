@@ -58,6 +58,13 @@ export function installMockBridge(overrides = {}) {
       autoPending: { present: false },
       lastResult: null
     },
+    /** Result of the next manual route commands; only success codes change the route. */
+    routeCode: 'SWITCHED',
+    /** Replaces the status read after a route command, for example null when it is unreadable. */
+    routeReadback: undefined,
+    /** Makes opening Auto fail with this error, for example 'UAC_CANCELLED'. */
+    autoStartError: '',
+    failAutoStop: false,
     wifi: {
       ssid: 'Dorm',
       accessPoint: '12:34:56:78:9a:bc',
@@ -85,6 +92,12 @@ export function installMockBridge(overrides = {}) {
       emit('backend', status)
     },
     focusPortal: () => emit('portal'),
+    /** Changes the route and Auto state together and announces it, as the main process does. */
+    setRouting: ({ route = {}, auto = {} }) => {
+      Object.assign(fixture.route, route)
+      Object.assign(fixture.auto, auto)
+      emit('auto', structuredClone(fixture.auto))
+    },
     ...overrides
   }
 
@@ -92,6 +105,20 @@ export function installMockBridge(overrides = {}) {
   const isOffline = (id) => fixture.offline.includes(id)
   const healthTime = () =>
     fixture.healthCheckedAt === null ? undefined : (fixture.healthCheckedAt ?? now())
+  const routeResult = (ok, code) => ({
+    ok,
+    code,
+    status: fixture.routeReadback === undefined ? fixture.route : fixture.routeReadback
+  })
+  const stopAuto = () => {
+    if (fixture.auto.phase === 'off') return fixture.auto
+    fixture.setRouting(
+      fixture.failAutoStop
+        ? { auto: { phase: 'recovery', reason: 'RECOVERY_REQUIRED' } }
+        : { route: { autoPending: { present: false } }, auto: { phase: 'off', reason: '' } }
+    )
+    return fixture.auto
+  }
   const command = (apply) => () => {
     if (fixture.commandResult === 'OK') apply()
     return fixture.commandResult
@@ -108,6 +135,7 @@ export function installMockBridge(overrides = {}) {
   const methods = {
     getBackendStatus: () => fixture.backendStatus,
     restartBackend: () => {
+      if (fixture.auto.phase !== 'off') throw Error('AUTO_SESSION_ACTIVE')
       clearInterval(trafficTimer)
       fixture.session = null
       fixture.setBackendStatus('starting')
@@ -148,6 +176,7 @@ export function installMockBridge(overrides = {}) {
       }, 1000)
     },
     stopMonitoring: () => {
+      if (stopAuto().phase !== 'off') throw Error('RECOVERY_REQUIRED')
       clearInterval(trafficTimer)
       fixture.session = null
     },
@@ -186,6 +215,35 @@ export function installMockBridge(overrides = {}) {
       }),
     getRouteStatus: () => fixture.route,
     getAutoFailoverStatus: () => fixture.auto,
+    setPrimaryRoute: (id) => {
+      const ok = fixture.routeCode === 'SWITCHED'
+      if (ok)
+        Object.assign(fixture.route, {
+          winnerId: id,
+          pending: { present: true, valid: true, differsFromCurrent: true, target: id }
+        })
+      return routeResult(ok, fixture.routeCode)
+    },
+    restoreRoute: () => {
+      Object.assign(fixture.route, { winnerId: 'wifi', pending: { present: false } })
+      return routeResult(true, 'RESTORED')
+    },
+    startAutoFailover: (pair) => {
+      if (fixture.autoStartError) throw Error(fixture.autoStartError)
+      fixture.setRouting({
+        route: { autoPending: { present: true, valid: true } },
+        auto: { ...pair, phase: 'arming', reason: 'AWAITING_HEALTH' }
+      })
+      return fixture.auto
+    },
+    stopAutoFailover: stopAuto,
+    recoverAutoFailover: () => {
+      fixture.setRouting({
+        route: { autoPending: { present: false } },
+        auto: { phase: 'off', reason: '' }
+      })
+      return routeResult(true, 'RESTORED')
+    },
     getPortalDnsStatus: () => ({
       ...fixture.portal,
       checkedAt: fixture.portalCheckedAt === null ? undefined : (fixture.portalCheckedAt ?? now())

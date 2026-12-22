@@ -10,6 +10,7 @@ import { SECTIONS, type Section } from './lib/sections'
 import { saveTheme, type Theme } from './lib/theme'
 import { readUiPreferences } from './lib/ui-preferences'
 import { HomePage } from './pages/home-page'
+import { RoutingPage } from './pages/routing-page'
 
 function initialSection(): Section {
   // The main process opens ?view=portal from a Portal DNS notification.
@@ -85,9 +86,8 @@ function App(): JSX.Element {
                 </h1>
                 {section === 'home' && <MonitoringButton backendReady={backendReady} />}
               </header>
-              <RecoveryNotice
-                onOpen={section === 'routing' ? undefined : () => navigate('routing')}
-              />
+              {/* The routing page has the full recovery panel instead. */}
+              {section !== 'routing' && <RecoveryNotice onOpen={() => navigate('routing')} />}
               {backend.restartFailed && (
                 <p role="alert">เริ่มตัวตรวจเครือข่ายใหม่ไม่สำเร็จ ลองอีกครั้ง</p>
               )}
@@ -99,6 +99,8 @@ function App(): JSX.Element {
                   onNavigate={navigate}
                   preferences={preferences}
                 />
+              ) : section === 'routing' ? (
+                <RoutingPage backendReady={backendReady} />
               ) : (
                 <TemporarySection section={section} />
               )}

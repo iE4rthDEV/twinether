@@ -10,7 +10,7 @@ const DETAIL = {
 }
 
 /** Only points to the routing page. The command that restores values lives there alone. */
-export function RecoveryNotice({ onOpen }: { onOpen?: () => void }): JSX.Element | null {
+export function RecoveryNotice({ onOpen }: { onOpen: () => void }): JSX.Element | null {
   const { route, auto } = useWorkspace()
   const recovery = routeRecovery(route.status, auto)
   if (recovery === 'none') return null
@@ -24,7 +24,7 @@ export function RecoveryNotice({ onOpen }: { onOpen?: () => void }): JSX.Element
         <p className="font-semibold">มีค่าเส้นทางเดิมที่ต้องตรวจสอบ</p>
         <p className="text-ink-2">{DETAIL[recovery]}</p>
       </div>
-      {onOpen && <Button onClick={onOpen}>ไปกู้ค่าเดิม</Button>}
+      <Button onClick={onOpen}>ไปกู้ค่าเดิม</Button>
     </div>
   )
 }

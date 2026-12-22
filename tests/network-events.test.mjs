@@ -23,6 +23,7 @@ const internet = (status, checkedAt, overrides = {}) => ({
   status,
   checkedAt,
   endpoint: 'https://example.test/',
+  classification: status === 'ok' ? 'success' : 'network_failure',
   ...overrides
 })
 function setup(ids = ['lan']) {
@@ -68,7 +69,20 @@ test('first observations are baselines and repeated healthy or failed checks do 
     'gateway_restored',
     'internet_restored'
   ])
-  assert.match(log.snapshot()[1].message, /example\.test/)
+  assert.match(log.snapshot()[1].message, /ตรวจ Internet ไม่ผ่าน/)
+  assert.equal(log.snapshot()[1].detail, 'https://example.test/')
+})
+
+test('a local or unclassified Internet failure is not logged as an outage', () => {
+  const { log, observe } = setup()
+  observe({ internet: { lan: internet('ok', 101) } })
+  const others = ['local_error', 'unknown', 'unsupported', undefined]
+  for (const [index, classification] of others.entries())
+    for (const [step, status] of ['timeout', 'probe_failed'].entries())
+      observe({ internet: { lan: internet(status, 102 + index * 2 + step, { classification }) } })
+  assert.deepEqual(types(log), [])
+  observe({ internet: { lan: internet('timeout', 120) } })
+  assert.deepEqual(types(log), ['internet_lost'])
 })
 
 test('unknown, unsupported and IPC errors are not outages; last definitive health survives unknown', () => {

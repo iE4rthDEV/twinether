@@ -51,6 +51,8 @@ export interface LaneView {
   internet: HealthResult
   httpsLatency: string
   packetLoss: string
+  /** A fresh Portal check found a login page. */
+  loginRequired: boolean
 }
 
 function Rate({
@@ -195,7 +197,7 @@ export function NetworkLanes({
   endMs: number
   maxMbps: number
   detailed: boolean
-  onDetails: () => void
+  onDetails: (type: LaneView['type']) => void
   onChoose: () => void
 }): JSX.Element {
   return (
@@ -207,7 +209,7 @@ export function NetworkLanes({
           endMs={endMs}
           maxMbps={maxMbps}
           detailed={detailed}
-          onDetails={onDetails}
+          onDetails={() => onDetails(lane.type)}
           onChoose={onChoose}
         />
       ))}

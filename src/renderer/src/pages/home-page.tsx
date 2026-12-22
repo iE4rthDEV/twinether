@@ -4,15 +4,8 @@ import { NetworkLanes, type LaneView } from '../components/network-lanes'
 import { Button } from '../components/ui/button'
 import type { BackendState } from '../hooks/use-backend'
 import { useWorkspace } from '../hooks/workspace-context'
+import { adapterHealth } from '../lib/adapter-health'
 import { connectionSummary, summaryDetail, type SummaryAction } from '../lib/connection-summary'
-import {
-  DNS_MAX_AGE_MS,
-  GATEWAY_MAX_AGE_MS,
-  healthIsStale,
-  INTERNET_MAX_AGE_MS,
-  PORTAL_MAX_AGE_MS
-} from '../lib/health-freshness'
-import { dnsResult, gatewayResult, internetResult } from '../lib/health-tone'
 import { routeRecovery } from '../lib/route-recovery'
 import type { Section } from '../lib/sections'
 import { chartWindow, sharedTrafficMax } from '../lib/traffic-scale'
@@ -28,11 +21,14 @@ export function HomePage({
   backend,
   onRestart,
   onNavigate,
+  onDiagnose,
   preferences
 }: {
   backend: BackendState
   onRestart: () => void
   onNavigate: (section: Section) => void
+  /** Opens the checks of one lane and moves focus there. */
+  onDiagnose: (type: LaneView['type']) => void
   preferences: UiPreferences
 }): JSX.Element {
   const workspace = useWorkspace()
@@ -70,15 +66,16 @@ export function HomePage({
 
   const lanes = selected.map(({ type, id, adapter, active, stale }, index): LaneView => {
     const title = type === 'wifi' ? 'Wi-Fi' : 'Ethernet'
-    const health = adapter ? workspace.localHealth[adapter.id] : undefined
-    const internet = adapter ? workspace.internetHealth[adapter.id] : undefined
-    const gatewayOld = healthIsStale(health?.gateway, monitor.now, GATEWAY_MAX_AGE_MS)
-    const internetView = internetResult({
-      health: internet,
+    const local = adapter && workspace.localHealth[adapter.id]
+    const health = adapterHealth({
       active,
-      stale: healthIsStale(internet, monitor.now, INTERNET_MAX_AGE_MS)
+      now: monitor.now,
+      gateway: local?.gateway,
+      dns: local?.dns,
+      packetLoss: local?.packetLoss,
+      internet: adapter && workspace.internetHealth[adapter.id],
+      portal: adapter && workspace.captivePortal[adapter.id]
     })
-    const lossPercent = active ? health?.packetLoss?.percent : undefined
     return {
       type,
       adapterName: adapter?.name,
@@ -107,23 +104,12 @@ export function HomePage({
           : monitoring && adapter
             ? `ไม่ได้ติดตาม ${title}`
             : 'ยังไม่มีข้อมูล',
-      gateway: gatewayResult({ health: health?.gateway, active, stale: gatewayOld }),
-      dns: dnsResult({
-        health: health?.dns,
-        active,
-        stale: healthIsStale(health?.dns, monitor.now, DNS_MAX_AGE_MS)
-      }),
-      internet: internetView,
-      httpsLatency:
-        internetView.tone === 'ok' && internet?.httpsLatencyMs != null
-          ? `${internet.httpsLatencyMs} ms`
-          : '—',
-      packetLoss:
-        active && gatewayOld
-          ? 'ข้อมูลเก่า'
-          : lossPercent != null
-            ? `${lossPercent.toLocaleString('en-US', { maximumFractionDigits: 1 })}%`
-            : 'ยังไม่ทราบ'
+      gateway: health.gateway,
+      dns: health.dns,
+      internet: health.internet,
+      httpsLatency: health.httpsLatencyMs === null ? '—' : `${health.httpsLatencyMs} ms`,
+      packetLoss: health.packetLoss.text,
+      loginRequired: health.loginRequired
     }
   })
 
@@ -138,20 +124,17 @@ export function HomePage({
     backendStatus: backend.status,
     monitoring,
     winner,
-    lanes: selected.flatMap(({ type, adapter, active }, index) => {
-      if (!adapter) return []
-      const portal = workspace.captivePortal[adapter.id]
-      return {
-        id: adapter.id,
-        name: adapter.name,
-        type,
-        internet: lanes[index].internet.tone,
-        loginRequired:
-          active &&
-          portal?.status === 'login_required' &&
-          !healthIsStale(portal, monitor.now, PORTAL_MAX_AGE_MS)
-      }
-    })
+    lanes: selected.flatMap(({ type, adapter }, index) =>
+      adapter
+        ? {
+            id: adapter.id,
+            name: adapter.name,
+            type,
+            internet: lanes[index].internet.tone,
+            loginRequired: lanes[index].loginRequired
+          }
+        : []
+    )
   })
   // Without the adapter list, an unmatched winner is unnamed rather than a different adapter.
   const winnerNamed = listKnown || adapters.some((item) => item.id === winnerId)
@@ -199,7 +182,7 @@ export function HomePage({
         endMs={endMs}
         maxMbps={maxMbps}
         detailed={preferences.detail === 'detailed'}
-        onDetails={() => onNavigate('diagnostics')}
+        onDetails={onDiagnose}
         onChoose={() => onNavigate('settings')}
       />
       <section

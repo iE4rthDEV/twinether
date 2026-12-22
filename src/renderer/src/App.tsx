@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { AppNavigation } from './components/app-navigation'
 import { MonitoringButton } from './components/monitoring-button'
+import { Onboarding } from './components/onboarding'
 import { RecoveryNotice } from './components/recovery-notice'
-import { TemporarySection } from './components/temporary-section'
 import { TooltipProvider } from './components/ui/tooltip'
 import { WorkspaceProvider } from './components/workspace-provider'
 import { useBackend } from './hooks/use-backend'
 import { SECTIONS, type Section } from './lib/sections'
 import { saveTheme, type Theme } from './lib/theme'
-import { readUiPreferences } from './lib/ui-preferences'
+import { readUiPreferences, saveUiPreferences, type UiPreferences } from './lib/ui-preferences'
+import { DiagnosticsPage, type DiagnosticTab } from './pages/diagnostics-page'
+import { HistoryPage } from './pages/history-page'
 import { HomePage } from './pages/home-page'
 import { PortalPage } from './pages/portal-page'
 import { RoutingPage } from './pages/routing-page'
+import { SettingsPage } from './pages/settings-page'
 
 function initialSection(): Section {
   // The main process opens ?view=portal from a Portal DNS notification.
@@ -26,7 +29,12 @@ function App(): JSX.Element {
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
   )
   const [themeSaved, setThemeSaved] = useState(true)
-  const [{ preferences }] = useState(readUiPreferences)
+  const [savedPreferences] = useState(readUiPreferences)
+  const [preferences, setPreferences] = useState(savedPreferences.preferences)
+  const [preferencesFailed, setPreferencesFailed] = useState(savedPreferences.error)
+  const [showOnboarding, setShowOnboarding] = useState(false)
+  const onboardingOpen = !preferences.completed || showOnboarding
+  const [diagnosticTab, setDiagnosticTab] = useState<DiagnosticTab | null>(null)
   const [navigationLocked, setNavigationLocked] = useState(false)
   const backendReady = backend.status === 'ready'
 
@@ -41,13 +49,27 @@ function App(): JSX.Element {
     (next: Section) => {
       // Checked here as well as in the menu, because pages have their own links.
       if (navigationLocked) return
+      setDiagnosticTab(null)
       setSection(next)
-      focusHeading()
+      // A notification can arrive during the first setup, whose dialog must keep the focus.
+      if (!onboardingOpen) focusHeading()
     },
-    [focusHeading, navigationLocked]
+    [focusHeading, navigationLocked, onboardingOpen]
   )
 
   useEffect(() => window.backend.onPortalDnsFocus(() => navigate('portal')), [navigate])
+
+  /** Opens one lane's checks. The page moves focus to that lane instead of the page title. */
+  function diagnose(type: DiagnosticTab): void {
+    setDiagnosticTab(type)
+    setSection('diagnostics')
+    window.scrollTo(0, 0)
+  }
+
+  function updatePreferences(next: UiPreferences): void {
+    setPreferences(next)
+    setPreferencesFailed(!saveUiPreferences(next))
+  }
 
   async function restart(): Promise<void> {
     // A restart remounts every page, which would drop the running hosts command.
@@ -56,8 +78,7 @@ function App(): JSX.Element {
     if (await backend.restart()) focusHeading()
   }
 
-  function toggleTheme(): void {
-    const next = theme === 'dark' ? 'light' : 'dark'
+  function changeTheme(next: Theme): void {
     setThemeSaved(saveTheme(next))
     setTheme(next)
   }
@@ -78,7 +99,7 @@ function App(): JSX.Element {
           backend={backend}
           onRestart={() => void restart()}
           theme={theme}
-          onToggleTheme={toggleTheme}
+          onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')}
         />
         <WorkspaceProvider key={backend.workspaceVersion} backendReady={backendReady}>
           <main
@@ -98,23 +119,54 @@ function App(): JSX.Element {
               {backend.restartFailed && (
                 <p role="alert">เริ่มตัวตรวจเครือข่ายใหม่ไม่สำเร็จ ลองอีกครั้ง</p>
               )}
+              {preferencesFailed && (
+                <p role="alert">อ่านหรือบันทึกการตั้งค่าไม่สำเร็จ ค่าอาจไม่อยู่หลังปิดแอป</p>
+              )}
               {!themeSaved && <p role="status">บันทึกธีมไม่สำเร็จ ค่าอาจไม่อยู่หลังปิดแอป</p>}
               {section === 'home' ? (
                 <HomePage
                   backend={backend}
                   onRestart={() => void restart()}
                   onNavigate={navigate}
+                  onDiagnose={diagnose}
                   preferences={preferences}
                 />
               ) : section === 'routing' ? (
                 <RoutingPage backendReady={backendReady} />
               ) : section === 'portal' ? (
                 <PortalPage backendReady={backendReady} onLockNavigation={setNavigationLocked} />
+              ) : section === 'diagnostics' ? (
+                <DiagnosticsPage
+                  backendReady={backendReady}
+                  preferences={preferences}
+                  initialTab={diagnosticTab}
+                  onNavigate={navigate}
+                />
+              ) : section === 'history' ? (
+                <HistoryPage />
               ) : (
-                <TemporarySection section={section} />
+                <SettingsPage
+                  backendReady={backendReady}
+                  preferences={preferences}
+                  onPreferencesChange={updatePreferences}
+                  theme={theme}
+                  onThemeChange={changeTheme}
+                  onShowOnboarding={() => setShowOnboarding(true)}
+                />
               )}
             </div>
           </main>
+          {onboardingOpen && (
+            <Onboarding
+              preferences={preferences}
+              unavailable={backend.status === 'unavailable'}
+              onFinish={(next) => {
+                updatePreferences(next)
+                setShowOnboarding(false)
+                focusHeading()
+              }}
+            />
+          )}
         </WorkspaceProvider>
       </div>
     </TooltipProvider>

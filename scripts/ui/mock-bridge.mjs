@@ -22,6 +22,8 @@ export function installMockBridge(overrides = {}) {
   const fixture = {
     backendStatus: 'ready',
     selection: ids,
+    /** Adapters besides the usual Wi-Fi and Ethernet; only the differing fields are needed. */
+    extraAdapters: [],
     offline: [],
     rates: { lan: [4, 1], wifi: [4, 1] },
     pauseTraffic: false,
@@ -145,8 +147,8 @@ export function installMockBridge(overrides = {}) {
     saveSelection: (next) => {
       fixture.selection = next
     },
-    getNetworkInterfaces: () =>
-      ids.map((id) => ({
+    getNetworkInterfaces: () => [
+      ...ids.map((id) => ({
         id,
         name: id === 'lan' ? 'Ethernet' : 'Wi-Fi',
         description: 'Fixture adapter',
@@ -157,6 +159,18 @@ export function installMockBridge(overrides = {}) {
         gateway: '192.0.2.1',
         dns: ['192.0.2.1']
       })),
+      ...fixture.extraAdapters.map((adapter) => ({
+        name: adapter.id,
+        description: 'Extra adapter',
+        type: 'other',
+        isPhysical: true,
+        status: 'connected',
+        ipv4: null,
+        gateway: null,
+        dns: [],
+        ...adapter
+      }))
+    ],
     startMonitoring: (sessionId) => {
       fixture.session = sessionId
       fixture.elapsed = 0

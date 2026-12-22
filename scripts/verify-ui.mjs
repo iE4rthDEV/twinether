@@ -21,6 +21,7 @@ const SECTIONS = [
   'ประวัติ',
   'ตั้งค่า'
 ]
+const PREFERENCES_KEY = 'twinether.ui-preferences.v1'
 const CONTENT_TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -60,7 +61,7 @@ const app = await serve(appRoot)
 const harness = await serve(harnessRoot)
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
 
-async function open(url, { overrides, theme, preferences, hold, fail } = {}) {
+async function open(url, { overrides, theme, preferences = {}, hold, fail } = {}) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 680 },
     reducedMotion: 'reduce'
@@ -72,10 +73,22 @@ async function open(url, { overrides, theme, preferences, hold, fail } = {}) {
   await page.addInitScript(installMockBridge, overrides)
   if (theme)
     await page.addInitScript((value) => localStorage.setItem('twinether.theme', value), theme)
-  if (preferences)
+  // Null starts like a new user, text is stored as it is, and an object changes the usual values.
+  if (preferences !== null)
     await page.addInitScript(
-      (value) => localStorage.setItem('twinether.ui-preferences.v1', JSON.stringify(value)),
-      { completed: true, detail: 'summary', wifiId: 'wifi', ethernetId: 'lan', ...preferences }
+      ([key, value]) => localStorage.setItem(key, value),
+      [
+        PREFERENCES_KEY,
+        typeof preferences === 'string'
+          ? preferences
+          : JSON.stringify({
+              completed: true,
+              detail: 'summary',
+              wifiId: 'wifi',
+              ethernetId: 'lan',
+              ...preferences
+            })
+      ]
     )
   if (hold) await page.addInitScript((name) => window.fixture.hold(name), hold)
   if (fail) await page.addInitScript((name) => window.fixture.fail.add(name), fail)
@@ -186,6 +199,9 @@ async function chooseWifiCard(page) {
   await page.getByRole('combobox', { name: 'การ์ด Wi-Fi' }).click()
   await page.getByRole('option', { name: 'Wi-Fi' }).click()
 }
+
+const savedPreferences = (page) =>
+  page.evaluate((key) => JSON.parse(localStorage.getItem(key)), PREFERENCES_KEY)
 
 async function openHarness(overrides) {
   const opened = await open(`${harness.url}portal-harness.html`, { overrides })
@@ -1400,6 +1416,368 @@ const checks = {
     assert.equal(await move.isDisabled(), true)
     assert.deepEqual(errors, [])
     await context.close()
+  },
+
+  async 'diagnostics: a lane opens its own checks, with results, times and card details'() {
+    const { page, errors, context } = await open(app.url)
+    await startMonitoring(page)
+    await page.clock.runFor(3000)
+    await button(page, 'ดูรายละเอียด Ethernet').click()
+    await heading(page, 'ตรวจปัญหา').waitFor()
+    await focused(page, 'Ethernet')
+    assert.equal(
+      await page.getByRole('tab', { name: 'Ethernet' }).getAttribute('aria-selected'),
+      'true'
+    )
+    const rows = page.getByRole('list', { name: 'ผลตรวจของ Ethernet' }).locator('> li')
+    assert.equal(await rows.count(), 4)
+    assert.match(await rows.nth(0).innerText(), /Gateway\s+ผ่าน\s+ใช้เวลา 1 ms · ตรวจเมื่อ/)
+    assert.match(await rows.nth(2).innerText(), /Internet\s+ผ่าน\s+ใช้เวลา 20 ms/)
+    // Too few pings is unknown, never 0%.
+    assert.match(await rows.nth(3).innerText(), /Packet loss ถึง Gateway\s+ยังไม่ทราบ/)
+    await button(page, 'ข้อมูลการ์ด').click()
+    await page.getByText('192.0.2.2', { exact: true }).waitFor()
+    await assertAccessible(page, 'diagnostics')
+    await page.evaluate(() => {
+      window.fixture.gateway.lan = { status: 'no_reply' }
+    })
+    await page.clock.runFor(6000)
+    await rows.nth(0).getByText('ไม่ตอบ ping').waitFor()
+    assert.match(await rows.nth(0).innerText(), /ยังสรุปไม่ได้ว่าเน็ตเสีย/)
+    await page.evaluate(() => window.fixture.setBackendStatus('unavailable'))
+    await page.getByText('ไม่ทราบสถานะ', { exact: true }).waitFor()
+    assert.equal(await page.locator('[data-tone=ok], [data-tone=problem]').count(), 0)
+    assert.equal(await page.getByText('192.0.2.2', { exact: true }).count(), 0)
+    // The menu opens the page from the start, not at the last lane.
+    await button(page, 'หน้าหลัก').click()
+    await button(page, 'ตรวจปัญหา').click()
+    await focused(page, 'ตรวจปัญหา')
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'diagnostics: a Wi-Fi login is offered only while the evidence says so'() {
+    const { page, errors, context } = await open(app.url)
+    await startMonitoring(page)
+    await button(page, 'ตรวจปัญหา').click()
+    const login = button(page, 'ตรวจ Wi-Fi ที่ต้องล็อกอิน')
+    const setPortal = async (sample) => {
+      await page.evaluate((value) => {
+        window.fixture.captivePortal.wifi = value
+      }, sample)
+      await page.clock.runFor(31_000)
+    }
+    await setPortal({ status: 'login_required', httpStatus: 302 })
+    await login.waitFor()
+    await page.getByRole('tab', { name: 'Ethernet' }).click()
+    await login.waitFor({ state: 'detached' })
+    await page.getByRole('tab', { name: 'Wi-Fi' }).click()
+    await login.waitFor()
+    await setPortal({ status: 'unknown', httpStatus: 503 })
+    await login.waitFor({ state: 'detached' })
+    await setPortal({ status: 'login_required', httpStatus: 302 })
+    await login.click()
+    await heading(page, 'Wi-Fi ที่ต้องล็อกอิน').waitFor()
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'diagnostics: missing and unmonitored cards explain what to do'() {
+    const { page, errors, context } = await open(app.url, {
+      overrides: {
+        selection: ['wifi'],
+        extraAdapters: [
+          { id: 'wifi2', name: 'Wi-Fi USB', type: 'wifi' },
+          { id: 'virtual', name: 'Virtual', isPhysical: false }
+        ]
+      }
+    })
+    await button(page, 'ตรวจปัญหา').click()
+    await page.getByText('ยังไม่ได้เริ่มติดตาม จึงยังไม่มีผลตรวจ').waitFor()
+    await page.getByRole('combobox', { name: 'เลือกการ์ด' }).click()
+    await page.getByRole('option', { name: 'Wi-Fi USB' }).click()
+    await page.getByRole('heading', { name: 'Wi-Fi USB' }).waitFor()
+    await page.getByText('การ์ดนี้ไม่อยู่ในรายการที่ติดตาม').waitFor()
+    // Radix tabs follow the arrow keys.
+    await page.getByRole('tab', { name: 'Wi-Fi' }).focus()
+    await page.keyboard.press('ArrowRight')
+    await focused(page, 'Ethernet')
+    await page.keyboard.press('ArrowRight')
+    await page.getByRole('heading', { name: 'Virtual' }).waitFor()
+    await button(page, 'เลือกการ์ดที่ติดตาม').click()
+    await heading(page, 'ตั้งค่า').waitFor()
+    assert.deepEqual(errors, [])
+    await context.close()
+
+    const empty = await open(app.url)
+    await button(empty.page, 'ตรวจปัญหา').click()
+    await empty.page.getByRole('tab', { name: 'การ์ดอื่น' }).click()
+    await empty.page.getByText('ไม่พบการ์ดประเภทนี้').waitFor()
+    assert.equal(await empty.page.locator('[data-tone]').count(), 0)
+    await empty.context.close()
+  },
+
+  async 'history: filters work, and stopping keeps the list'() {
+    const { page, errors, context } = await open(app.url)
+    await startMonitoring(page)
+    await page.clock.runFor(3000)
+    await page.evaluate(() => {
+      window.fixture.internet.wifi = { status: 'timeout', classification: 'network_failure' }
+      window.fixture.offline = ['lan']
+    })
+    await page.clock.runFor(16_000)
+    await button(page, 'ประวัติ').click()
+    const rows = page.getByRole('list', { name: 'เหตุการณ์' }).locator('> li')
+    await rows.getByText('ตรวจ Internet ไม่ผ่าน เพราะหมดเวลา').waitFor()
+    await rows.getByText('การ์ดขาดการเชื่อมต่อ').waitFor()
+    const all = await rows.count()
+    const filter = async (name) => {
+      await page.getByRole('combobox', { name: 'ประเภท' }).click()
+      await page.getByRole('option', { name }).click()
+      return rows.evaluateAll((items) => [...new Set(items.map((item) => item.dataset.event))])
+    }
+    assert.deepEqual(await filter('การตรวจ'), ['probe'])
+    assert.deepEqual(await filter('การเชื่อมต่อ'), ['connection'])
+    await filter('ทั้งหมด')
+    assert.equal(await rows.count(), all)
+    await assertAccessible(page, 'history')
+    await button(page, 'หน้าหลัก').click()
+    await button(page, 'หยุดติดตาม').click()
+    await button(page, 'เริ่มติดตาม').waitFor()
+    await button(page, 'ประวัติ').click()
+    assert.equal(await rows.count(), all)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'history: Auto events are separate, newest first, and survive stopping'() {
+    const { page, errors, context } = await open(app.url, {
+      overrides: {
+        auto: autoWith({
+          events: [
+            { id: 1, time: 1766390000000, message: 'เหตุการณ์แรก' },
+            { id: 2, time: 1766390060000, message: 'เหตุการณ์ล่าสุด' }
+          ]
+        })
+      }
+    })
+    await button(page, 'ประวัติ').click()
+    await page.getByText('ยังไม่มีเหตุการณ์ในรอบนี้').waitFor()
+    await page.getByRole('tab', { name: 'สลับอัตโนมัติ' }).click()
+    const rows = page.getByRole('list', { name: 'ประวัติสลับอัตโนมัติ' }).locator('> li p')
+    await rows.first().waitFor()
+    assert.deepEqual(await rows.allTextContents(), ['เหตุการณ์ล่าสุด', 'เหตุการณ์แรก'])
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'settings: the home pair and the monitored cards are separate choices'() {
+    const { page, errors, context } = await open(app.url, {
+      preferences: null,
+      overrides: {
+        extraAdapters: [
+          { id: 'wifi2', name: 'Wi-Fi USB', type: 'wifi' },
+          { id: 'virtual', name: 'Virtual', isPhysical: false }
+        ]
+      }
+    })
+    // Exactly what the previous UI saved must still load.
+    await page.evaluate((key) => {
+      localStorage.setItem(
+        key,
+        JSON.stringify({ completed: true, detail: 'detailed', wifiId: 'wifi', ethernetId: 'lan' })
+      )
+    }, PREFERENCES_KEY)
+    await page.reload()
+    await button(page, 'ตั้งค่า').click()
+    assert.equal(await page.getByRole('radio', { name: 'แบบละเอียด' }).isChecked(), true)
+    const wifi = page.getByRole('combobox', { name: 'Wi-Fi บนหน้าหลัก' })
+    assert.equal(await wifi.getAttribute('data-value'), 'wifi')
+    await wifi.click()
+    await page.getByRole('option', { name: 'Wi-Fi USB' }).click()
+    await page.getByText(/^Wi-Fi USB แสดงบนหน้าหลัก แต่ยังไม่อยู่ในการ์ดที่ติดตาม/).waitFor()
+    await page.getByRole('radio', { name: 'แบบสรุป' }).check()
+    // The mismatch is reported, not fixed for the user.
+    for (const method of ['saveSelection', 'startMonitoring', 'setPrimaryRoute'])
+      assert.equal(await count(page, method), 0, method)
+    assert.deepEqual(await savedPreferences(page), {
+      completed: true,
+      detail: 'summary',
+      wifiId: 'wifi2',
+      ethernetId: 'lan'
+    })
+
+    const virtual = page.getByRole('checkbox', { name: 'ติดตาม Virtual' })
+    await virtual.check()
+    await page.waitForFunction(() => window.fixture.selection.length === 3)
+    assert.deepEqual(await page.evaluate(() => window.fixture.selection), [
+      'lan',
+      'wifi',
+      'virtual'
+    ])
+    assert.equal((await savedPreferences(page)).wifiId, 'wifi2')
+    await page.evaluate(() => window.fixture.fail.add('saveSelection'))
+    await virtual.click()
+    await page.getByText('บันทึกรายการไม่สำเร็จ ลองเลือกอีกครั้ง').waitFor()
+    assert.equal(await virtual.isChecked(), true)
+    await assertAccessible(page, 'settings')
+
+    await button(page, 'หน้าหลัก').click()
+    await startMonitoring(page)
+    await lane(page, 'Wi-Fi').getByText('ไม่ได้ติดตาม Wi-Fi', { exact: true }).waitFor()
+    await button(page, 'ตั้งค่า').click()
+    await page.getByText('หยุดติดตามก่อน จึงเปลี่ยนรายการได้').waitFor()
+    assert.equal(await virtual.isDisabled(), true)
+    await page.evaluate(() =>
+      window.fixture.setRouting({
+        route: { autoPending: { present: true, valid: true } },
+        auto: { phase: 'preferred' }
+      })
+    )
+    await page.getByText('หยุดสลับอัตโนมัติและหยุดติดตามก่อน จึงเปลี่ยนรายการได้').waitFor()
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'settings: theme stays in step with the menu, and storage failures are reported'() {
+    const { page, errors, context } = await open(app.url, {
+      theme: 'light',
+      preferences: { wifiId: 'gone' }
+    })
+    await button(page, 'ตั้งค่า').click()
+    await page
+      .getByRole('combobox', { name: 'Wi-Fi บนหน้าหลัก' })
+      .getByText('ไม่พบการ์ดที่เคยเลือก')
+      .waitFor()
+    const theme = page.getByRole('combobox', { name: 'ธีม' })
+    const darkMode = page.getByRole('switch', { name: 'โหมดมืด' })
+    await theme.click()
+    await page.getByRole('option', { name: 'มืด' }).click()
+    assert.equal(await darkMode.getAttribute('aria-checked'), 'true')
+    assert.equal(await page.evaluate(() => localStorage.getItem('twinether.theme')), 'dark')
+    await darkMode.click()
+    await theme.getByText('สว่าง').waitFor()
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw Error('storage blocked')
+      }
+    })
+    await page.getByRole('radio', { name: 'แบบละเอียด' }).check()
+    await page
+      .getByRole('alert')
+      .getByText(/บันทึกการตั้งค่าไม่สำเร็จ/)
+      .waitFor()
+    assert.equal(await page.getByRole('radio', { name: 'แบบละเอียด' }).isChecked(), true)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'onboarding: two steps, suggestions, and no side effects'() {
+    for (const width of [1280, 520]) {
+      const { page, errors, context } = await open(app.url, { preferences: null })
+      await page.setViewportSize({ width, height: 680 })
+      const dialog = page.getByRole('dialog')
+      await focused(page, 'อยากดูข้อมูลแบบไหน')
+      assert.equal(await page.getByRole('radio', { name: 'แบบสรุป' }).isChecked(), true)
+      await assertAccessible(page, 'onboarding step 1')
+      await page.keyboard.press('Escape')
+      assert.equal(await dialog.count(), 1)
+      await page.getByRole('radio', { name: 'แบบละเอียด' }).check()
+      await button(page, 'ถัดไป').click()
+      await focused(page, 'เลือกคู่เครือข่าย')
+      await assertAccessible(page, 'onboarding step 2')
+      const wifi = dialog.getByRole('combobox', { name: 'Wi-Fi บนหน้าหลัก' })
+      const ethernet = dialog.getByRole('combobox', { name: 'Ethernet บนหน้าหลัก' })
+      const boxes = [await wifi.boundingBox(), await ethernet.boundingBox()]
+      assert.equal(boxes[0].y === boxes[1].y, width === 1280, 'columns stack on a narrow window')
+      assert.equal(await wifi.getAttribute('data-value'), 'wifi')
+      await ethernet.click()
+      await page.getByRole('option', { name: 'ยังไม่เลือก' }).click()
+      await button(page, 'ย้อนกลับ').click()
+      assert.equal(await page.getByRole('radio', { name: 'แบบละเอียด' }).isChecked(), true)
+      await button(page, 'ถัดไป').click()
+      await button(page, 'เริ่มใช้งาน').click()
+      await focused(page, 'หน้าหลัก')
+      await lane(page, 'Ethernet').getByText('ยังไม่ได้เลือกการ์ด').waitFor()
+      assert.deepEqual(await savedPreferences(page), {
+        completed: true,
+        detail: 'detailed',
+        wifiId: 'wifi',
+        ethernetId: null
+      })
+      for (const method of ['startMonitoring', 'saveSelection', 'setPrimaryRoute'])
+        assert.equal(await count(page, method), 0, method)
+      await page.reload()
+      await heading(page, 'หน้าหลัก').waitFor()
+      assert.equal(await dialog.count(), 0)
+
+      // Showing it again starts from the saved choices and keeps monitoring running.
+      await startMonitoring(page)
+      const session = await page.evaluate(() => window.fixture.session)
+      await button(page, 'ตั้งค่า').click()
+      await button(page, 'ดูขั้นตอนเริ่มต้นอีกครั้ง').click()
+      assert.equal(await dialog.getByRole('radio', { name: 'แบบละเอียด' }).isChecked(), true)
+      await button(page, 'ถัดไป').click()
+      await dialog
+        .getByRole('combobox', { name: 'Ethernet บนหน้าหลัก' })
+        .getByText('ยังไม่เลือก')
+        .waitFor()
+      await button(page, 'ไว้ทีหลัง').click()
+      await focused(page, 'ตั้งค่า')
+      assert.equal((await savedPreferences(page)).ethernetId, null)
+      assert.equal(await page.evaluate(() => window.fixture.session), session)
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
+  },
+
+  async 'onboarding: skipping, damaged settings, no Agent, and a waiting Portal page'() {
+    const skipped = await open(app.url, { preferences: null })
+    await button(skipped.page, 'ข้ามการตั้งค่า').click()
+    await focused(skipped.page, 'หน้าหลัก')
+    assert.deepEqual(await savedPreferences(skipped.page), {
+      completed: true,
+      detail: 'summary',
+      wifiId: 'wifi',
+      ethernetId: 'lan'
+    })
+    await skipped.context.close()
+
+    const damaged = await open(app.url, { preferences: '{bad' })
+    await damaged.page.getByRole('dialog').waitFor()
+    await button(damaged.page, 'ข้ามการตั้งค่า').click()
+    await focused(damaged.page, 'หน้าหลัก')
+    assert.equal((await savedPreferences(damaged.page)).completed, true)
+    await damaged.context.close()
+
+    const offline = await open(app.url, {
+      preferences: null,
+      overrides: { backendStatus: 'unavailable' }
+    })
+    await button(offline.page, 'ถัดไป').click()
+    await offline.page.getByText('ยังอ่านรายการการ์ดไม่ได้ เลือกภายหลังในตั้งค่าได้').waitFor()
+    await button(offline.page, 'เริ่มใช้งาน').click()
+    await summaryTitle(offline.page, 'ตัวตรวจเครือข่ายไม่พร้อม').waitFor()
+    await offline.context.close()
+
+    for (const direct of [true, false]) {
+      const { page, errors, context } = await open(`${app.url}${direct ? '?view=portal' : ''}`, {
+        preferences: null
+      })
+      await page.getByRole('dialog').waitFor()
+      if (!direct) await page.evaluate(() => window.fixture.focusPortal())
+      await page.clock.runFor(100)
+      assert.equal(
+        await page.evaluate(() =>
+          document.querySelector('[role=dialog]').contains(document.activeElement)
+        ),
+        true
+      )
+      await button(page, 'ข้ามการตั้งค่า').click()
+      await focused(page, 'Wi-Fi ที่ต้องล็อกอิน')
+      assert.deepEqual(errors, [])
+      await context.close()
+    }
   },
 
   async 'Portal: overlapping reads keep the most recently requested result'() {

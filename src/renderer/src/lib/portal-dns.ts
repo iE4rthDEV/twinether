@@ -23,7 +23,7 @@ const ACTION_TEXT: Record<string, string> = {
   UAC_CANCELLED: 'ยกเลิกการขอสิทธิ์แล้ว',
   UAC_TIMEOUT: 'หมดเวลารอการขอสิทธิ์',
   PORTAL_BUSY: 'กำลังเปลี่ยนการตั้งค่า Portal DNS',
-  PORTAL_CHANGE_FAILED: 'เปลี่ยนการตั้งค่า Portal DNS ไม่สำเร็จ ตรวจสถานะด้านบน'
+  PORTAL_CHANGE_FAILED: 'เปลี่ยนการตั้งค่า Portal DNS ไม่สำเร็จ ตรวจสถานะกฎ DNS ในหน้านี้'
 }
 
 export function portalActionText(code: string): string {

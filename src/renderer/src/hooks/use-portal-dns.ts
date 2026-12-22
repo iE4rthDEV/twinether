@@ -87,7 +87,7 @@ export function usePortalDns(networkAvailable: boolean): PortalDnsState {
           setObservation(undefined)
           setEvidence(undefined)
           setInterfaceId('')
-          setMessage('Agent เปลี่ยนสถานะ กรุณาเลือก Wi-Fi และตรวจใหม่')
+          setMessage('ตัวตรวจเครือข่ายเปลี่ยนสถานะ กรุณาเลือก Wi-Fi และตรวจใหม่')
         }
         networkAvailableRef.current = next === 'ready'
       }),
@@ -141,9 +141,10 @@ export function usePortalDns(networkAvailable: boolean): PortalDnsState {
   const stale = portalStatusIsStale(status, now)
 
   function networkError(since: number): string | null {
-    if (!networkAvailableRef.current) return 'Agent ไม่พร้อม กรุณาตรวจ Wi-Fi อีกครั้งก่อนบันทึก'
+    if (!networkAvailableRef.current)
+      return 'ตัวตรวจเครือข่ายไม่พร้อม กรุณาตรวจ Wi-Fi อีกครั้งก่อนบันทึก'
     if (networkRevision.current !== since)
-      return 'Agent เปลี่ยนสถานะ กรุณาตรวจ Wi-Fi อีกครั้งก่อนบันทึก'
+      return 'ตัวตรวจเครือข่ายเปลี่ยนสถานะ กรุณาตรวจ Wi-Fi อีกครั้งก่อนบันทึก'
     return null
   }
 

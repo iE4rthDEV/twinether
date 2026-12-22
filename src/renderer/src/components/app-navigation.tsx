@@ -1,4 +1,4 @@
-import type { ComponentProps, JSX } from 'react'
+import { useId, type ComponentProps, type JSX } from 'react'
 import {
   ArrowLeftRight,
   CircleAlert,
@@ -59,7 +59,7 @@ function PaneButton({
         aria-label={label}
         className={cn(
           ROW,
-          'relative transition-colors duration-120 enabled:hover:bg-surface disabled:opacity-60',
+          'relative transition-colors duration-120 enabled:hover:bg-surface disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:text-ink-2',
           className
         )}
         {...props}
@@ -75,6 +75,7 @@ function PaneButton({
 export function AppNavigation({
   section,
   onNavigate,
+  locked,
   backend,
   onRestart,
   theme,
@@ -82,11 +83,14 @@ export function AppNavigation({
 }: {
   section: Section
   onNavigate: (section: Section) => void
+  /** Keeps the menu focusable but inactive, and says why. */
+  locked: boolean
   backend: BackendState
   onRestart: () => void
   theme: Theme
   onToggleTheme: () => void
 }): JSX.Element {
+  const lockId = useId()
   const compact = !useMediaQuery('(min-width: 1008px)')
   const agent = AGENT[backend.status]
   const agentText = `ตัวตรวจเครือข่าย: ${agent.text}`
@@ -102,7 +106,9 @@ export function AppNavigation({
         section === id &&
           'bg-surface font-semibold before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-link'
       )}
-      onClick={() => onNavigate(id)}
+      aria-disabled={locked || undefined}
+      aria-describedby={locked ? lockId : undefined}
+      onClick={locked ? undefined : () => onNavigate(id)}
     />
   )
 
@@ -118,6 +124,11 @@ export function AppNavigation({
       <nav aria-label="เมนูหลัก" className="grid gap-1">
         {SECTIONS.filter(({ id }) => id !== 'settings').map(link)}
       </nav>
+      {locked && (
+        <p id={lockId} className={compact ? 'sr-only' : 'px-2.5 py-2 text-xs text-ink-2'}>
+          รอคำสั่ง hosts ให้เสร็จก่อน
+        </p>
+      )}
       <div className="mt-auto grid gap-1 pt-3">
         <Tooltip content={agentText} enabled={compact}>
           <p role="status" className={ROW}>
@@ -130,7 +141,7 @@ export function AppNavigation({
             label={backend.restarting ? 'กำลังเริ่มใหม่' : 'ลองเริ่มใหม่'}
             Icon={RotateCw}
             compact={compact}
-            disabled={backend.restarting}
+            disabled={backend.restarting || locked}
             onClick={onRestart}
           />
         )}

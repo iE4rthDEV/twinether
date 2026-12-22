@@ -166,6 +166,27 @@ const autoWith = (overrides) => ({
   ...overrides
 })
 
+async function openPortal(overrides) {
+  const opened = await open(app.url, { overrides })
+  await button(opened.page, 'Wi-Fi ที่ต้องล็อกอิน').click()
+  await heading(opened.page, 'Wi-Fi ที่ต้องล็อกอิน').waitFor()
+  await portalStatus(opened.page).getByText('อ่านสถานะไม่ได้').waitFor({ state: 'detached' })
+  return opened
+}
+const portalStatus = (page) => page.getByRole('region', { name: 'สถานะกฎ DNS' })
+const setWifi = (page, ssid) =>
+  page.evaluate((value) => {
+    window.fixture.wifi.ssid = value
+  }, ssid)
+const setCommandResult = (page, result) =>
+  page.evaluate((value) => {
+    window.fixture.commandResult = value
+  }, result)
+async function chooseWifiCard(page) {
+  await page.getByRole('combobox', { name: 'การ์ด Wi-Fi' }).click()
+  await page.getByRole('option', { name: 'Wi-Fi' }).click()
+}
+
 async function openHarness(overrides) {
   const opened = await open(`${harness.url}portal-harness.html`, { overrides })
   const { page } = opened
@@ -1091,6 +1112,296 @@ const checks = {
     }
   },
 
+  async 'portal page: add, edit and delete networks with the current Wi-Fi only'() {
+    const { page, errors, context } = await openPortal()
+    const profiles = () => page.evaluate(() => window.fixture.portal.profiles)
+    const save = button(page, 'บันทึกเครือข่าย')
+    await page.getByText('ยังไม่มีเครือข่ายที่บันทึกไว้').waitFor()
+    for (const [ssid, hostname] of [
+      ['Dorm', 'portal.example'],
+      ['Office', 'login.example']
+    ]) {
+      await setWifi(page, ssid)
+      await chooseWifiCard(page)
+      await page.getByText(`เครือข่าย: ${ssid}`).waitFor()
+      if (ssid === 'Dorm') {
+        const suggestion = page.getByRole('group', { name: 'ชื่อเว็บล็อกอินที่พบ' })
+        await button(page, 'ตรวจการเชื่อมต่อ').click()
+        await page.getByText('Wi-Fi นี้ต้องล็อกอิน', { exact: true }).waitFor()
+        await suggestion.getByRole('button', { name: 'ไม่ใช้ชื่อที่เสนอ' }).click()
+        await suggestion.waitFor({ state: 'detached' })
+        await button(page, 'ตั้งค่า Wi-Fi นี้').click()
+        assert.equal(await page.getByLabel('ชื่อเว็บล็อกอิน', { exact: true }).inputValue(), '')
+        // A new check asks again; accepting only fills the form.
+        await page.clock.runFor(1000)
+        await button(page, 'ตรวจการเชื่อมต่อ').click()
+        await suggestion.getByRole('button', { name: 'ใช้ชื่อที่เสนอ', exact: true }).click()
+        assert.equal(
+          await page.getByLabel('ชื่อเว็บล็อกอิน', { exact: true }).inputValue(),
+          'suggestion.example'
+        )
+        assert.equal((await profiles()).length, 0)
+      } else await button(page, 'ตั้งค่า Wi-Fi นี้').click()
+      const name = page.getByLabel('ชื่อเว็บล็อกอิน', { exact: true })
+      await name.fill('https://bad')
+      await page.getByText('กรอกเฉพาะชื่อเว็บ เช่น login.example.net').waitFor()
+      assert.equal(await button(page, 'เพิ่มเครือข่าย').isDisabled(), true)
+      await name.fill(hostname)
+      // The only DNS server from DHCP is chosen automatically.
+      await page
+        .getByRole('combobox', { name: 'DNS ที่ Wi-Fi ให้มา' })
+        .getByText('192.0.2.1')
+        .waitFor()
+      await button(page, 'เพิ่มเครือข่าย').click()
+      await button(page, `แก้ไข ${ssid}`).waitFor()
+      await focused(page, 'เครือข่ายที่บันทึกไว้')
+    }
+
+    await setWifi(page, 'Dorm')
+    await button(page, 'แก้ไข Office').click()
+    await page.getByText('Wi-Fi ปัจจุบันไม่ตรงกับเครือข่ายที่กำลังแก้ไข', { exact: true }).waitFor()
+    assert.equal(await save.isDisabled(), true)
+    await button(page, 'ยกเลิกแก้ไข').click()
+
+    const editOffice = async (accessPoints) => {
+      await setWifi(page, 'Office')
+      await button(page, 'แก้ไข Office').click()
+      await page.getByText('เครือข่าย: Office').waitFor()
+      await button(page, 'จุดเชื่อมต่อที่อนุญาต').click()
+      await page.getByLabel(/^AP ที่อนุญาต/).fill(accessPoints.join('\n'))
+    }
+    const office = async () => (await profiles()).find((item) => item.ssid === 'Office')
+    const twoPoints = ['12:34:56:78:9a:bc', '12:34:56:78:9a:bd']
+    await editOffice([twoPoints[0], twoPoints[0].toUpperCase()])
+    await page.getByText(/^AP ต้องเป็น MAC address ที่ถูกต้อง/).waitFor()
+    assert.equal(await save.isDisabled(), true)
+    await page.getByLabel(/^AP ที่อนุญาต/).fill(twoPoints.join('\n'))
+    await setWifi(page, 'Dorm')
+    await save.click()
+    await page.getByText(/^Wi-Fi หรือ DNS จาก DHCP เปลี่ยนก่อนบันทึก/).waitFor()
+    assert.equal((await office()).accessPoints.length, 1)
+    await button(page, 'ยกเลิกแก้ไข').click()
+
+    await editOffice(twoPoints)
+    await setCommandResult(page, 'UAC_CANCELLED')
+    await save.click()
+    await page.getByText('ยกเลิกการขอสิทธิ์แล้ว', { exact: true }).waitFor()
+    assert.equal((await office()).accessPoints.length, 1)
+    await setCommandResult(page, 'OK')
+    await save.click()
+    await page.getByText('พบกฎ DNS ของ TwinEther · 2 AP').waitFor()
+
+    const dialog = page.getByRole('alertdialog')
+    await button(page, 'ลบ Dorm').click()
+    assert.match(await dialog.innerText(), /เครือข่ายอื่นที่บันทึกไว้ไม่เปลี่ยน[\s\S]*UAC/)
+    await dialog.getByRole('button', { name: 'ยกเลิก' }).click()
+    assert.equal(await count(page, 'deletePortalDns'), 0)
+    await button(page, 'ลบ Dorm').click()
+    await dialog.getByRole('button', { name: 'ลบและขอสิทธิ์' }).click()
+    await button(page, 'แก้ไข Dorm').waitFor({ state: 'detached' })
+    assert.deepEqual(
+      (await profiles()).map((item) => item.ssid),
+      ['Office']
+    )
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'portal page: turn off, turn on, and report a failed recovery'() {
+    const { page, errors, context } = await openPortal(hostsCandidate)
+    await button(page, 'ปิด Portal DNS และคืนค่า').click()
+    await portalStatus(page).getByText('ปิด', { exact: true }).waitFor()
+    await button(page, 'เปิด Portal DNS ด้วยค่าเดิม').click()
+    await portalStatus(page).getByText('พบกฎ DNS ของ TwinEther').waitFor()
+    await page.evaluate(() => {
+      window.fixture.commandResult = 'PORTAL_CHANGE_FAILED'
+      Object.assign(window.fixture.portal, {
+        phase: 'recovery-required',
+        history: [{ ssid: 'Office', code: 'recovery-conflict', at: Date.now() }]
+      })
+    })
+    await page.clock.runFor(10_000)
+    await portalStatus(page)
+      .getByRole('alert')
+      .getByText(/อาจค้าง/)
+      .waitFor()
+    await assertAccessible(page, 'Portal recovery')
+    await button(page, 'ลองกู้ Portal DNS').click()
+    await page.getByText(/^เปลี่ยนการตั้งค่า Portal DNS ไม่สำเร็จ/).waitFor()
+    await portalStatus(page)
+      .getByText(/อาจค้าง/)
+      .waitFor()
+    await button(page, 'ประวัติปัญหา Portal DNS (1)').click()
+    await page.getByText(/Office: กู้กฎ DNS ไม่ได้ เพราะยืนยันเจ้าของกฎไม่ได้/).waitFor()
+    assert.equal(await count(page, 'recoverPortalDns'), 1)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'portal page: unreadable, undated or old results are not shown as current'() {
+    const { page, errors, context } = await openPortal(hostsCandidate)
+    await page.evaluate(() => window.fixture.fail.add('getPortalDnsStatus'))
+    await button(page, 'ปิด Portal DNS และคืนค่า').click()
+    await portalStatus(page).getByText('อ่านสถานะไม่ได้').waitFor()
+    await page.getByText(/^ยังตรวจสถานะ Portal DNS หลังส่งคำสั่งไม่ได้/).waitFor()
+    await page.evaluate(() => {
+      window.fixture.fail.clear()
+      Object.assign(window.fixture.portal, { enabled: true, phase: 'active' })
+      window.fixture.portalCheckedAt = null
+    })
+    await page.clock.runFor(10_000)
+    await portalStatus(page)
+      .getByText(/ยังไม่ส่งสถานะล่าสุด อาจมีกฎค้าง/)
+      .waitFor()
+    await page.getByText('ยังยืนยันสถานะเครือข่ายหรือกฎ Portal DNS ไม่ได้').waitFor()
+    assert.equal(await button(page, 'ย้ายรายการนี้').isDisabled(), true)
+    assert.equal(await page.getByText(/^พบกฎ DNS ของ TwinEther/).count(), 0)
+
+    await chooseWifiCard(page)
+    await page.getByText('เครือข่าย: Dorm').waitFor()
+    await button(page, 'ดูผลตรวจแบบละเอียด').click()
+    const login = page.locator('[data-evidence=หน้าล็อกอิน] dd')
+    await button(page, 'ตรวจการเชื่อมต่อ').click()
+    await login.getByText('ตรวจพบสัญญาณว่าต้องล็อกอิน').waitFor()
+    await page.evaluate(() => window.fixture.fail.add('getPortalDnsStatus'))
+    await page.clock.runFor(70_000)
+    await login.getByText('ยังยืนยันไม่ได้').waitFor()
+    assert.equal(await page.getByRole('group', { name: 'ชื่อเว็บล็อกอินที่พบ' }).count(), 0)
+    await page.evaluate(() => {
+      window.fixture.evidenceOffsetMs = 3_600_000
+    })
+    await button(page, 'ตรวจการเชื่อมต่อ').click()
+    await page.getByText('พร้อมตรวจ', { exact: true }).waitFor()
+    assert.equal(await login.innerText(), 'ยังยืนยันไม่ได้')
+    assert.equal(await page.getByRole('group', { name: 'ชื่อเว็บล็อกอินที่พบ' }).count(), 0)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'portal page: losing the Agent clears the Wi-Fi but keeps recovery available'() {
+    const { page, errors, context } = await openPortal({
+      ...hostsCandidate,
+      hosts: { state: 'awaiting-login' }
+    })
+    await chooseWifiCard(page)
+    await page.getByText('เครือข่าย: Dorm').waitFor()
+    await button(page, 'ตรวจการเชื่อมต่อ').click()
+    await page.getByText('Wi-Fi นี้ต้องล็อกอิน', { exact: true }).waitFor()
+    await page.evaluate(() => window.fixture.setBackendStatus('unavailable'))
+    await page.getByText('ยังตรวจ Wi-Fi ไม่ได้', { exact: true }).waitFor()
+    assert.equal(await page.getByText('เครือข่าย: Dorm').count(), 0)
+    assert.equal(await button(page, 'ตรวจการเชื่อมต่อ').isDisabled(), true)
+    assert.equal(await button(page, 'แก้ไข Office').isDisabled(), true)
+    assert.equal(await button(page, 'ปิด Portal DNS และคืนค่า').isDisabled(), false)
+    await button(page, 'คืนรายการ hosts').click()
+    await page.getByText('คืนรายการ hosts ทดลองแล้ว').waitFor()
+    await page.evaluate(() => window.fixture.setBackendStatus('ready'))
+    await page.getByText('เลือก Wi-Fi ก่อน', { exact: true }).waitFor()
+    assert.equal(await page.getByText('เครือข่าย: Dorm').count(), 0)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'portal page: a hosts command locks the menu, links and restart until it finishes'() {
+    const { page, errors, context } = await openPortal({
+      ...hostsCandidate,
+      route: routeWith({ autoPending: { present: true, valid: true } })
+    })
+    const dialog = page.getByRole('alertdialog')
+    const start = button(page, 'ย้ายรายการนี้')
+    await start.click()
+    assert.match(await dialog.innerText(), /15 นาที[\s\S]*UAC[\s\S]*ออกจากหน้านี้ไม่ได้/)
+    await dialog.getByRole('button', { name: 'ยกเลิก' }).click()
+    assert.equal(await count(page, 'startPortalHostsMigration'), 0)
+    await start.click()
+    await page.evaluate(() => window.fixture.hold('startPortalHostsMigration'))
+    await dialog.getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
+    await pane(page).getByText('รอคำสั่ง hosts ให้เสร็จก่อน').waitFor()
+    await focused(page, 'ย้ายรายการ hosts ชั่วคราว')
+    await assertAccessible(page, 'locked menu')
+    await page.evaluate(() => window.fixture.setBackendStatus('unavailable'))
+    assert.equal(await pane(page).getByRole('button', { name: 'ลองเริ่มใหม่' }).isDisabled(), true)
+    const portalHeading = heading(page, 'Wi-Fi ที่ต้องล็อกอิน')
+    for (const name of SECTIONS) {
+      const item = pane(page).getByRole('button', { name, exact: true })
+      assert.equal(await item.getAttribute('aria-disabled'), 'true', name)
+      await item.focus()
+      await page.keyboard.press('Enter')
+      assert.equal(await portalHeading.count(), 1, name)
+    }
+    await button(page, 'ไปกู้ค่าเดิม').click()
+    await page.clock.runFor(100)
+    assert.equal(await portalHeading.count(), 1, 'page links are locked too')
+    assert.equal(await button(page, 'ปิด Portal DNS และคืนค่า').isDisabled(), true)
+
+    await page.evaluate(() => window.fixture.release('startPortalHostsMigration'))
+    await button(page, 'ล็อกอินผ่านแล้ว ยืนยันการย้าย').waitFor()
+    assert.equal(await page.locator('[aria-disabled=true]').count(), 0)
+    // Waiting for the login does not lock the page, and leaving does not roll back.
+    await button(page, 'หน้าหลัก').click()
+    await heading(page, 'หน้าหลัก').waitFor()
+    await button(page, 'Wi-Fi ที่ต้องล็อกอิน').click()
+    await button(page, 'ล็อกอินผ่านแล้ว ยืนยันการย้าย').click()
+    await page.getByText('ย้ายรายการ hosts และยืนยันการล็อกอินแล้ว').waitFor()
+    assert.equal(await count(page, 'startPortalHostsMigration'), 1)
+    assert.equal(await count(page, 'rollbackPortalHostsMigration'), 0)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
+  async 'portal page: every hosts result is explained, and unsafe states offer no move'() {
+    const { page, errors, context } = await openPortal(hostsCandidate)
+    const move = button(page, 'ย้ายรายการนี้')
+    const attempt = async (result, message) => {
+      await setCommandResult(page, result)
+      await move.click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'ยืนยันและขอสิทธิ์' }).click()
+      await page.getByText(message).waitFor()
+    }
+    await attempt('UAC_TIMEOUT', 'หมดเวลารอ UAC ตรวจสถานะล่าสุดก่อนทำต่อ')
+    await attempt('PROTECTED_INSTALL_REQUIRED', 'ต้องเปิด TwinEther จากตัวติดตั้งใน Program Files')
+    await attempt('UAC_CANCELLED', 'ยกเลิกการขอสิทธิ์แล้ว')
+    await attempt('PORTAL_CHANGE_FAILED', 'ย้ายรายการไม่สำเร็จ ตรวจสถานะก่อนลองใหม่')
+    assert.equal(await page.evaluate(() => window.fixture.hosts.state), 'candidate')
+
+    const setHosts = async (hosts) => {
+      await page.evaluate((value) => {
+        window.fixture.hosts = value
+      }, hosts)
+      await page.clock.runFor(15_000)
+    }
+    const rollback = button(page, 'คืนรายการ hosts')
+    for (const [state, text, canRollBack] of [
+      ['preparing', /^กำลังเตรียมรายการ/, true],
+      ['awaiting-login', /เมื่อ Helper ทำงานครั้งถัดไป/, true],
+      ['rollback-failed', /^คืนรายการไม่ได้ ตรวจไฟล์ hosts/, true],
+      ['conflict', /^รายการทดลองซ้ำหรือรูปแบบเปลี่ยน/, false],
+      ['completed', /ยืนยันการล็อกอินแล้ว$/, false]
+    ]) {
+      await setHosts({ state })
+      await page.getByText(text).waitFor()
+      assert.equal(await move.count(), 0, state)
+      assert.equal(await rollback.count(), canRollBack ? 1 : 0, state)
+    }
+    await setHosts({ state: 'rollback-failed' })
+    await rollback.click()
+    await page.getByText('ย้ายรายการไม่สำเร็จ ตรวจสถานะก่อนลองใหม่').waitFor()
+    await page.getByText(/^คืนรายการไม่ได้ ตรวจไฟล์ hosts/).waitFor()
+
+    await page.evaluate(() => window.fixture.fail.add('getPortalHostsStatus'))
+    await rollback.click()
+    await page.getByText(/^อ่านสถานะการย้ายไม่ได้/).waitFor()
+    assert.equal((await move.count()) + (await rollback.count()), 0)
+    await page.evaluate(() => window.fixture.fail.clear())
+    await setHosts({ state: 'rolled-back', candidate: 'login.example' })
+    await move.waitFor()
+    await setHosts({ state: 'candidate', candidate: 'other.example' })
+    await page.getByText('เปิด Portal DNS สำหรับชื่อนี้ให้กฎทำงานก่อน').waitFor()
+    assert.equal(await move.isDisabled(), true)
+    assert.deepEqual(errors, [])
+    await context.close()
+  },
+
   async 'Portal: overlapping reads keep the most recently requested result'() {
     const { page, errors, context, until } = await openHarness(hostsCandidate)
     await page.evaluate(() => {
@@ -1215,7 +1526,7 @@ const checks = {
       await until(() => !window.harness.portal.busy && !window.harness.portal.observation)
       assert.match(
         await page.evaluate(() => window.harness.portal.message),
-        returns ? /Agent เปลี่ยนสถานะ/ : /Agent ไม่พร้อม/
+        returns ? /ตัวตรวจเครือข่ายเปลี่ยนสถานะ/ : /ตัวตรวจเครือข่ายไม่พร้อม/
       )
       assert.equal(await count(page, 'configurePortalDns'), 0)
       assert.deepEqual(errors, [])
@@ -1306,9 +1617,13 @@ const checks = {
   }
 }
 
+// Pass text to run only the checks whose name contains it, for example "auto:".
+const filter = process.argv[2] ?? ''
+const selected = Object.entries(checks).filter(([name]) => name.includes(filter))
+if (!selected.length) throw Error(`No UI check matches "${filter}"`)
 let failed = 0
 try {
-  const queue = Object.entries(checks)
+  const queue = [...selected]
   // Every check has its own browser context, so a few can share the browser at once.
   const worker = async () => {
     for (let next = queue.shift(); next; next = queue.shift()) {
@@ -1328,5 +1643,5 @@ try {
   app.close()
   harness.close()
 }
-console.log(`${Object.keys(checks).length - failed}/${Object.keys(checks).length} UI checks passed`)
+console.log(`${selected.length - failed}/${selected.length} UI checks passed`)
 if (failed) process.exitCode = 1

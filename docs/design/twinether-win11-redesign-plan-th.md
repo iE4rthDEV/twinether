@@ -2,7 +2,7 @@
 
 - วันที่: 22 ธันวาคม 2026
 - Repo: `iE4rthDEV/twinether`
-- สถานะ: Phase 0-4 เสร็จเมื่อ 22 ธันวาคม 2026 รอผู้ใช้ตรวจก่อนเริ่ม Phase 5
+- สถานะ: Phase 0-5 เสร็จเมื่อ 22 ธันวาคม 2026 รอผู้ใช้ตรวจก่อนเริ่ม Phase 6
 - ฐาน: สร้างใหม่จากหน้าเปล่าใน commit `12f90d1` ส่วน UI เดิมอยู่ที่ tag `ui-v1` ใช้อ้างอิงพฤติกรรมและ fixture เท่านั้น
 - ชื่อไฟล์ UI เดิมใน plan นี้ เช่น `network-adapters.tsx` หรือ `traffic-card.tsx` หมายถึงไฟล์ใน `ui-v1`
 
@@ -305,6 +305,7 @@ type HealthTone = 'ok' | 'problem' | 'offline' | 'unknown'
 - ใช้คำว่า "Portal DNS" เป็นคำอธิบายรองใต้ `h1`
 - เดิม dialog ปิดไม่ได้ระหว่าง `hostsBusy` หน้าใหม่ต้องรักษาข้อนี้ โดยห้ามออกจากหน้าจนคำสั่งจบ ใช้ `aria-disabled` กับเมนูและแสดง "รอคำสั่ง hosts ให้เสร็จก่อน"
 - ถ้า `busy` จากคำสั่ง Portal DNS อื่นและผู้ใช้เปลี่ยนหน้า ต้องอ่าน status ใหม่เมื่อกลับมา
+- ระหว่าง `hostsBusy` ให้ล็อกลิงก์ในหน้าและปุ่มเริ่มตัวตรวจใหม่ด้วย เพราะทั้งคู่ทำให้หน้าถูกถอดออกกลางคำสั่งได้
 - `awaiting-login`: ออกจากหน้าได้ และห้ามสั่ง rollback เอง
 - รักษา revision guard ทั้งหมด เพื่อไม่ให้ผลเก่าทับ readback ใหม่
 
@@ -438,11 +439,11 @@ export function connectionSummary(input: ConnectionSummaryInput): {
 
 **เสร็จเมื่อ:** ผ่านกรณี cancel, UAC denied/timeout, stale poll, readback fail, winner นอกคู่, pending invalid, lock, stop และ recover
 
-### Phase 5: Wi-Fi ที่ต้องล็อกอิน
+### Phase 5: Wi-Fi ที่ต้องล็อกอิน (เสร็จ 22 ธันวาคม 2026 รอผู้ใช้ตรวจ)
 
-- [ ] ทำหน้าจาก `usePortalDns` และ `usePortalHosts` และล็อกการออกจากหน้าระหว่าง `hostsBusy`
-- [ ] คง form validation, evidence freshness และ revision guard
-- [ ] ย้ายกรณีทดสอบ Portal ตามหัวข้อ 13 ผ่านหน้าจริง
+- [x] ทำหน้าจาก `usePortalDns` และ `usePortalHosts` และล็อกการออกจากหน้าระหว่าง `hostsBusy`
+- [x] คง form validation, evidence freshness และ revision guard
+- [x] ย้ายกรณีทดสอบ Portal ตามหัวข้อ 13 ผ่านหน้าจริง
 
 **เสร็จเมื่อ:** ผ่าน CRUD, Wi-Fi เปลี่ยนระหว่างตรวจ, Agent หาย/กลับมา, `awaiting-login`, conflict, rollback fail และกลับเข้าหน้าโดยไม่ rollback
 
@@ -484,7 +485,7 @@ npm test
 npm run test:ui
 ```
 
-- `npm run test:ui` build renderer แล้วรัน `scripts/verify-ui.mjs` กับ bridge จำลอง เทสต์ของทุก Phase เพิ่มในคำสั่งนี้
+- `npm run test:ui` build renderer แล้วรัน `scripts/verify-ui.mjs` กับ bridge จำลอง เทสต์ของทุก Phase เพิ่มในคำสั่งนี้ ถ้า build แล้วและอยากรันบางส่วน ใช้ `node scripts/verify-ui.mjs "auto:"`
 - เทสต์ UI ใช้ Microsoft Edge ที่ติดตั้งใน Windows
 - เลือก element ด้วย role, accessible name หรือ `data-*` ที่บอกความหมาย ไม่ใช้ class
 - ห้ามลบ assertion ด้านความปลอดภัยเพื่อให้เทสต์ผ่าน ถ้าข้อความเปลี่ยน ให้ย้าย assertion ไปที่ข้อความใหม่ที่มีความหมายเท่าเดิม

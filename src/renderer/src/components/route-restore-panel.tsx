@@ -3,6 +3,7 @@ import { useWorkspace } from '../hooks/workspace-context'
 import { pendingNotice } from '../lib/route-control'
 import { routeRecovery } from '../lib/route-recovery'
 import { cn } from '../lib/utils'
+import { UacNote } from './uac-note'
 import { Button } from './ui/button'
 import { Panel, PanelTitle } from './ui/panel'
 
@@ -87,7 +88,7 @@ function RestoreAction({
       <Button disabled={disabled} onClick={onClick}>
         {busy ? 'กำลังคืนค่า…' : label}
       </Button>
-      <span className="text-ink-2">Windows จะขอสิทธิ์ Administrator (UAC) หนึ่งครั้ง</span>
+      <UacNote />
     </div>
   )
 }

@@ -10,6 +10,7 @@ import { SECTIONS, type Section } from './lib/sections'
 import { saveTheme, type Theme } from './lib/theme'
 import { readUiPreferences } from './lib/ui-preferences'
 import { HomePage } from './pages/home-page'
+import { PortalPage } from './pages/portal-page'
 import { RoutingPage } from './pages/routing-page'
 
 function initialSection(): Section {
@@ -26,6 +27,7 @@ function App(): JSX.Element {
   )
   const [themeSaved, setThemeSaved] = useState(true)
   const [{ preferences }] = useState(readUiPreferences)
+  const [navigationLocked, setNavigationLocked] = useState(false)
   const backendReady = backend.status === 'ready'
 
   const focusHeading = useCallback(() => {
@@ -37,15 +39,19 @@ function App(): JSX.Element {
 
   const navigate = useCallback(
     (next: Section) => {
+      // Checked here as well as in the menu, because pages have their own links.
+      if (navigationLocked) return
       setSection(next)
       focusHeading()
     },
-    [focusHeading]
+    [focusHeading, navigationLocked]
   )
 
   useEffect(() => window.backend.onPortalDnsFocus(() => navigate('portal')), [navigate])
 
   async function restart(): Promise<void> {
+    // A restart remounts every page, which would drop the running hosts command.
+    if (navigationLocked) return
     // The restart button disappears on success, so keyboard focus needs a new place.
     if (await backend.restart()) focusHeading()
   }
@@ -68,6 +74,7 @@ function App(): JSX.Element {
         <AppNavigation
           section={section}
           onNavigate={navigate}
+          locked={navigationLocked}
           backend={backend}
           onRestart={() => void restart()}
           theme={theme}
@@ -101,6 +108,8 @@ function App(): JSX.Element {
                 />
               ) : section === 'routing' ? (
                 <RoutingPage backendReady={backendReady} />
+              ) : section === 'portal' ? (
+                <PortalPage backendReady={backendReady} onLockNavigation={setNavigationLocked} />
               ) : (
                 <TemporarySection section={section} />
               )}

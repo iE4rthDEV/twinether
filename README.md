@@ -10,7 +10,7 @@ TwinEther is a personal Windows 11 desktop app that runs Wi-Fi and Ethernet side
 
 The M9 installer installs per-machine into Program Files with Administrator approval. The main app runs as a normal user. M7 still lacks clean VM testing. M3 completed one-week validation and has no overnight soak planned.
 
-**UI rebuild** — the previous UI was removed on `develop` and the app currently opens a partly rebuilt UI. Monitoring, route control and route recovery are back, but Portal DNS, hosts recovery, diagnostics details and adapter selection cannot be used from it yet, so do not release this state. The last complete UI is at tag `ui-v1`. Descriptions of screens below refer to that version.
+**UI rebuild** — the previous UI was removed on `develop` and the app currently opens a partly rebuilt UI. Monitoring, route control, Portal DNS and their recovery steps are back, but diagnostics details, Auto history and adapter selection cannot be used from it yet, so do not release this state. The last complete UI is at tag `ui-v1`. Descriptions of screens below refer to that version.
 
 ## Stack
 

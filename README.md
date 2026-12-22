@@ -10,10 +10,12 @@ TwinEther is a personal Windows 11 desktop app that runs Wi-Fi and Ethernet side
 
 The M9 installer installs per-machine into Program Files with Administrator approval. The main app runs as a normal user. M7 still lacks clean VM testing. M3 completed one-week validation and has no overnight soak planned.
 
+**UI rebuild** — the previous UI was removed on `develop` and the app currently opens the rebuilt UI. All features are back and pass the mocked UI checks. Monitoring with real adapters and a manual switch and restore through real UAC prompts also passed with an unpacked package. Auto Failover, Portal DNS and an installed package have not been validated with the new UI, so do not release this state. See the [redesign plan](docs/design/twinether-win11-redesign-plan-th.md). The last complete UI is at tag `ui-v1`. Descriptions of screens below refer to that version.
+
 ## Stack
 
 - Electron + electron-vite
-- React + TypeScript + Tailwind CSS + shadcn/ui + Lucide + Motion
+- React + TypeScript + Tailwind CSS + shadcn/ui + Lucide
 - Rust agent (`windows-rs`), talking to Electron over stdin/stdout with JSON Lines
 
 ## Roadmap
@@ -43,7 +45,8 @@ twinether/
 
 - [Documentation index](docs/README.md)
 - [Project brief v2 (Thai)](docs/project-brief-th-v2.md)
-- [UX/UI refresh and validation (Thai)](docs/design/ux-refresh-th.md)
+- [Windows 11 redesign plan and validation (Thai)](docs/design/twinether-win11-redesign-plan-th.md)
+- [Earlier UX/UI refresh and validation (Thai)](docs/design/ux-refresh-th.md)
 - [M9 Auto Failover design and validation (Thai)](docs/design/m9-design-th.md)
 
 ## Development
@@ -106,9 +109,9 @@ Two bounded portal workers run separately from HTTPS/local probes and traffic.
 See [M6 acceptance and remaining external validation](docs/acceptance/m6-acceptance-th.md).
 After building the Agent, run `npm test`, `npm run test:agent`, `npm run test:probe`,
 and `npm run test:binding`. `npm run test:ui` builds the renderer and uses installed
-Microsoft Edge for mock UI, lifecycle, and accessibility checks. `npm run test:live`
-checks an existing M6 package with isolated app config and connected physical
-adapters. The default executable is `dist/m6-diagnostics/win-unpacked/TwinEther.exe`.
+Microsoft Edge with a mocked bridge. `npm run test:live`
+checks an existing package with isolated app config and connected physical
+adapters. The default executable is `dist/win-unpacked/TwinEther.exe`.
 To test another executable, run `npm run test:live -- <path-to-exe>`.
 
 ## Session Event Log (M6)

@@ -1,42 +1,37 @@
 import type { ComponentProps, JSX } from 'react'
-import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { X } from 'lucide-react'
+import * as Primitive from '@radix-ui/react-dialog'
 import { cn } from '../../lib/utils'
-import { Button } from './button'
 
-export const Dialog = DialogPrimitive.Root
-export const DialogTitle = DialogPrimitive.Title
-export const DialogDescription = DialogPrimitive.Description
+export const Dialog = Primitive.Root
+export const DialogDescription = Primitive.Description
+
+export function DialogTitle({
+  className,
+  ...props
+}: ComponentProps<typeof Primitive.Title>): JSX.Element {
+  return (
+    <Primitive.Title
+      tabIndex={-1}
+      className={cn('text-base font-semibold outline-none', className)}
+      {...props}
+    />
+  )
+}
 
 export function DialogContent({
   className,
-  children,
-  showClose = true,
   ...props
-}: ComponentProps<typeof DialogPrimitive.Content> & { showClose?: boolean }): JSX.Element {
+}: ComponentProps<typeof Primitive.Content>): JSX.Element {
   return (
-    <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#060b12c9]" />
-      <DialogPrimitive.Content
+    <Primitive.Portal>
+      <Primitive.Overlay className="fixed inset-0 z-40 bg-black/50" />
+      <Primitive.Content
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(720px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-2xl border border-[var(--line)] bg-[var(--solid)] p-6 shadow-[0_20px_90px_#0009]',
+          'fixed top-1/2 left-1/2 z-50 grid max-h-[90vh] w-[min(480px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-auto rounded-panel border border-line bg-surface p-6 shadow-xl',
           className
         )}
         {...props}
-      >
-        {showClose && (
-          <DialogPrimitive.Close asChild>
-            <Button
-              variant="plain"
-              className="absolute right-4 top-4 rounded-lg p-2 text-[var(--ink-3)] hover:bg-[var(--tint)]"
-              aria-label="ปิด"
-            >
-              <X aria-hidden />
-            </Button>
-          </DialogPrimitive.Close>
-        )}
-        {children}
-      </DialogPrimitive.Content>
-    </DialogPrimitive.Portal>
+      />
+    </Primitive.Portal>
   )
 }

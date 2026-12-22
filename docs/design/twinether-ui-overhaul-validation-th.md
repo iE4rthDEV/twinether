@@ -1,5 +1,7 @@
 # ผลตรวจ TwinEther UI Overhaul
 
+> ผลนี้เป็นของ UI เดิมที่ tag `ui-v1` ซึ่งถูกรื้อออกจาก `develop` แล้ว prototype, `test:ui` และสคริปต์ `verify-*-ui` ที่อ้างถึงดูได้จาก tag นั้น
+
 ตรวจบน Windows x64 วันที่ 19 ธันวาคม 2026 สำหรับ [spec #37](https://github.com/iE4rthDEV/twinether/issues/37) และงาน #38–#47 โดยใช้ prototype ใน `src/renderer/prototype/` เป็นภาพอ้างอิง ไม่ใช่แหล่งข้อมูลจริงของแอป
 
 ## ผลที่ตรวจแล้ว

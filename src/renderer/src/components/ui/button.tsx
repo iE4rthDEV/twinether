@@ -1,36 +1,25 @@
 import type { ComponentProps, JSX } from 'react'
 import { cva } from 'class-variance-authority'
-import { Tooltip } from './tooltip'
 import { cn } from '../../lib/utils'
 
-const buttonVariants = cva('', {
-  variants: {
-    variant: {
-      primary: 'ui-button button-primary',
-      secondary: 'ui-button button-secondary',
-      ghost: 'ui-button button-ghost',
-      plain: null
-    }
-  },
-  defaultVariants: { variant: 'primary' }
-})
+const buttonVariants = cva(
+  'inline-flex min-h-8 items-center justify-center gap-2 rounded-control border px-3 py-1 text-sm transition-colors duration-120 disabled:cursor-not-allowed disabled:opacity-60',
+  {
+    variants: {
+      variant: {
+        primary: 'border-transparent bg-action text-on-action enabled:hover:bg-action-hover',
+        secondary: 'border-control-line bg-surface text-ink enabled:hover:bg-surface-subtle'
+      }
+    },
+    defaultVariants: { variant: 'secondary' }
+  }
+)
 
 export function Button({
   className,
   type = 'button',
-  variant = 'primary',
-  title,
+  variant,
   ...props
-}: ComponentProps<'button'> & {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'plain'
-}): JSX.Element {
-  const button = (
-    <button
-      data-slot="button"
-      type={type}
-      className={cn(buttonVariants({ variant }), className)}
-      {...props}
-    />
-  )
-  return title ? <Tooltip content={title}>{button}</Tooltip> : button
+}: ComponentProps<'button'> & { variant?: 'primary' | 'secondary' }): JSX.Element {
+  return <button type={type} className={cn(buttonVariants({ variant }), className)} {...props} />
 }

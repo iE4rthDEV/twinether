@@ -6,7 +6,7 @@ TwinEther เปิด Agent ตอนเริ่มแอป หน้าจ�
 
 - `src/main/index.ts` คุมหน้าต่างและอายุของ Agent แอปเรียก `createWindow()` หลัง `app.whenReady()` เพราะ Electron ต้องเตรียมระบบหน้าต่างก่อน
 - `src/preload/index.ts` เปิด API เฉพาะสามอย่างให้ React ผ่าน `window.backend` คืออ่านสถานะ ฟังการเปลี่ยนสถานะ และสั่ง Restart
-- `src/renderer/src/App.tsx` แสดงสถานะจาก Main เมื่อ component ถูกถอดออก React เรียกตัว unsubscribe เพื่อเอา listener เดิมออก
+- `src/renderer/src/App.tsx` (UI เดิมที่ tag `ui-v1`) แสดงสถานะจาก Main เมื่อ component ถูกถอดออก React เรียกตัว unsubscribe เพื่อเอา listener เดิมออก
 
 ## Rust อ่านคำสั่งยังไง
 

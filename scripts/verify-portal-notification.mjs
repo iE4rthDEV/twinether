@@ -5,6 +5,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { _electron } from 'playwright'
+import { skipSetup } from './ui/live-app.mjs'
 
 const gate = process.argv[2]
 if (!gate) throw Error('Pass the live notification fixture gate directory')
@@ -58,8 +59,11 @@ try {
     globalThis.fixtureToast.emit('click')
   })
   const page = await app.firstWindow()
-  await page.getByRole('heading', { name: 'Portal DNS' }).waitFor({ timeout: 15000 })
-  await page.getByText('ประวัติปัญหา Portal DNS').click()
+  await skipSetup(page)
+  await page
+    .getByRole('heading', { level: 1, name: 'Wi-Fi ที่ต้องล็อกอิน' })
+    .waitFor({ timeout: 15000 })
+  await page.getByRole('button', { name: /^ประวัติปัญหา Portal DNS/ }).click()
   await page.getByText(/จุดกระจายสัญญาณนี้ยังไม่ได้อนุญาต/).waitFor()
   console.log(
     'PASS: installed notifier requested a toast with the window closed, click opened Portal DNS, history visible'

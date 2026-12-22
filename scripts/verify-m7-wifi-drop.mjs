@@ -1,75 +1,48 @@
 // M7: Wi-Fi disconnect on the installed build. Always reconnects in finally.
-import { _electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
+import {
+  allOnline,
+  launchApp,
+  monitorPhysicalCards,
+  readLanes,
+  skipSetup,
+  waitForLanes
+} from './ui/live-app.mjs'
 
-const exe = process.argv[2]
-const ssid = process.argv[3]
+const [exe, ssid] = process.argv.slice(2)
 if (!exe || !ssid) throw new Error('usage: node verify-m7-wifi-drop.mjs <exe> <saved-wifi-name>')
-const netsh = (...a) => execFileSync('netsh', a, { encoding: 'utf8' })
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-;(async () => {
-  const env = { ...process.env }
-  delete env.ELECTRON_RUN_AS_NODE
-  const app = await _electron.launch({
-    executablePath: exe,
-    args: [`--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'twinether-m7-'))}`],
-    env
-  })
-  let dropped = false
-  try {
-    const page = await app.firstWindow()
-    await app.evaluate(({ BrowserWindow }) => {
-      for (const w of BrowserWindow.getAllWindows()) {
-        w.webContents.setBackgroundThrottling(false)
-        w.hide()
-      }
-    })
-    await page.getByRole('button', { name: 'การ์ดเครือข่าย', exact: true }).click()
-    const boxes = page.getByRole('checkbox', { name: /^ติดตาม / })
-    await boxes.first().waitFor()
-    for (let n = 0; n < (await boxes.count()); n++) {
-      const b = boxes.nth(n)
-      if ((await b.getAttribute('aria-checked')) !== 'true') await b.click()
-    }
-    await page.getByRole('button', { name: 'ภาพรวม', exact: true }).click()
-    await page.getByRole('button', { name: 'เริ่มติดตาม', exact: true }).click()
-    await page.waitForFunction(() => document.querySelectorAll('.internet-ok').length >= 2, null, {
-      timeout: 40000
-    })
-    const snap = async (label) => ({
-      label,
-      text: (
-        await page
-          .locator('main')
-          .first()
-          .innerText()
-          .catch(() => '')
-      ).replace(/\s+/g, ' ')
-    })
-    const before = await snap('before')
-    netsh('wlan', 'disconnect')
-    dropped = true
-    await sleep(35000)
-    const during = await snap('during-wifi-down')
-    const stopButtonCount = await page
-      .getByRole('button', { name: 'หยุดติดตาม', exact: true })
-      .count()
-    netsh('wlan', 'connect', `name=${ssid}`)
-    dropped = false
-    await sleep(45000)
-    const after = await snap('after-reconnect')
-    const internetOkAfter = await page.locator('.internet-ok').count()
-    console.log(
-      JSON.stringify({ before, during, after, stopButtonCount, internetOkAfter }, null, 1)
+const netsh = (...args) => execFileSync('netsh', args, { encoding: 'utf8' })
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const { app, page } = await launchApp(exe)
+let dropped = false
+try {
+  await skipSetup(page)
+  await monitorPhysicalCards(page)
+  const before = await waitForLanes(page, allOnline, 40_000)
+  if (!before.passed) throw new Error(`Not online: ${JSON.stringify(before.lanes)}`)
+  dropped = true
+  netsh('wlan', 'disconnect')
+  await sleep(35_000)
+  const during = await readLanes(page)
+  const stillMonitoring = await page
+    .getByRole('button', { name: 'หยุดติดตาม', exact: true })
+    .isVisible()
+  netsh('wlan', 'connect', `name=${ssid}`)
+  dropped = false
+  await sleep(45_000)
+  const after = await readLanes(page)
+  console.log(
+    JSON.stringify(
+      { before: before.lanes, during, after, stillMonitoring, recovered: allOnline(after) },
+      null,
+      1
     )
-  } finally {
-    if (dropped) netsh('wlan', 'connect', `name=${ssid}`)
-    await app.close()
-  }
-})().catch((e) => {
-  console.error(e)
+  )
+} catch (error) {
+  console.error(error)
   process.exitCode = 1
-})
+} finally {
+  if (dropped) netsh('wlan', 'connect', `name=${ssid}`)
+  await app.close()
+}

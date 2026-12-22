@@ -78,6 +78,8 @@ function createWindow(portal = false): void {
     title: 'TwinEther',
     width: 1280,
     height: 720,
+    // Includes the 16px window frame, so the page keeps the 520px the UI supports.
+    minWidth: 536,
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

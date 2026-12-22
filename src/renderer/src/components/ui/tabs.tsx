@@ -1,31 +1,21 @@
-import * as Primitive from '@radix-ui/react-tabs'
 import type { ComponentProps, JSX } from 'react'
-import { cn } from '../../lib/utils'
+import * as Primitive from '@radix-ui/react-tabs'
 
-export function Tabs(props: ComponentProps<typeof Primitive.Root>): JSX.Element {
-  return <Primitive.Root data-slot="tabs" {...props} />
-}
+export const Tabs = Primitive.Root
 
 export function TabsList(props: ComponentProps<typeof Primitive.List>): JSX.Element {
-  return <Primitive.List data-slot="tabs-list" {...props} />
+  return <Primitive.List className="flex flex-wrap gap-1 border-b border-line" {...props} />
 }
 
-export function TabsTrigger({
-  className,
-  ...props
-}: ComponentProps<typeof Primitive.Trigger>): JSX.Element {
+export function TabsTrigger(props: ComponentProps<typeof Primitive.Trigger>): JSX.Element {
   return (
     <Primitive.Trigger
-      data-slot="tabs-trigger"
-      className={cn(
-        'rounded-lg border border-[var(--line)] bg-[var(--solid)] px-[15px] py-2 text-sm text-[var(--ink)] data-[state=active]:border-[var(--brand)] data-[state=active]:bg-[var(--tint)] data-[state=active]:text-[var(--brand)]',
-        className
-      )}
+      className="-mb-px min-h-9 border-b-2 border-transparent px-3 text-ink-2 transition-colors duration-120 hover:text-ink data-[state=active]:border-link data-[state=active]:font-semibold data-[state=active]:text-ink"
       {...props}
     />
   )
 }
 
 export function TabsContent(props: ComponentProps<typeof Primitive.Content>): JSX.Element {
-  return <Primitive.Content data-slot="tabs-content" {...props} />
+  return <Primitive.Content className="grid gap-4 pt-4" {...props} />
 }

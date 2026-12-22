@@ -20,6 +20,8 @@ export interface NetworkEvent {
   interfaceName: string
   type: NetworkEventType
   message: string
+  /** The checked endpoint, kept apart so the message stays short. */
+  detail?: string
   timestamp: string
 }
 
@@ -139,8 +141,8 @@ export class NetworkEventLog {
           'gateway',
           available,
           gateway.checkedAt,
-          'Gateway ไม่ตอบ ICMP หรือเข้าถึงไม่ได้',
-          'Gateway กลับมาตอบ ICMP'
+          'Gateway ไม่ตอบ ping หรือเข้าถึงไม่ได้',
+          'Gateway กลับมาตอบ ping'
         )
       }
       const probe = internet[id]
@@ -148,7 +150,9 @@ export class NetworkEventLog {
         const available =
           probe.status === 'ok'
             ? true
-            : probe.status === 'timeout' || probe.status === 'probe_failed'
+            : // A local error or an unclassified failure does not prove the network failed.
+              (probe.status === 'timeout' || probe.status === 'probe_failed') &&
+                probe.classification === 'network_failure'
               ? false
               : undefined
         this.health(
@@ -158,8 +162,11 @@ export class NetworkEventLog {
           'internet',
           available,
           probe.checkedAt,
-          `Internet Probe ไม่สำเร็จ · ${probe.endpoint} · ${probe.status}`,
-          `Internet Probe กลับมาสำเร็จ · ${probe.endpoint}`
+          probe.status === 'timeout'
+            ? 'ตรวจ Internet ไม่ผ่าน เพราะหมดเวลา'
+            : 'ตรวจ Internet ไม่ผ่าน',
+          'กลับมาตรวจ Internet ผ่าน',
+          probe.endpoint
         )
       }
     }
@@ -174,7 +181,8 @@ export class NetworkEventLog {
     available: boolean | undefined,
     checkedAt: number,
     lost: string,
-    restored: string
+    restored: string,
+    detail?: string
   ): void {
     const previous = state[kind]
     if (
@@ -191,7 +199,8 @@ export class NetworkEventLog {
         name,
         available ? `${kind}_restored` : `${kind}_lost`,
         available ? restored : lost,
-        checkedAt
+        checkedAt,
+        detail
       )
     }
     previous.available = available
@@ -202,7 +211,8 @@ export class NetworkEventLog {
     name: string,
     type: NetworkEventType,
     message: string,
-    now: number
+    now: number,
+    detail?: string
   ): void {
     this.events = [
       ...this.events,
@@ -212,6 +222,7 @@ export class NetworkEventLog {
         interfaceName: name,
         type,
         message,
+        ...(detail ? { detail } : {}),
         timestamp: new Date(now).toISOString()
       }
     ].slice(-EVENT_LOG_LIMIT)

@@ -59,7 +59,7 @@ npm run test:ui
 npm run test:live
 ```
 
-`test:ui` ใช้ Microsoft Edge ที่ติดตั้งใน Windows และ backend fixtures ไม่มีการตัดเครือข่ายจริง
+`test:ui` ถูกถอดออกพร้อม UI เดิมแล้ว ดูได้ที่ tag `ui-v1`; ตอนตรวจใช้ Microsoft Edge ที่ติดตั้งใน Windows และ backend fixtures ไม่มีการตัดเครือข่ายจริง
 `test:live` ต้องมี package M6 และสองการ์ดที่เชื่อมต่อ/ออก endpoint ได้ ใช้ config แยกและปิด app ทดสอบเมื่อจบ
 ใช้ `npm run test:live -- <path-to-exe>` เพื่อระบุ package อื่น
 

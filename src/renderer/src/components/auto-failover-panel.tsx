@@ -82,7 +82,8 @@ export function AutoFailoverPanel({ backendReady }: { backendReady: boolean }): 
                 {auto.available ? AUTO_PHASE_TEXT[status.phase] : 'อ่านสถานะสลับอัตโนมัติไม่ได้'}
                 {pairText && ` · ${pairText}`}
               </p>
-              {auto.available && status.reason && (
+              {/* The phase already says that values are being restored. */}
+              {auto.available && status.reason && status.phase !== 'stopping' && (
                 <p className="text-ink-2">{autoReasonText(status.reason)}</p>
               )}
             </div>

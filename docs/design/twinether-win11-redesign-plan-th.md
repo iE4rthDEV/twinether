@@ -34,7 +34,7 @@
 ## 2. กติกาที่ห้ามพัง
 
 1. Unknown, stale และ local error ห้ามแสดงเป็น "สำเร็จ" หรือ "เน็ตเสีย"
-2. แยก 3 ค่านี้เสมอ: เส้นที่ Windows ใช้ (`route.winnerId`), เป้าหมายของ TwinEther (`auto.targetId` หรือ `pending.target`) และเส้นหลักที่ผู้ใช้ตั้ง (`auto.preferredId`) ห้ามสร้าง target จาก winner
+2. แยก 3 ค่านี้เสมอ: เส้นที่ Windows ใช้ (`route.winnerId`), เป้าหมายของ TwinEther (`auto.targetId`, เส้นตาม phase `preferred`/`backup` เมื่อ Auto ล้าง `targetId` แล้ว หรือ `pending.target`) และเส้นหลักที่ผู้ใช้ตั้ง (`auto.preferredId`) ห้ามสร้าง target จาก winner
 3. การเปลี่ยนหน้า ธีม หรือ onboarding ห้าม remount monitoring, ล้าง history หรือสั่ง rollback
 4. การเลือกคู่การ์ดที่แสดง ไม่เริ่ม monitoring และไม่เปลี่ยน route
 5. คู่ที่แสดง (`UiPreferences`) กับการ์ดที่ติดตาม (`saveSelection`) เป็นคนละค่า ห้ามรวมกันแม้จะย้ายมาอยู่หน้าเดียวกัน
@@ -545,12 +545,14 @@ npm run test:ui
 - ขั้นตอนใน `scripts/ui/live-app.mjs` ที่สคริปต์ live ใช้ ผ่านกับ bridge จำลอง
 - `npm run build:unpack` และ `npm run test:live` กับ Wi-Fi และ Ethernet จริง: Gateway, DNS, Internet, หน้าล็อกอิน และ Packet loss ผ่านทั้งสองการ์ด รอบนั้นไม่มีเหตุการณ์เครือข่ายเกิดขึ้น
 - `verify-m8-app-click.mjs` กับ package ใน `dist/win-unpacked` โดยผู้ใช้อนุญาตและตอบ UAC เอง: ปฏิเสธแล้ว Metric ไม่เปลี่ยน, สลับไป Ethernet สำเร็จ และคืนค่าแล้ว Windows กลับเป็น automatic Wi-Fi 45, Ethernet 25
+- ติดตั้งทับรุ่นเดิมใน Program Files: เครือข่าย Portal DNS ที่บันทึกไว้อยู่ครบ แต่การอัปเดตปิด Portal DNS จึงต้องกดเปิดด้วยค่าเดิมอีกครั้ง
+- เปิด Portal DNS จาก UI ใหม่กับ UAC จริง: กฎ NRPT กลับมาและค่าตรงกับก่อนติดตั้ง
+- เปิด Auto Failover จาก UI ใหม่กับ UAC จริง จนเฝ้าเส้นหลัก แล้วหยุด: Metric กลับเป็น automatic เดิม ไม่มี journal หรือ Helper ค้าง รอบนี้ไม่ได้ทำให้เส้นหลุด
 
 ยังไม่ได้ตรวจ และต้องให้ผู้ใช้อนุญาตหรือทำเอง
 
-- [ ] สลับอัตโนมัติและกู้ค่าของ Auto จาก UI ใหม่ ซึ่งต้องติดตั้งใน Program Files ก่อน
+- [ ] Auto Failover สลับเพราะเส้นหลุดจริง และการกู้ค่าของ Auto จาก UI ใหม่
 - [ ] สายหลุดและกลับมาระหว่างติดตามจริง
-- [ ] Portal DNS, hosts และ notification จริง
-- [ ] ตัวติดตั้งที่ build จาก UI ใหม่
+- [ ] เพิ่ม แก้ หรือลบเครือข่าย Portal DNS, ย้าย hosts และ notification จริง
 - [ ] Windows display scaling 100%, 125%, 150% และ 200%
 - [ ] screen reader และ contrast theme ของ Windows จริง

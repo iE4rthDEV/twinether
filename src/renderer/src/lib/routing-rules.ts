@@ -4,7 +4,7 @@ import { routeRecovery } from './route-recovery.ts'
 
 interface AutoState {
   available: boolean
-  status: Pick<AutoFailoverStatus, 'phase' | 'targetId'>
+  status: Pick<AutoFailoverStatus, 'phase' | 'targetId' | 'preferredId' | 'backupId'>
 }
 
 export const AUTO_PHASE_TEXT: Record<AutoFailoverStatus['phase'], string> = {
@@ -23,8 +23,13 @@ export type RouteTarget = { state: 'set'; id: string } | { state: 'none' } | { s
 /** What TwinEther asked for. It is never derived from the route Windows uses. */
 export function routeTarget(route: RouteStatus | null, auto: AutoState): RouteTarget {
   if (!auto.available) return { state: 'unknown' }
-  if (auto.status.phase !== 'off')
-    return auto.status.targetId ? { state: 'set', id: auto.status.targetId } : { state: 'unknown' }
+  if (auto.status.phase !== 'off') {
+    const { phase, targetId, preferredId, backupId } = auto.status
+    // Auto clears targetId once a switch is verified; from then on the phase names the target.
+    const id =
+      targetId ?? (phase === 'preferred' ? preferredId : phase === 'backup' ? backupId : null)
+    return id ? { state: 'set', id } : { state: 'unknown' }
+  }
   if (!route?.available) return { state: 'unknown' }
   if (route.pending.present)
     return route.pending.valid === true && route.pending.target

@@ -1009,7 +1009,7 @@ const checks = {
 
     await page.evaluate(() =>
       window.fixture.setRouting({
-        auto: { phase: 'backup', reason: 'WATCHING', targetId: 'lan', cooldownRemainingMs: 4200 }
+        auto: { phase: 'backup', reason: 'WATCHING', targetId: null, cooldownRemainingMs: 4200 }
       })
     )
     await panel.getByText(/^กำลังใช้เส้นสำรอง/).waitFor()

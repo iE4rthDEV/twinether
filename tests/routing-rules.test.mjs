@@ -20,12 +20,20 @@ const route = (overrides = {}) => ({
 })
 const auto = (phase = 'off', targetId = null, available = true) => ({
   available,
-  status: { phase, targetId }
+  status: { phase, targetId, preferredId: 'wifi', backupId: 'lan' }
 })
 
 test('the TwinEther target never comes from the route Windows uses', () => {
   assert.deepEqual(routeTarget(route(), auto()), { state: 'none' })
-  assert.deepEqual(routeTarget(route(), auto('backup', 'lan')), { state: 'set', id: 'lan' })
+  assert.deepEqual(routeTarget(route(), auto('switching', 'lan')), { state: 'set', id: 'lan' })
+  // Between switches Auto reports no targetId, even while Windows still uses another link.
+  assert.deepEqual(routeTarget(route(), auto('backup')), { state: 'set', id: 'lan' })
+  assert.deepEqual(routeTarget(route({ winnerId: 'lan' }), auto('preferred')), {
+    state: 'set',
+    id: 'wifi'
+  })
+  for (const phase of ['paused', 'stopping', 'recovery'])
+    assert.deepEqual(routeTarget(route(), auto(phase)), { state: 'unknown' }, phase)
   assert.deepEqual(routeTarget(route(), auto('arming')), { state: 'unknown' })
   assert.deepEqual(routeTarget(route({ pending: { ...saved, target: 'lan' } }), auto()), {
     state: 'set',

@@ -10,7 +10,7 @@ TwinEther is a personal Windows 11 desktop app that runs Wi-Fi and Ethernet side
 
 The M9 installer installs per-machine into Program Files with Administrator approval. The main app runs as a normal user. M7 still lacks clean VM testing. M3 completed one-week validation and has no overnight soak planned.
 
-**UI rebuild** — the previous UI was removed on `develop` and the app currently opens the rebuilt UI. All features are back and pass the mocked UI checks. Monitoring with real adapters and a manual switch and restore through real UAC prompts also passed with an unpacked package. Auto Failover, Portal DNS and an installed package have not been validated with the new UI, so do not release this state. See the [redesign plan](docs/design/twinether-win11-redesign-plan-th.md). The last complete UI is at tag `ui-v1`. Descriptions of screens below refer to that version.
+**UI rebuild** — the previous UI was removed on `develop` and the app currently opens the rebuilt UI. All features are back and pass the mocked UI checks. Monitoring with real adapters and a manual switch and restore through real UAC prompts also passed with an unpacked package. An in-place upgrade, enabling Portal DNS, and starting and stopping Auto Failover also passed on the installed app. A failover caused by a real link loss has not been validated with the new UI, so do not release this state. See the [redesign plan](docs/design/twinether-win11-redesign-plan-th.md). The last complete UI is at tag `ui-v1`. Descriptions of screens below refer to that version.
 
 ## Stack
 
